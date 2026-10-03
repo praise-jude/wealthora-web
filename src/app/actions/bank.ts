@@ -50,6 +50,7 @@ export async function submitBankDeposit(_prev: BankClaimState, form: FormData): 
     if (bank + crypto >= maxOpen) return { error: `You already have ${maxOpen} deposits waiting for review. Please wait for them to be processed.` };
     const details = await getOrAssignAccount(user, currency);
     if (!details) return { error: `Bank transfers in ${currency} aren't available right now.` };
+    if (details.pairingPending) return { error: "Please accept your assigned deposit account first (see the prompt on your dashboard)." };
 
     const id = newId();
     const amount = Math.round(Number(amountText) * K);
@@ -214,6 +215,10 @@ export async function pairMember(_prev: AdminActionState, form: FormData): Promi
   const email = String(form.get("email") ?? "").trim().toLowerCase();
   const accountId = String(form.get("accountId") ?? "");
   if (!email || !/^[a-zA-Z0-9]{1,36}$/.test(accountId)) return { error: "Enter the member's email and choose an account." };
+  const amountRaw = String(form.get("amount") ?? "").replace(/[,₦$£€s]/g, "");
+  const amount = amountRaw === "" ? null : Number(amountRaw);
+  if (amount !== null && (!Number.isFinite(amount) || amount <= 0 || amount > 5_000_000_000)) return { error: "Enter the amount as a number above zero, or leave it blank." };
+  const expected = amount === null ? null : Math.round(amount * 100);
   const member = await findUserByEmail(email);
   if (!member) return { error: "No member with that email." };
   const acct = await get<AccountRow>("bank_accounts", accountId);
@@ -225,16 +230,34 @@ export async function pairMember(_prev: AdminActionState, form: FormData): Promi
     const now = nowIso();
     await transact([
       exists
-        ? op.update("bank_pairings", pid, { account_id: accountId })
-        : op.create("bank_pairings", pid, { user_id: member.$id, currency: acct.currency, account_id: accountId, created_at: now }),
+        ? op.update("bank_pairings", pid, { account_id: accountId, expected_amount: expected, status: "pending", accepted_at: null })
+        : op.create("bank_pairings", pid, { user_id: member.$id, currency: acct.currency, account_id: accountId, expected_amount: expected, status: "pending", created_at: now }),
       op.create("notifications", newId(), {
-        user_id: member.$id, title: `Your ${acct.currency} deposit account`, body: `Pay ${acct.currency} deposits to ${acct.bank_name} ${acct.account_number} (${acct.account_name}). Open Wallet → Deposit for the details.`,
+        user_id: member.$id, title: `Your ${acct.currency} deposit account`, body: `Pay ${expected ? `${formatMoney(expected / 100, acct.currency as CurrencyCode)} ` : `${acct.currency} deposits `}to ${acct.bank_name} ${acct.account_number} (${acct.account_name}). Open your dashboard and accept it to start paying.`,
         read_at: null, created_at: now,
       }),
       auditOp({ actor: admin, action: `paired ${member.email} with ${acct.currency} account ${acct.bank_name} ****${acct.account_number.slice(-4)}`, target: member.$id, ip: await clientIp() }),
     ]);
     revalidatePath("/admin/payments");
-    return { success: `${member.name} now pays ${acct.currency} deposits into ${acct.bank_name} ${acct.account_number}.` };
+    return { success: `${member.name} now pays ${expected ? formatMoney(expected / 100, acct.currency as CurrencyCode) + " " : `${acct.currency} deposits `}into ${acct.bank_name} ${acct.account_number}.` };
   });
 }
 
+
+export type AcceptState = { error?: string; success?: string } | undefined;
+
+/** The member accepts the account an admin assigned. Until then they can't submit a transfer to it. */
+export async function acceptPairing(pairingRowId: string): Promise<AcceptState> {
+  const user = await requireUser();
+  if (!/^[a-zA-Z0-9]{1,60}$/.test(pairingRowId)) return { error: "Invalid request." };
+  const p = await get<{ user_id: string; account_id: string; status?: string | null; currency: string }>("bank_pairings", pairingRowId);
+  if (!p || p.user_id !== user.id) return { error: "That assignment wasn't found." };
+  if (p.status !== "pending") return { success: "Already accepted." };
+  await transact([
+    op.update("bank_pairings", pairingRowId, { status: "accepted", accepted_at: nowIso() }),
+    auditOp({ actor: user, action: `accepted the ${p.currency} deposit account assigned by an admin`, target: user.id, ip: await clientIp() }),
+  ]);
+  revalidatePath("/dashboard", "layout");
+  revalidatePath("/admin/payments");
+  return { success: "Accepted. You can now pay into this account." };
+}

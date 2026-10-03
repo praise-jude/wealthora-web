@@ -2,15 +2,21 @@
  * Crypto deposit assets (metadata only). The actual wallet addresses are managed by admins in Admin → Crypto and paired to
  * members, exactly like bank accounts. Every address is checksum-validated when an admin adds it.
  */
-import { isBitcoinAddress, isEthAddress, isTonAddress } from "./cryptoAddress.ts";
+import { isBitcoinAddress, isEthAddress, isPiAddress, isTonAddress } from "./cryptoAddress.ts";
 
-export type AssetId = "BTC" | "ETH" | "USDT_TON";
+export type AssetId = "BTC" | "ETH" | "USDT_TON" | "PI";
+
+/** Coins that need a memo on the transfer, because every member shares one company address. */
+export const NEEDS_MEMO: AssetId[] = ["USDT_TON", "PI"];
+/** Coins without a reliable open-market naira price: the reviewing admin sets the naira value when verifying. */
+export const NO_MARKET_RATE: AssetId[] = ["PI"];
 
 /** The company wallets first loaded into the database by `npm run db:seed-wallets`. Admins can add more or disable these. */
 export const DEFAULT_ADDRESSES: Record<AssetId, string> = {
   BTC: "bc1qhkkpn4sxmvx0vnj3qxwaen5skrqp0lpy79gvyt",
   ETH: "0xF5cE3e1B39E2F2a077DaD324f42f744f7a31feC9",
   USDT_TON: "UQCndaWH0U4v3ErrDsmQPGM3WmaE60JSFNkfMmoYWQqJU6xu",
+  PI: "GAPYUOKTCM6CZJEDKQT6BVHIATN6BWUJCR6P2OOPLGMC73CTQKUTIWXI",
 };
 
 export type CryptoAssetMeta = {
@@ -55,6 +61,16 @@ const defs: Def[] = [
     explorer: (h) => `https://tonviewer.com/transaction/${encodeURIComponent(h)}`,
     warning: "Send only USDT on the TON network to this address. USDT on TRON, Ethereum or any other network will be lost.",
     hashExample: "transaction hash from your TON wallet",
+  },
+  {
+    id: "PI",
+    symbol: "PI",
+    name: "Pi",
+    network: "Pi Network mainnet",
+    valid: isPiAddress,
+    explorer: (h) => `https://blockexplorer.minepi.com/mainnet/transactions/${encodeURIComponent(h)}`,
+    warning: "Send only Pi on the Pi Network mainnet to this address, and include the memo shown. Pi from another network, or a transfer without the memo, may not be matched or recovered.",
+    hashExample: "64-character Pi transaction ID",
   },
 ];
 

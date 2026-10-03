@@ -61,7 +61,7 @@ export function OpportunitiesSection() {
         <Photo name="uk-us-hotels.webp" alt="Student accommodation and hotel investment across the UK and the US" className="aspect-[826/420] w-full rounded-2xl shadow-card" />
 
         <p className="m-0 text-center text-xs leading-relaxed text-muted">
-          Illustrative images. Availability, targets and outcomes vary by offering and are not guaranteed. Read each offering&apos;s terms and the risk disclosure before you invest.
+          Illustrative images. Availability and targets vary by offering. Read each offering&apos;s terms and the risk disclosure before you invest.
         </p>
       </div>
     </section>

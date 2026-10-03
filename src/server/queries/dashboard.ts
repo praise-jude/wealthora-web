@@ -47,12 +47,11 @@ const statusMap: Record<string, TxStatus> = { completed: "Completed", pending: "
 
 const rangeDays: Record<Exclude<Range, "All">, number> = { "1M": 30, "6M": 182, "1Y": 365 };
 const POINTS = 12;
-const PROJECTED_POINTS = 3;
 
 type Snap = { date: string; value: number };
 
-function buildPerformance(snaps: Snap[], rate: number): DashboardData["performance"] {
-  const empty = { actual: [], projected: [] };
+function buildPerformance(snaps: Snap[]): DashboardData["performance"] {
+  const empty = { actual: [] };
   if (snaps.length === 0) return { "1M": empty, "6M": empty, "1Y": empty, All: empty };
 
   const today = new Date();
@@ -74,14 +73,7 @@ function buildPerformance(snaps: Snap[], rate: number): DashboardData["performan
       const d = new Date(today.getTime() - i * step * 86_400_000);
       actual.push({ date: d.toISOString().slice(0, 10), value: valueAt(d) });
     }
-    const last = actual[actual.length - 1]!.value;
-    const projected: ChartPoint[] = [];
-    for (let k = 1; k <= PROJECTED_POINTS; k++) {
-      const d = new Date(today.getTime() + k * step * 86_400_000);
-      // Projection from the weighted target return of current holdings. An estimate, never a guarantee.
-      projected.push({ date: d.toISOString().slice(0, 10), value: Math.round(last * Math.pow(1 + rate, (k * step) / 365)) });
-    }
-    return { actual, projected };
+    return { actual };
   };
 
   return { "1M": build(rangeDays["1M"]), "6M": build(rangeDays["6M"]), "1Y": build(rangeDays["1Y"]), All: build(firstDays) };
@@ -110,11 +102,6 @@ export async function getDashboardData(user: SessionUser): Promise<DashboardData
   const referralEarned = ledger.filter((r) => r.kind === "referral" && r.status === "completed").reduce((s, r) => s + r.amount, 0);
   const investmentValue = invs.reduce((s, i) => s + i.current_value, 0) / K;
   const rewardBal = completedReward / K;
-
-  // Weighted target return of current holdings, used only for the projected (not guaranteed) bars.
-  const weighted = invs.reduce((s, i) => s + i.current_value * (props.get(i.property_id)?.target_annual_bps ?? 0), 0);
-  const totalValue = invs.reduce((s, i) => s + i.current_value, 0);
-  const rate = totalValue ? weighted / totalValue / 10_000 : 0;
 
   const now = new Date();
   const investments = [...invs]
@@ -153,7 +140,7 @@ export async function getDashboardData(user: SessionUser): Promise<DashboardData
       reward: rewardBal,
       rewardPending: pendingReward / K,
     },
-    performance: buildPerformance(snapRows, rate),
+    performance: buildPerformance(snapRows),
     investments,
     transactions,
     referral: { code: user.referralCode, rewardPerReferral: (await getSettings()).referralReward, referred: referred.total, verified: verifiedReferrals, earned: referralEarned / K },

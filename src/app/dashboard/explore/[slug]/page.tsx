@@ -63,7 +63,7 @@ export default async function PropertyPage({ params }: PageProps<"/dashboard/exp
                 </div>
               ))}
             </dl>
-            <p className="m-0 text-xs leading-relaxed text-muted">Targets shown are projections. Funds are tracked in a transparent ledger.</p>
+            <p className="m-0 text-xs leading-relaxed text-muted">Funds are tracked in a transparent ledger.</p>
           </div>
         </Card>
 

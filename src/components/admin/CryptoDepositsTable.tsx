@@ -229,7 +229,8 @@ function CreditAmount({ amountText, assetLabel, proposed }: { amountText: string
   const { rates } = useRates();
   const [rate, setRate] = useState("");
   const [credit, setCredit] = useState(proposed ? String(proposed) : "");
-  const live = rates ? rates[coin === "ETH" ? "ETH" : coin === "USDT" ? "USDT" : "BTC"] : null;
+  // Pi has no open-market price: never borrow another coin's rate for it.
+  const live = rates && (coin === "BTC" || coin === "ETH" || coin === "USDT") ? rates[coin] : null;
   return (
     <div className="flex flex-col gap-3">
       <label className="flex flex-col gap-1.5 text-sm font-semibold">

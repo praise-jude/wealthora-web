@@ -6,6 +6,7 @@ import { addBankAccount, pairMember, setBankAccountStatus, type AdminActionState
 import { Card, CardTitle } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { BANK_CURRENCIES } from "@/lib/currency";
+import { formatMoney, type CurrencyCode } from "@/lib/format";
 import { useFormAction } from "@/lib/useFormAction";
 import type { BankAccountAdmin, PairingAdmin } from "@/lib/types";
 
@@ -129,6 +130,10 @@ function PairForm({ accounts }: { accounts: BankAccountAdmin[] }) {
             Currency
             <input readOnly value={picked.currency} className="h-10 w-full rounded-lg border border-line bg-page px-3 text-sm font-semibold text-ink" />
           </label>
+          <label className="flex flex-col gap-1 text-xs font-semibold">
+            Amount to pay ({picked.currency}, optional)
+            <input name="amount" inputMode="decimal" className={input} placeholder="e.g. 250000" autoComplete="off" />
+          </label>
           {picked.note && <p className="col-span-full m-0 text-xs text-muted">Note: {picked.note}</p>}
         </fieldset>
       )}
@@ -216,7 +221,7 @@ export function BankAccountsAdmin({ accounts, pairings }: { accounts: BankAccoun
                 <strong className="text-[13px]">{p.member}</strong>
                 <span className="text-muted">{p.email}</span>
                 <span className="ml-auto text-muted">
-                  {p.currency} → {p.account}
+                  {p.expectedAmount ? `${formatMoney(p.expectedAmount, p.currency as CurrencyCode)} ` : ""}{p.currency} → {p.account} · {p.accepted ? "accepted" : "waiting for member"}
                 </span>
               </li>
             ))}

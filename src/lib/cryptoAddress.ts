@@ -135,3 +135,26 @@ export function isTonAddress(addr: string): boolean {
   const crc = (bytes[34]! << 8) | bytes[35]!;
   return crc16xmodem(bytes.slice(0, 34)) === crc;
 }
+
+/**
+ * Pi Network uses Stellar-style account IDs: "G" + 55 base32 characters = version byte 0x30 + 32-byte public key + a
+ * CRC16-XModem checksum (little-endian) over those 33 bytes. A single typo almost always fails the checksum.
+ */
+export function isPiAddress(addr: string): boolean {
+  if (!/^G[A-Z2-7]{55}$/.test(addr)) return false;
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = 0;
+  let value = 0;
+  const out: number[] = [];
+  for (const ch of addr) {
+    value = (value << 5) | alphabet.indexOf(ch);
+    bits += 5;
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  if (out.length !== 35 || out[0] !== 0x30) return false;
+  const crc = out[33]! | (out[34]! << 8);
+  return crc16xmodem(Uint8Array.from(out.slice(0, 33))) === crc;
+}

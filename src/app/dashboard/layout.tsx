@@ -3,10 +3,12 @@ import Link from "next/link";
 import { FaRegBell } from "react-icons/fa6";
 import { DashboardMobileNav, DashboardSidebar } from "@/components/dashboard/DashboardNav";
 import { LivePulse } from "@/components/LivePulse";
+import { PairingPrompt } from "@/components/dashboard/PairingPrompt";
 import { Greeting } from "@/components/dashboard/Greeting";
 import { AccountMenu } from "@/components/ui/AccountMenu";
 import { initials } from "@/lib/format";
 import { requireUser } from "@/server/auth";
+import { pendingPairingsFor } from "@/server/queries/bank";
 import { getHasUnread } from "@/server/queries/dashboard";
 import { isAdminRole } from "@/server/rbac";
 
@@ -17,11 +19,12 @@ export const metadata: Metadata = {
 
 export default async function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
   const user = await requireUser();
-  const unread = await getHasUnread(user.id);
+  const [unread, pairings] = await Promise.all([getHasUnread(user.id), pendingPairingsFor(user).catch(() => [])]);
 
   return (
     <div className="flex min-h-dvh bg-page">
       <LivePulse />
+      <PairingPrompt pairings={pairings} />
       <DashboardSidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between gap-3 border-b border-line bg-card px-[clamp(16px,3vw,32px)] py-3.5">

@@ -36,7 +36,7 @@ export type PropertyAdminRow = {
   minimum: number;
   currency: CurrencyCode;
   periodMonths: number;
-  /** Target annual return in percent, e.g. 12 = 12%. A projection, never a promise. */
+  /** Target annual return in percent, e.g. 12 = 12%. Shown to members as the target. */
   targetPct: number;
   imageUrl: string;
 };

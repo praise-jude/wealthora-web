@@ -3,7 +3,7 @@
  *   npm run verify-addresses
  */
 import "./load-env.ts";
-import { ethHasChecksum, isBitcoinAddress, isEthAddress, isTonAddress, keccak256 } from "../src/lib/cryptoAddress.ts";
+import { ethHasChecksum, isBitcoinAddress, isEthAddress, isPiAddress, isTonAddress, keccak256 } from "../src/lib/cryptoAddress.ts";
 import { DEFAULT_ADDRESSES } from "../src/lib/crypto.ts";
 
 const hex = (u: Uint8Array) => [...u].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -25,6 +25,7 @@ console.log("Keccak-256 self-test: ok\n");
 const btc = process.env.CRYPTO_BTC_ADDRESS || DEFAULT_ADDRESSES.BTC;
 const eth = process.env.CRYPTO_ETH_ADDRESS || DEFAULT_ADDRESSES.ETH;
 const ton = process.env.CRYPTO_USDT_TON_ADDRESS || DEFAULT_ADDRESSES.USDT_TON;
+const pi = process.env.CRYPTO_PI_ADDRESS || DEFAULT_ADDRESSES.PI;
 
 let bad = 0;
 const report = (name: string, addr: string, ok: boolean, extra = "") => {
@@ -34,5 +35,6 @@ const report = (name: string, addr: string, ok: boolean, extra = "") => {
 report("BTC", btc, isBitcoinAddress(btc), "(Bech32 checksum)");
 report("ETH", eth, isEthAddress(eth), ethHasChecksum(eth) ? "(EIP-55 checksum verified)" : "(all one case: format OK but NO checksum protection, so double-check it)");
 report("USDT/TON", ton, isTonAddress(ton), "(CRC16 checksum)");
+report("PI", pi, isPiAddress(pi), "(Stellar-style CRC16 checksum)");
 console.log(bad ? `\n${bad} address(es) FAILED. Do not accept deposits until fixed.` : "\nAll addresses pass their checksums.");
 process.exit(bad ? 1 : 0);

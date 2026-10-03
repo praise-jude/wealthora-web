@@ -16,7 +16,7 @@ export default async function NewPropertyPage() {
       <Card className="flex flex-col gap-4 p-5">
         <CardTitle>New property</CardTitle>
         <p className="m-0 text-xs leading-relaxed text-muted">
-          New listings start as a draft that members can&apos;t see. Only list properties that Wealthora actually owns or has the legal right to offer, and keep the target a fair projection.
+          New listings start as a draft that members can&apos;t see. Only list properties that Wealthora actually owns or has the legal right to offer, and keep the target realistic.
         </p>
         <PropertyForm />
       </Card>

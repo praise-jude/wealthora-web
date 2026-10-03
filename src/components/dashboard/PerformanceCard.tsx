@@ -9,7 +9,6 @@ import type { DashboardData, Range } from "@/lib/types";
 import { useDarkMode } from "@/lib/useDarkMode";
 
 const ranges: Range[] = ["1M", "6M", "1Y", "All"];
-const PROJECTED = "#FFD8A3";
 
 export function PerformanceCard({ performance }: { performance: DashboardData["performance"] }) {
   const [range, setRange] = useState<Range>("1Y");
@@ -17,10 +16,7 @@ export function PerformanceCard({ performance }: { performance: DashboardData["p
   const actualColor = dark ? "#6370FF" : "#000F9A";
 
   const series = performance[range];
-  const data = [
-    ...series.actual.map((p) => ({ ...p, projected: false })),
-    ...series.projected.map((p) => ({ ...p, projected: true })),
-  ];
+  const data = series.actual;
   const isEmpty = series.actual.every((p) => p.value === 0);
 
   return (
@@ -54,20 +50,20 @@ export function PerformanceCard({ performance }: { performance: DashboardData["p
         <div
           className="h-[180px] border-b border-line"
           role="img"
-          aria-label={`Portfolio performance, ${range}. Latest actual value ${formatMoney(series.actual.at(-1)?.value ?? 0)}. Blue bars are actual values; peach bars are projections and not guaranteed.`}
+          aria-label={`Portfolio performance, ${range}. Latest actual value ${formatMoney(series.actual.at(-1)?.value ?? 0)}. Bars show the actual value over time.`}
         >
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data} barCategoryGap={3} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
               <XAxis dataKey="date" hide />
               <Tooltip
                 cursor={{ fill: "rgba(127,127,127,.08)" }}
-                formatter={(v, _n, item) => [formatMoney(Number(v)), item.payload.projected ? "Projected (not guaranteed)" : "Actual"]}
+                formatter={(v) => [formatMoney(Number(v)), "Actual"]}
                 labelFormatter={(d) => new Date(String(d)).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
                 contentStyle={{ borderRadius: 8, border: "1px solid #E5E7EB", fontSize: 12, fontFamily: "inherit", color: "#1F2937" }}
               />
               <Bar dataKey="value" radius={[4, 4, 0, 0]} isAnimationActive={false}>
                 {data.map((d) => (
-                  <Cell key={`${d.projected ? "p" : "a"}${d.date}`} fill={d.projected ? PROJECTED : actualColor} />
+                  <Cell key={d.date} fill={actualColor} />
                 ))}
               </Bar>
             </BarChart>
@@ -79,10 +75,6 @@ export function PerformanceCard({ performance }: { performance: DashboardData["p
         <span className="flex items-center gap-1.5">
           <span className="size-2.5 rounded-[2px]" style={{ background: actualColor }} aria-hidden />
           Actual value
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="size-2.5 rounded-[2px] bg-peach" aria-hidden />
-          Projected (not guaranteed)
         </span>
       </div>
     </Card>

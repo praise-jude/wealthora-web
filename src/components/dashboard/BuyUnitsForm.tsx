@@ -59,7 +59,7 @@ export function BuyUnitsForm({
       </dl>
       <label className="flex items-start gap-3 text-sm">
         <input type="checkbox" name="ack" className="mt-1 size-4 accent-orange" />
-        <span>I understand the target return is a projection, not a guarantee, and that I may lose some or all of the money I invest.</span>
+        <span>I understand that investing carries risk and I may lose some or all of the money I invest.</span>
       </label>
       <button type="submit" disabled={pending || !valid} className="h-11 w-fit rounded-lg bg-orange px-7 text-sm font-bold text-white hover:bg-blue disabled:opacity-60">
         {pending ? "Processing…" : "Invest now"}

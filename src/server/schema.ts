@@ -72,7 +72,7 @@ export const tables: Record<string, TableDef> = {
     indexes: [{ key: "u_currency_account", type: "unique", columns: ["currency", "account_number"] }, k("currency"), k("status")],
   },
   // Which company account each member pays into, per currency. Row id = bp + userId + currency (one pairing each).
-  bank_pairings: { columns: [s("user_id", 40, true), s("currency", 3, true), s("account_id", 40, true), d("created_at", true)], indexes: [k("user_id"), k("account_id"), k("currency")] },
+  bank_pairings: { columns: [s("user_id", 40, true), s("currency", 3, true), s("account_id", 40, true), i("expected_amount"), s("status", 10), d("accepted_at"), d("created_at", true)], indexes: [k("user_id"), k("account_id"), k("currency")] },
   // Bank transfer claims awaiting admin verification against the bank statement.
   bank_deposits: {
     columns: [s("user_id", 40, true), s("currency", 3, true), i("amount", true), s("account_id", 40, true), s("bank_name", 100), s("account_number", 40), s("sender_name", 150, true), s("reference", 100, true), s("ref_key", 120, true), s("status", 30, true), i("credit_amount"), s("first_approver_id", 40), d("first_approved_at"), s("decided_by", 40), d("decided_at"), s("reason", 500), s("ledger_ref", 40), d("created_at", true)],

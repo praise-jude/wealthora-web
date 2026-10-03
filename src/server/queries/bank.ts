@@ -27,7 +27,7 @@ export async function activeCurrencies(): Promise<string[]> {
   return BANK_CURRENCIES.filter((c) => have.has(c));
 }
 
-const toDetails = (id: string, a: AccountRow, userNumber: string): BankDetails => ({
+const toDetails = (id: string, a: AccountRow, userNumber: string, expectedKobo: number | null = null, pending = false, pairingRowId = ""): BankDetails => ({
   accountId: id,
   currency: a.currency,
   bankName: a.bank_name,
@@ -35,6 +35,9 @@ const toDetails = (id: string, a: AccountRow, userNumber: string): BankDetails =
   accountName: a.account_name,
   note: a.note,
   reference: memoFor(userNumber),
+  expectedAmount: expectedKobo ? expectedKobo / 100 : null,
+  pairingPending: pending,
+  pairingId: pairingRowId,
 });
 
 /**
@@ -44,10 +47,10 @@ const toDetails = (id: string, a: AccountRow, userNumber: string): BankDetails =
 export async function getOrAssignAccount(user: SessionUser, currency: string): Promise<BankDetails | null> {
   return withLock(`pair:${user.id}:${currency}`, async () => {
     const pid = pairingId(user.id, currency);
-    const pairing = await get<{ account_id: string }>("bank_pairings", pid);
+    const pairing = await get<{ account_id: string; expected_amount?: number | null; status?: string | null }>("bank_pairings", pid);
     if (pairing) {
       const acct = await get<AccountRow>("bank_accounts", pairing.account_id);
-      if (acct && acct.status === "active") return toDetails(acct.$id, acct, user.number);
+      if (acct && acct.status === "active") return toDetails(acct.$id, acct, user.number, pairing.expected_amount ?? null, pairing.status === "pending", pid);
     }
     const candidates = await listAll<AccountRow>("bank_accounts", [Q.equal("currency", currency), Q.equal("status", "active"), Q.asc("created_at")]);
     if (candidates.length === 0) return null;
@@ -57,12 +60,23 @@ export async function getOrAssignAccount(user: SessionUser, currency: string): P
     const chosen = [...candidates].sort((a, b) => (load.get(a.$id) ?? 0) - (load.get(b.$id) ?? 0))[0]!;
     try {
       if (pairing) await update("bank_pairings", pid, { account_id: chosen.$id });
-      else await create("bank_pairings", pid, { user_id: user.id, currency, account_id: chosen.$id, created_at: nowIso() });
+      else await create("bank_pairings", pid, { user_id: user.id, currency, account_id: chosen.$id, status: "accepted", created_at: nowIso() });
     } catch (e) {
       if (!isConflict(e)) throw e;
     }
-    return toDetails(chosen.$id, chosen, user.number);
+    return toDetails(chosen.$id, chosen, user.number, null, false, pid);
   });
+}
+
+/** Accounts an admin assigned that this member hasn't accepted yet (shown as a pop-up on their dashboard). */
+export async function pendingPairingsFor(user: SessionUser): Promise<BankDetails[]> {
+  const rows = await listAll<{ currency: string; account_id: string; expected_amount?: number | null }>("bank_pairings", [Q.equal("user_id", user.id), Q.equal("status", "pending")]);
+  const out: BankDetails[] = [];
+  for (const r of rows) {
+    const acct = await get<AccountRow>("bank_accounts", r.account_id);
+    if (acct && acct.status === "active") out.push(toDetails(acct.$id, acct, user.number, r.expected_amount ?? null, true, pairingId(user.id, r.currency)));
+  }
+  return out;
 }
 
 type DRow = {
@@ -147,7 +161,7 @@ export async function listBankAccounts(): Promise<BankAccountAdmin[]> {
 }
 
 export async function listPairings(limit = 40): Promise<PairingAdmin[]> {
-  const { rows } = await list<{ user_id: string; currency: string; account_id: string; created_at: string }>("bank_pairings", [Q.desc("created_at"), Q.limit(limit)]);
+  const { rows } = await list<{ user_id: string; currency: string; account_id: string; expected_amount?: number | null; status?: string | null; created_at: string }>("bank_pairings", [Q.desc("created_at"), Q.limit(limit)]);
   const [users, accounts] = await Promise.all([
     getMany<{ name: string; email: string }>("users", rows.map((r) => r.user_id)),
     getMany<AccountRow>("bank_accounts", rows.map((r) => r.account_id)),
@@ -159,6 +173,8 @@ export async function listPairings(limit = 40): Promise<PairingAdmin[]> {
       member: users.get(r.user_id)?.name ?? "Unknown user",
       email: users.get(r.user_id)?.email ?? "",
       currency: r.currency,
+      expectedAmount: r.expected_amount ? r.expected_amount / 100 : null,
+      accepted: r.status !== "pending",
       account: a ? `${a.bank_name} · ${a.account_number}${a.status === "disabled" ? " (disabled)" : ""}` : "(removed)",
       createdAt: formatDateTime(r.created_at),
     };

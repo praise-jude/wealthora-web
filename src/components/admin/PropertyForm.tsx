@@ -100,7 +100,7 @@ export function PropertyForm({ property }: { property?: PropertyAdminRow }) {
           <input name="targetPct" inputMode="decimal" required defaultValue={p?.targetPct ?? 10} className={input} />
         </label>
         <p className="col-span-full m-0 text-xs leading-relaxed text-muted">
-          The target is a projection shown to members, never a promise. {editing && `${p!.unitsSold.toLocaleString("en-US")} units are already sold, so total units can't go below that.`}
+          The target return is shown to members. {editing && `${p!.unitsSold.toLocaleString("en-US")} units are already sold, so total units can't go below that.`}
         </p>
       </fieldset>
 

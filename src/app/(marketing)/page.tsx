@@ -161,7 +161,7 @@ export default async function LandingPage() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="flex flex-col gap-2">
               <h2 className={h2}>Featured Properties</h2>
-              <p className="m-0 text-body">Targets shown are projections. Funds are tracked in a transparent ledger.</p>
+              <p className="m-0 text-body">Funds are tracked in a transparent ledger.</p>
             </div>
             <Link href="/dashboard/explore" className="font-semibold">
               View all properties →
@@ -228,8 +228,7 @@ export default async function LandingPage() {
             <FaqItem key={f.q} question={f.q} answer={f.a} />
           ))}
           <div id="risk" className="rounded-lg border border-line bg-card p-5 text-[13px] leading-relaxed text-body">
-            <strong className="text-ink">Risk disclosure.</strong> Property and crypto-related investments carry risk, including loss of capital. Projected and
-            target figures are estimates and not guaranteed. Past performance does not indicate future results. Availability depends on your country and
+            <strong className="text-ink">Risk disclosure.</strong> Property and crypto-related investments carry risk, including loss of capital. Past performance does not indicate future results. Availability depends on your country and
             verification status.
           </div>
         </div>

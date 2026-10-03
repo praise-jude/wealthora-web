@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FaCheck, FaCircleExclamation, FaCopy } from "react-icons/fa6";
-import { getMyBankAccount, submitBankDeposit, type BankClaimState } from "@/app/actions/bank";
+import { acceptPairing, getMyBankAccount, submitBankDeposit, type BankClaimState } from "@/app/actions/bank";
 import { fieldClass } from "@/components/landing/AuthForm";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -82,6 +82,25 @@ export function BankDeposit({ currency, deposits }: { currency: string; deposits
   if (details === null)
     return <p className="m-0 rounded-lg border border-peach bg-orange-tint px-4 py-3 text-sm text-body">Bank transfers in {currency} aren&apos;t available right now. Please use another method or contact support.</p>;
 
+  if (details.pairingPending)
+    return (
+      <div className="flex flex-col gap-3 rounded-lg border border-peach bg-orange-tint px-4 py-4 text-sm text-body">
+        <p className="m-0">An admin assigned you a {currency} deposit account. Please accept it to see the details and start paying.</p>
+        <button
+          type="button"
+          className="h-10 w-fit rounded-lg bg-orange px-5 text-sm font-bold text-white hover:bg-blue"
+          onClick={async () => {
+            await acceptPairing(details.pairingId);
+            const d = await getMyBankAccount(currency);
+            setDetails(d);
+            router.refresh();
+          }}
+        >
+          Accept this account
+        </button>
+      </div>
+    );
+
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3">
@@ -90,6 +109,7 @@ export function BankDeposit({ currency, deposits }: { currency: string; deposits
         </p>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-3">
           <CopyField label="Bank" value={details.bankName} />
+          {details.expectedAmount ? <CopyField label="Amount to pay" value={money(details.expectedAmount)} /> : null}
           <CopyField label="Account number" value={details.accountNumber} mono />
           <CopyField label="Account name" value={details.accountName} />
           <CopyField label="Payment reference (put this in the narration)" value={details.reference} mono />
@@ -120,7 +140,7 @@ export function BankDeposit({ currency, deposits }: { currency: string; deposits
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-3.5">
           <label className="flex flex-col gap-1.5 text-sm font-semibold">
             Amount sent ({currency})
-            <input name="amount" inputMode="decimal" required className={fieldClass} placeholder="250000" autoComplete="off" />
+            <input name="amount" inputMode="decimal" required className={fieldClass} placeholder="250000" autoComplete="off" defaultValue={details.expectedAmount ? String(details.expectedAmount) : undefined} />
           </label>
           <label className="flex flex-col gap-1.5 text-sm font-semibold">
             Name on the account you paid from

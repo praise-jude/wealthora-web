@@ -24,8 +24,8 @@ export type DashboardData = {
     reward: number;
     rewardPending: number;
   };
-  /** Actual valuation-backed points + projections from property targets (not guaranteed). */
-  performance: Record<Range, { actual: ChartPoint[]; projected: ChartPoint[] }>;
+  /** Actual valuation-backed points over time. */
+  performance: Record<Range, { actual: ChartPoint[] }>;
   investments: { id: string; name: string; units: number; status: string; value: number }[];
   transactions: { id: string; kind: TxKind; label: string; ref: string; date: string; amount: number; status: TxStatus }[];
   referral: { code: string; rewardPerReferral: number; referred: number; verified: number; earned: number };
@@ -99,6 +99,11 @@ export type BankDetails = {
   note: string | null;
   /** The member's unique payment reference (put it in the transfer narration). */
   reference: string;
+  /** Amount the admin asked this member to pay (major units), if any. */
+  expectedAmount: number | null;
+  /** True while the member still has to accept an account an admin assigned. */
+  pairingPending: boolean;
+  pairingId: string;
 };
 
 export type MyBankDeposit = {
@@ -138,7 +143,7 @@ export type BankAccountAdmin = {
   createdAt: string;
 };
 
-export type PairingAdmin = { id: string; member: string; email: string; currency: string; account: string; createdAt: string };
+export type PairingAdmin = { id: string; member: string; email: string; currency: string; account: string; expectedAmount: number | null; accepted: boolean; createdAt: string };
 
 export type CryptoWalletAdmin = {
   id: string;

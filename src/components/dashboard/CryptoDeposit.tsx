@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge, type Tone } from "@/components/ui/StatusBadge";
 import { cn } from "@/components/ui/cn";
-import type { CryptoAssetMeta } from "@/lib/crypto";
+import { NEEDS_MEMO, NO_MARKET_RATE, type CryptoAssetMeta } from "@/lib/crypto";
 import { formatMoney } from "@/lib/format";
 import { useFormAction } from "@/lib/useFormAction";
 import type { DepositStatus, MyCryptoDeposit, MyCryptoWallet } from "@/lib/types";
@@ -127,7 +127,7 @@ export function CryptoDeposit({ assets, deposits, memo }: { assets: CryptoAssetM
             <div className="flex flex-wrap items-center gap-3">
               <CopyAddress value={mine.address} />
             </div>
-            {asset.id === "USDT_TON" && (
+            {NEEDS_MEMO.includes(asset.id) && (
               <p className="m-0 rounded-md border border-line bg-field px-3 py-2 text-xs leading-relaxed text-body">
                 Add this memo / comment to your transfer so we can match it to you: <strong className="font-mono text-ink">{memo}</strong>
               </p>
@@ -156,7 +156,7 @@ export function CryptoDeposit({ assets, deposits, memo }: { assets: CryptoAssetM
           </p>
         )}
         <input type="hidden" name="asset" value={asset.id} />
-        <RateBox coin={coinOf(asset.id)} symbol={asset.symbol} rates={rates} loading={ratesLoading} typed={typed} nairaWanted={nairaWanted} setNairaWanted={setNairaWanted} />
+        <RateBox noRate={NO_MARKET_RATE.includes(asset.id)} coin={coinOf(asset.id)} symbol={asset.symbol} rates={rates} loading={ratesLoading} typed={typed} nairaWanted={nairaWanted} setNairaWanted={setNairaWanted} />
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-3.5">
           <label className="flex flex-col gap-1.5 text-sm font-semibold">
             Amount sent ({asset.symbol})
@@ -209,7 +209,8 @@ export function CryptoDeposit({ assets, deposits, memo }: { assets: CryptoAssetM
   );
 }
 
-function RateBox({ coin, symbol, rates, loading, typed, nairaWanted, setNairaWanted }: { coin: "BTC" | "ETH" | "USDT"; symbol: string; rates: ReturnType<typeof useRates>["rates"]; loading: boolean; typed: string; nairaWanted: string; setNairaWanted: (v: string) => void }) {
+function RateBox({ noRate, coin, symbol, rates, loading, typed, nairaWanted, setNairaWanted }: { noRate: boolean; coin: "BTC" | "ETH" | "USDT"; symbol: string; rates: ReturnType<typeof useRates>["rates"]; loading: boolean; typed: string; nairaWanted: string; setNairaWanted: (v: string) => void }) {
+  if (noRate) return <p className="m-0 rounded-lg bg-field px-4 py-3 text-sm text-muted">{symbol} has no open-market naira price. Our team sets the naira value of your deposit when it is verified, so it can differ from what you expect.</p>;
   if (loading) return <p className="m-0 rounded-lg bg-field px-4 py-3 text-sm text-muted">Loading today&apos;s rate…</p>;
   if (!rates) return <p className="m-0 rounded-lg bg-field px-4 py-3 text-sm text-muted">The live naira rate isn&apos;t available right now. The amount credited is based on the rate when your deposit is verified.</p>;
   const rate = rates[coin];

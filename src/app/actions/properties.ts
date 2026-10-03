@@ -41,7 +41,7 @@ function parse(form: FormData, unitsSold: number): Parsed | { error: string } {
   if (!(unitPrice > 0) || unitPrice > 1_000_000_000) return { error: "Enter a price per unit above zero." };
   if (!(minimum >= unitPrice) || minimum > 1_000_000_000) return { error: "The minimum investment can't be lower than one unit's price." };
   if (!Number.isInteger(months) || months < 1 || months > 120) return { error: "Period must be 1–120 months." };
-  if (!(pct >= 0) || pct > 50) return { error: "Target return must be between 0% and 50%. It is a projection, not a promise." };
+  if (!(pct >= 0) || pct > 50) return { error: "Target return must be between 0% and 50%." };
   if (!imageOk(image)) return { error: "Photo must be an uploaded photo, one of the bundled photos or an https:// link." };
   return {
     name, location, type, status, currency, total_units: totalUnits, unit_price: Math.round(unitPrice * K), minimum: Math.round(minimum * K),
