@@ -1,7 +1,6 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
-import { alertAdmins } from "@/server/telegram";
 import { revalidatePath } from "next/cache";
 import { formatMoney } from "@/lib/format";
 import type { Risk, WithdrawalStatus } from "@/lib/types";
@@ -136,7 +135,6 @@ export async function requestWithdrawal(_prev: WithdrawRequestState, form: FormD
         op.create("withdrawals", wid, { ref, user_id: user.id, amount: Math.round(amount * K), method: label, destination: fullDestination, risk, status: "pending_review", created_at: now }),
         auditOp({ actor: user, action: `requested withdrawal ${ref} · ${formatMoney(amount)}`, target: ref, ip }),
       ]);
-      alertAdmins("New withdrawal request", `${ref} · ${formatMoney(amount)} · risk ${risk}`);
       return { success: `Withdrawal ${ref} submitted for review. The funds are held until it's approved.` };
     } catch (e) {
       if (isConflict(e)) return { error: "Couldn't submit your withdrawal. Please try again." };

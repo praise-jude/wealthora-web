@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { alertAdmins } from "@/server/telegram";
 import { rewardReferrerIfEligible } from "@/server/referrals";
 import QRCode from "qrcode";
 import { assetLabel, isAssetId, normalizeTxHash, validAddress } from "@/lib/crypto";
@@ -73,7 +72,6 @@ export async function submitCryptoDeposit(_prev: DepositClaimState, form: FormDa
       console.error(e);
       return { error: "Couldn't save your deposit. Please try again." };
     }
-    alertAdmins("New crypto deposit to verify", `${amount} ${assetLabel(assetId)}`);
     return { success: "Received. Our team will verify the transaction on the blockchain and credit your Funding wallet, usually within a few hours." };
   });
 }

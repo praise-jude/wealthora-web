@@ -1,6 +1,7 @@
 "use server";
 
 import { randomInt } from "node:crypto";
+import { alertAdmins } from "@/server/telegram";
 import { normalizePhone } from "@/lib/phone";
 import { redirect } from "next/navigation";
 import { isConflict, first, newId, nowIso, op, Q, transact } from "@/server/appwrite";
@@ -28,7 +29,10 @@ export async function signIn(_prev: AuthState, form: FormData): Promise<AuthStat
   if (!EMAIL_RE.test(email) || !password) return { error: "Enter your email and password.", fields };
 
   const ip = await clientIp();
-  if (await isRateLimited(email, ip)) return { error: "Too many failed attempts. Please wait 15 minutes and try again.", fields };
+  if (await isRateLimited(email, ip)) {
+    alertAdmins("Sign-in blocked", `Too many failed attempts for ${email}`);
+    return { error: "Too many failed attempts. Please wait 15 minutes and try again.", fields };
+  }
 
   const user = await findUserByEmail(email);
   // Always run a hash comparison so response time doesn't reveal whether the email exists.
@@ -37,7 +41,7 @@ export async function signIn(_prev: AuthState, form: FormData): Promise<AuthStat
   if (!ok || !user) return { error: "Email or password is incorrect.", fields };
 
   await createSession(user.$id);
-  if (isAdminRole(user.role)) await audit({ actor: { id: user.$id, name: user.name, role: user.role }, action: "signed in to Admin Centre", ip });
+  await audit({ actor: { id: user.$id, name: user.name, role: user.role }, action: isAdminRole(user.role) ? "signed in to Admin Centre" : "signed in", ip });
   redirect(safeNext(form.get("next")) ?? (isAdminRole(user.role) ? "/admin" : "/dashboard"));
 }
 
@@ -95,7 +99,7 @@ export async function signUp(_prev: AuthState, form: FormData): Promise<AuthStat
         created_at: now,
       }),
       op.create("notifications", newId(), { user_id: id, title: "Welcome to Wealthora", body: "Verify your identity to unlock investing and withdrawals.", read_at: null, created_at: now }),
-      auditOp({ actor: null, action: `account created${referredBy ? " via referral" : ""}`, target: id, ip }),
+      auditOp({ actor: null, action: `new member signed up: ${name} (${email})${referredBy ? " via a referral" : ""}`, target: id, ip }),
     ]);
   } catch (e) {
     if (isConflict(e)) return { error: exists, fields };

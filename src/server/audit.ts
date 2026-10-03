@@ -1,4 +1,5 @@
 import "server-only";
+import { emitAudit } from "./events";
 import { create, newId, nowIso, op, type Op } from "./appwrite";
 import type { SessionUser } from "./auth";
 import { roleLabel } from "./rbac";
@@ -34,5 +35,7 @@ export function auditOp(entry: Entry, rowId = newId()): Op {
 
 /** Standalone audit entry (for events that change no other data). */
 export async function audit(entry: Entry) {
-  await create("audit_log", newId(), data(entry));
+  const row = data(entry);
+  await create("audit_log", newId(), row);
+  emitAudit(row);
 }

@@ -86,3 +86,43 @@ export function alertAdmins(title: string, detail = ""): void {
     void notifyAdmins(title, detail);
   }
 }
+
+/** Mirror one audit-log entry to the admin chat: who did what (and why, when a reason was given). No IP addresses. */
+export function forwardAudit(data: Record<string, unknown>): void {
+  const who = String(data.actor_label ?? "System");
+  const what = String(data.action ?? "");
+  const why = data.reason ? `\nReason: ${String(data.reason)}` : "";
+  alertAdmins(`Activity: ${who}`, `${what}${why}`.slice(0, 800));
+}
+
+// ---- Website visitors ----
+const BOT_UA = /bot|crawl|spider|slurp|preview|monitor|uptime|headless|lighthouse|curl|wget|python|httpclient|facebookexternalhit|whatsapp|telegram/i;
+let windowStart = 0;
+let sentThisHour = 0;
+let suppressed = 0;
+const MAX_PER_HOUR = 25;
+
+/**
+ * One message per new browser session. Capped at 25 individual messages an hour so a traffic spike or a bot cannot flood the
+ * chat; anything beyond that is counted and reported in one summary line. Only country/city, device, page and referrer are
+ * shared. IP addresses are not.
+ */
+export function notifyVisit(v: { path: string; referrer: string; ua: string; country: string; city: string }): void {
+  if (!process.env.TELEGRAM_ADMIN_CHAT_ID || !telegramConfigured()) return;
+  if (!v.ua || BOT_UA.test(v.ua)) return;
+  const now = Date.now();
+  if (now - windowStart > 3_600_000) {
+    if (suppressed > 0) alertAdmins("Visitors", `${suppressed} more visitors in the last hour (not listed individually).`);
+    windowStart = now;
+    sentThisHour = 0;
+    suppressed = 0;
+  }
+  if (sentThisHour >= MAX_PER_HOUR) {
+    suppressed += 1;
+    return;
+  }
+  sentThisHour += 1;
+  const device = /mobile|android|iphone|ipad/i.test(v.ua) ? "Phone" : "Computer";
+  const place = [v.city, v.country].filter(Boolean).join(", ") || "Unknown location";
+  alertAdmins("New visitor", `${place} · ${device}\nPage: ${v.path}${v.referrer ? `\nFrom: ${v.referrer}` : ""}`);
+}
