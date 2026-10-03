@@ -12,7 +12,7 @@ const K = 100;
 
 const num = (v: FormDataEntryValue | null) => Number(String(v ?? "").replace(/,/g, "").trim());
 const slugify = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 70);
-const imageOk = (u: string) => u === "" || /^\/images\/[A-Za-z0-9._-]+$/.test(u) || /^https:\/\/\S+$/.test(u);
+const imageOk = (u: string) => u === "" || /^\/images\/[A-Za-z0-9._-]+$/.test(u) || /^\/media\/[a-f0-9]{20}$/.test(u) || /^https:\/\/\S+$/.test(u);
 
 type Parsed = {
   name: string; location: string; type: string; status: string; currency: string; total_units: number; unit_price: number; minimum: number;
@@ -42,7 +42,7 @@ function parse(form: FormData, unitsSold: number): Parsed | { error: string } {
   if (!(minimum >= unitPrice) || minimum > 1_000_000_000) return { error: "The minimum investment can't be lower than one unit's price." };
   if (!Number.isInteger(months) || months < 1 || months > 120) return { error: "Period must be 1–120 months." };
   if (!(pct >= 0) || pct > 50) return { error: "Target return must be between 0% and 50%. It is a projection, not a promise." };
-  if (!imageOk(image)) return { error: "Photo must be one of the bundled photos or an https:// link." };
+  if (!imageOk(image)) return { error: "Photo must be an uploaded photo, one of the bundled photos or an https:// link." };
   return {
     name, location, type, status, currency, total_units: totalUnits, unit_price: Math.round(unitPrice * K), minimum: Math.round(minimum * K),
     period_months: months, target_annual_bps: Math.round(pct * 100), image_url: image || null, featured: form.get("featured") === "on",

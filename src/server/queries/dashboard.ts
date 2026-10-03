@@ -41,6 +41,7 @@ const kindMap: Record<string, TxKind> = {
   promo: "promo",
   withdrawal_hold: "withdrawal",
   withdrawal_release: "refund",
+  investment_payout: "investment",
 };
 const statusMap: Record<string, TxStatus> = { completed: "Completed", pending: "Pending", processing: "Processing", failed: "Failed" };
 

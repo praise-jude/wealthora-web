@@ -46,8 +46,16 @@ export const tables: Record<string, TableDef> = {
     columns: [s("ref", 40, true), s("user_id", 40, true), i("amount", true), s("method", 120, true), s("risk", 10, true), s("status", 30, true), s("first_approver_id", 40), d("first_approved_at"), s("decided_by", 40), d("decided_at"), s("reason", 500), s("destination", 300), s("payout_ref", 100), d("paid_at"), s("paid_by", 40), d("created_at", true)],
     indexes: [u("ref"), k("status"), k("user_id"), k("created_at")],
   },
-  fraud_flags: { columns: [s("user_id", 40), s("kind", 30, true), s("detail", 300, true), s("status", 10, true), d("created_at", true)], indexes: [k("status")] },
-  support_tickets: { columns: [s("user_id", 40, true), s("subject", 200, true), s("status", 10, true), d("created_at", true)], indexes: [k("status")] },
+  fraud_flags: {
+    columns: [s("user_id", 40), s("kind", 30, true), s("detail", 300, true), s("status", 10, true), s("note", 500), s("reviewed_by", 40), d("reviewed_at"), d("created_at", true)],
+    indexes: [k("status"), k("user_id")],
+  },
+  support_tickets: {
+    columns: [s("user_id", 40, true), s("subject", 200, true), s("status", 10, true), s("category", 30), s("last_from", 10), d("updated_at"), d("created_at", true)],
+    indexes: [k("status"), k("user_id"), k("updated_at")],
+  },
+  // Conversation on a support ticket. author_role is "member" or "admin".
+  ticket_messages: { columns: [s("ticket_id", 40, true), s("author_id", 40, true), s("author_role", 10, true), t("body", true), d("created_at", true)], indexes: [k("ticket_id"), k("created_at")] },
   notifications: { columns: [s("user_id", 40, true), s("title", 200, true), s("body", 1000, true), d("read_at"), d("created_at", true)], indexes: [k("user_id"), k("created_at")] },
   // Crypto deposit claims: the customer sends coins to the company wallet, then submits the tx hash for admin verification.
   crypto_deposits: {

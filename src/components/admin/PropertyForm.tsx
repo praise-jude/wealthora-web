@@ -3,7 +3,8 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { createProperty, updateProperty, type PropertyState } from "@/app/actions/properties";
-import { BUNDLED_PHOTOS, PROPERTY_CURRENCIES, PROPERTY_STATUSES, PROPERTY_TYPES, type PropertyAdminRow } from "@/lib/properties";
+import { PhotoPicker } from "./PhotoPicker";
+import { PROPERTY_CURRENCIES, PROPERTY_STATUSES, PROPERTY_TYPES, type PropertyAdminRow } from "@/lib/properties";
 import { useFormAction } from "@/lib/useFormAction";
 
 const input = "h-10 w-full rounded-lg border border-line bg-field px-3 text-sm text-ink placeholder:text-muted focus:border-orange focus:outline-none";
@@ -19,7 +20,6 @@ export function PropertyForm({ property }: { property?: PropertyAdminRow }) {
     if (state?.success) router.refresh();
   }, [state, router]);
   const p = property;
-  const photos = p?.imageUrl && !BUNDLED_PHOTOS.some(([v]) => v === p.imageUrl) ? [...BUNDLED_PHOTOS, [p.imageUrl, "Current photo (custom link)"] as [string, string]] : BUNDLED_PHOTOS;
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-5">
@@ -106,17 +106,10 @@ export function PropertyForm({ property }: { property?: PropertyAdminRow }) {
 
       <fieldset className="m-0 grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-4 rounded-lg border border-line p-4">
         <legend className="px-2 text-sm font-bold">Photo and visibility</legend>
-        <label className={label}>
+        <div className={label}>
           Photo
-          <select name="imageUrl" defaultValue={p?.imageUrl ?? ""} className={input}>
-            <option value="">No photo (soft placeholder)</option>
-            {photos.map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </label>
+          <PhotoPicker defaultValue={p?.imageUrl ?? ""} />
+        </div>
         <label className="flex items-start gap-3 self-end pb-2 text-sm">
           <input type="checkbox" name="featured" defaultChecked={p?.featured} className="mt-1 size-4 accent-orange" />
           <span>
