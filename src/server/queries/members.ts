@@ -12,6 +12,7 @@ export type UserRow = {
   role: Role;
   referral_code: string;
   referred_by: string | null;
+  phone?: string | null;
   disabled: boolean | null;
   created_at: string;
 };
@@ -33,7 +34,12 @@ export type MemberListItem = {
 export async function listMembers(opts: { q?: string; filter?: MemberFilter; limit?: number }): Promise<{ total: number; items: MemberListItem[] }> {
   const queries = [];
   const q = (opts.q ?? "").trim().slice(0, 60);
-  if (q.length >= 2) queries.push(Q.or([Q.contains("name", q), Q.contains("email", q), Q.contains("referral_code", q)]));
+  if (q.length >= 2) {
+    // Numbers are stored as +2348031234567, so a search typed as 0803... must match on the part after the leading 0.
+    const digits = q.replace(/[^0-9]/g, "");
+    const phoneTerm = digits.length >= 4 ? digits.replace(/^0+/, "") : q;
+    queries.push(Q.or([Q.contains("name", q), Q.contains("email", q), Q.contains("referral_code", q), Q.contains("phone", phoneTerm)]));
+  }
   if (opts.filter === "members") queries.push(Q.equal("role", "user"));
   if (opts.filter === "admins") queries.push(Q.notEqual("role", "user"));
   if (opts.filter === "suspended") queries.push(Q.equal("disabled", true));
@@ -68,6 +74,7 @@ export type MemberDetail = {
   email: string;
   role: Role;
   referralCode: string;
+  phone: string | null;
   referredBy: string | null;
   suspended: boolean;
   createdAt: string;
@@ -103,6 +110,7 @@ export async function memberDetail(id: string): Promise<MemberDetail | null> {
     email: u.email,
     role: u.role,
     referralCode: u.referral_code,
+    phone: u.phone ?? null,
     referredBy: u.referred_by ? ((referrer.get(u.referred_by) as { name: string } | undefined)?.name ?? "Unknown") : null,
     suspended: !!u.disabled,
     createdAt: formatDateTime(u.created_at),

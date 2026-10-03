@@ -81,6 +81,8 @@ function PairForm({ accounts }: { accounts: BankAccountAdmin[] }) {
     if (state?.success) router.refresh();
   }, [state, router]);
   const active = accounts.filter((a) => a.status === "active");
+  const [chosen, setChosen] = useState("");
+  const picked = active.find((a) => a.id === chosen);
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-3">
       <Msg state={state} />
@@ -91,7 +93,7 @@ function PairForm({ accounts }: { accounts: BankAccountAdmin[] }) {
         </label>
         <label className="flex flex-col gap-1 text-xs font-semibold">
           Pay into
-          <select name="accountId" required className={input} defaultValue="">
+          <select name="accountId" required className={input} value={chosen} onChange={(e) => setChosen(e.target.value)}>
             <option value="" disabled>
               Choose an account
             </option>
@@ -103,7 +105,29 @@ function PairForm({ accounts }: { accounts: BankAccountAdmin[] }) {
           </select>
         </label>
       </div>
-      <button type="submit" disabled={pending || active.length === 0} className="h-10 w-fit rounded-lg bg-blue px-5 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-60">
+      {picked && (
+        <fieldset className="m-0 grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-3 rounded-lg border border-line p-4">
+          <legend className="px-2 text-xs font-bold">Account the member will pay into</legend>
+          <label className="flex flex-col gap-1 text-xs font-semibold">
+            Bank name
+            <input readOnly value={picked.bankName} className="h-10 w-full rounded-lg border border-line bg-page px-3 text-sm font-semibold text-ink" />
+          </label>
+          <label className="flex flex-col gap-1 text-xs font-semibold">
+            Account number
+            <input readOnly value={picked.accountNumber} className="h-10 w-full rounded-lg border border-line bg-page px-3 text-sm font-semibold text-ink font-mono" />
+          </label>
+          <label className="flex flex-col gap-1 text-xs font-semibold">
+            Account name
+            <input readOnly value={picked.accountName} className="h-10 w-full rounded-lg border border-line bg-page px-3 text-sm font-semibold text-ink" />
+          </label>
+          <label className="flex flex-col gap-1 text-xs font-semibold">
+            Currency
+            <input readOnly value={picked.currency} className="h-10 w-full rounded-lg border border-line bg-page px-3 text-sm font-semibold text-ink" />
+          </label>
+          {picked.note && <p className="col-span-full m-0 text-xs text-muted">Note: {picked.note}</p>}
+        </fieldset>
+      )}
+      <button type="submit" disabled={pending || active.length === 0 || !picked} className="h-10 w-fit rounded-lg bg-blue px-5 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-60">
         {pending ? "Pairing…" : "Pair member"}
       </button>
     </form>

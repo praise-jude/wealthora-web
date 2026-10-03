@@ -36,6 +36,13 @@ export function AuthForm({ mode, next, referral, notice }: { mode: "sign-in" | "
         Email
         <input name="email" type="email" required autoComplete="email" defaultValue={f.email} className={fieldClass} placeholder="you@example.com" />
       </label>
+      {isSignUp && (
+        <label className="flex flex-col gap-1.5 text-sm font-semibold">
+          Phone number
+          <input name="phone" type="tel" required autoComplete="tel" inputMode="tel" defaultValue={f.phone} className={fieldClass} placeholder="0801 234 5678" maxLength={20} />
+          <span className="text-xs font-normal text-muted">Nigerian numbers work as written. Outside Nigeria, start with + and your country code (for example +44 7700 900123).</span>
+        </label>
+      )}
       <label className="flex flex-col gap-1.5 text-sm font-semibold">
         Password
         <input

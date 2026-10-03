@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { FaIdCard } from "react-icons/fa6";
 import { signOut } from "@/app/actions/auth";
+import { PhoneForm } from "@/components/dashboard/PhoneForm";
+import { displayPhone } from "@/lib/phone";
 import { KycForm } from "@/components/dashboard/KycForm";
 import { Button } from "@/components/ui/Button";
 import { Card, CardTitle } from "@/components/ui/Card";
@@ -36,11 +38,14 @@ export default async function ProfilePage() {
             <dd className="m-0 font-semibold">{user.name}</dd>
             <dt className="text-muted">Email</dt>
             <dd className="m-0 truncate font-semibold">{user.email}</dd>
+            <dt className="text-muted">Phone</dt>
+            <dd className="m-0 font-semibold">{user.phone ? displayPhone(user.phone) : "Not added yet"}</dd>
             <dt className="text-muted">Referral code</dt>
             <dd className="m-0 font-mono font-semibold">{user.referralCode}</dd>
             <dt className="text-muted">Account type</dt>
             <dd className="m-0 font-semibold">{roleLabel[user.role]}</dd>
           </dl>
+          <PhoneForm current={user.phone ? displayPhone(user.phone) : ""} />
           <form action={signOut}>
             <Button type="submit" variant="outline" size="sm" className="hover:scale-100">
               Sign out

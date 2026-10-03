@@ -18,6 +18,7 @@ export type SessionUser = {
   role: Role;
   referralCode: string;
   currency: "NGN";
+  phone: string | null;
 };
 
 type UserRow = {
@@ -27,6 +28,7 @@ type UserRow = {
   role: Role;
   referral_code: string;
   referred_by: string | null;
+  phone?: string | null;
   currency: "NGN" | null;
   disabled: boolean | null;
   created_at: string;
@@ -102,6 +104,7 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
     role: user.role,
     referralCode: user.referral_code,
     currency: user.currency ?? "NGN",
+    phone: user.phone ?? null,
   };
 });
 

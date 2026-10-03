@@ -76,6 +76,8 @@ function PairForm({ wallets }: { wallets: CryptoWalletAdmin[] }) {
     if (state?.success) router.refresh();
   }, [state, router]);
   const active = wallets.filter((w) => w.status === "active");
+  const [chosen, setChosen] = useState("");
+  const picked = active.find((w) => w.id === chosen);
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-3">
       <Msg state={state} />
@@ -86,7 +88,7 @@ function PairForm({ wallets }: { wallets: CryptoWalletAdmin[] }) {
         </label>
         <label className="flex flex-col gap-1 text-xs font-semibold">
           Pay into
-          <select name="walletId" required className={input} defaultValue="">
+          <select name="walletId" required className={input} value={chosen} onChange={(e) => setChosen(e.target.value)}>
             <option value="" disabled>
               Choose a wallet
             </option>
@@ -99,7 +101,21 @@ function PairForm({ wallets }: { wallets: CryptoWalletAdmin[] }) {
           </select>
         </label>
       </div>
-      <button type="submit" disabled={pending || active.length === 0} className="h-10 w-fit rounded-lg bg-blue px-5 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-60">
+      {picked && (
+        <fieldset className="m-0 grid min-w-0 grid-cols-1 gap-3 rounded-lg border border-line p-4">
+          <legend className="px-2 text-xs font-bold">Wallet the member will pay into</legend>
+          <label className="flex flex-col gap-1 text-xs font-semibold">
+            Coin and network
+            <input readOnly value={assetLabel(picked.asset)} className="h-10 w-full rounded-lg border border-line bg-page px-3 text-sm font-semibold text-ink" />
+          </label>
+          <label className="flex flex-col gap-1 text-xs font-semibold">
+            Wallet address
+            <input readOnly value={picked.address} className="h-10 w-full rounded-lg border border-line bg-page px-3 text-sm font-semibold text-ink font-mono" />
+          </label>
+          {picked.label && <p className="m-0 text-xs text-muted">Label: {picked.label}</p>}
+        </fieldset>
+      )}
+      <button type="submit" disabled={pending || active.length === 0 || !picked} className="h-10 w-fit rounded-lg bg-blue px-5 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-60">
         {pending ? "Pairing…" : "Pair member"}
       </button>
     </form>

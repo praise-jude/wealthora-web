@@ -6,6 +6,7 @@ import { Card, CardTitle } from "@/components/ui/Card";
 import { StatusBadge, type Tone } from "@/components/ui/StatusBadge";
 import { cn } from "@/components/ui/cn";
 import { formatMoney, formatSigned } from "@/lib/format";
+import { displayPhone } from "@/lib/phone";
 import type { KycStatus } from "@/lib/types";
 import { requireAdmin } from "@/server/auth";
 import { memberDetail } from "@/server/queries/members";
@@ -43,6 +44,7 @@ export default async function AdminMemberPage({ params }: PageProps<"/admin/user
         <div className="flex min-w-0 flex-1 basis-60 flex-col gap-0.5">
           <h2 className="m-0 truncate text-xl font-extrabold">{m.name}</h2>
           <span className="truncate text-sm text-body">{m.email}</span>
+          <span className="text-sm text-body">{m.phone ? displayPhone(m.phone) : "No phone number yet"}</span>
           <span className="font-mono text-xs text-muted">
             USR-{m.number} · code {m.referralCode} · joined {m.createdAt}
           </span>

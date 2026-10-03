@@ -1,6 +1,7 @@
 "use server";
 
 import { randomInt } from "node:crypto";
+import { normalizePhone } from "@/lib/phone";
 import { redirect } from "next/navigation";
 import { isConflict, first, newId, nowIso, op, Q, transact } from "@/server/appwrite";
 import { audit, auditOp } from "@/server/audit";
@@ -53,11 +54,15 @@ export async function signUp(_prev: AuthState, form: FormData): Promise<AuthStat
   const email = String(form.get("email") ?? "").trim().toLowerCase();
   const password = String(form.get("password") ?? "");
   const referral = String(form.get("referral") ?? "").trim().toUpperCase();
-  const fields = { name, email, referral };
+  const phoneRaw = String(form.get("phone") ?? "");
+  const fields = { name, email, referral, phone: phoneRaw };
 
   if (!(await getSettings()).signupsOpen) return { error: "New registrations are paused for a short while. Please check back soon, or contact support.", fields };
   if (name.length < 2 || name.length > 100) return { error: "Enter your full name as shown on your ID.", fields };
   if (!EMAIL_RE.test(email) || email.length > 254) return { error: "Enter a valid email address.", fields };
+  const phone = normalizePhone(phoneRaw);
+  if (!phone) return { error: "Enter a valid phone number. Nigerian numbers like 0801 234 5678 work as they are; otherwise start with + and your country code.", fields };
+  if (await first("users", [Q.equal("phone", phone)])) return { error: "That phone number is already used by another account. Sign in instead, or use a different number.", fields };
   const problem = passwordProblem(password, { email, name });
   if (problem) return { error: problem, fields };
   if (form.get("terms") !== "on") return { error: "Please accept the Terms, Privacy policy and risk disclosure.", fields };
@@ -84,6 +89,7 @@ export async function signUp(_prev: AuthState, form: FormData): Promise<AuthStat
         role: "user",
         referral_code: await newReferralCode(name),
         referred_by: referredBy,
+        phone,
         currency: "NGN",
         disabled: false,
         created_at: now,

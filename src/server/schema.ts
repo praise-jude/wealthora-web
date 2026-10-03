@@ -17,8 +17,8 @@ const u = (column: string): Idx => ({ key: `u_${column}`, type: "unique", column
 
 export const tables: Record<string, TableDef> = {
   users: {
-    columns: [s("email", 254, true), s("name", 200, true), s("password_hash", 300, true), s("role", 30, true), s("referral_code", 40, true), s("referred_by", 40), s("currency", 3), b("disabled"), d("created_at", true)],
-    indexes: [u("email"), u("referral_code"), k("referred_by"), k("role"), k("created_at")],
+    columns: [s("email", 254, true), s("name", 200, true), s("password_hash", 300, true), s("role", 30, true), s("referral_code", 40, true), s("referred_by", 40), s("currency", 3), s("phone", 20), b("disabled"), d("created_at", true)],
+    indexes: [u("email"), u("referral_code"), k("referred_by"), k("role"), k("phone"), k("created_at")],
   },
   // Row id = SHA-256 of the cookie token, so the raw token is never stored.
   sessions: { columns: [s("user_id", 40, true), d("expires_at", true), s("ip", 64), s("user_agent", 300)], indexes: [k("user_id"), k("expires_at")] },
