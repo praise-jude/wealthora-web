@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { alertAdmins } from "@/server/telegram";
 import { revalidatePath } from "next/cache";
 import { SUPPORT_CATEGORIES } from "@/lib/support";
 import { count, get, newId, nowIso, op, Q, transact } from "@/server/appwrite";
@@ -31,6 +32,7 @@ export async function createTicket(_prev: SupportState, form: FormData): Promise
   ]);
   revalidatePath("/dashboard/support");
   revalidatePath("/admin/support");
+  alertAdmins("New support request", `${subject} (${category})`);
   redirect(`/dashboard/support/${id}`);
 }
 

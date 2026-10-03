@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { alertAdmins } from "@/server/telegram";
 import { rewardReferrerIfEligible } from "@/server/referrals";
 import { get, isConflict, newId, nowIso, op, transact, withLock, type Op } from "@/server/appwrite";
 import { auditOp } from "@/server/audit";
@@ -30,6 +31,7 @@ export async function submitKyc(_prev: KycState, form: FormData): Promise<KycSta
       op.create("kyc_submissions", id, { user_id: user.id, status: "pending", level: 1, id_type: idType, id_last4: idNumber.slice(-4), created_at: nowIso() }),
       auditOp({ actor: user, action: "submitted KYC", target: id, ip: await clientIp() }),
     ]);
+    alertAdmins("New identity verification to review");
     return { success: "Submitted. We'll review your verification, usually within 24 hours." };
   });
 }

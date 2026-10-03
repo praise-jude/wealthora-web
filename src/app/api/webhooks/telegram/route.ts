@@ -1,0 +1,37 @@
+import { sendTelegram, validTelegramSecret } from "@/server/telegram";
+import { site, formatPhone } from "@/lib/site";
+
+export const dynamic = "force-dynamic";
+
+type Update = { message?: { chat?: { id?: number; type?: string }; text?: string } };
+
+/**
+ * Telegram webhook. Telegram calls this with the secret token we registered, so anything without it is rejected.
+ * The bot is deliberately simple and never handles money or accounts: it greets, gives support contacts, and tells an
+ * admin the chat id to put in TELEGRAM_ADMIN_CHAT_ID. Members are never asked for passwords, codes or wallet keys here.
+ */
+export async function POST(request: Request) {
+  if (!validTelegramSecret(request.headers.get("x-telegram-bot-api-secret-token"))) return new Response("forbidden", { status: 403 });
+
+  let update: Update;
+  try {
+    update = (await request.json()) as Update;
+  } catch {
+    return new Response("bad request", { status: 400 });
+  }
+  const chatId = update.message?.chat?.id;
+  const text = (update.message?.text ?? "").trim();
+  if (!chatId) return new Response("ok");
+
+  const command = text.split(/[\s@]/)[0]?.toLowerCase() ?? "";
+  let reply: string;
+  if (command === "/chatid") {
+    reply = `This chat's id is <code>${chatId}</code>.\nAn admin can put it in TELEGRAM_ADMIN_CHAT_ID to receive Wealthora alerts here.`;
+  } else if (command === "/start") {
+    reply = `Welcome to Wealthora.\nFor help with deposits, verification or withdrawals, message us on WhatsApp ${formatPhone(site.supportWhatsapp)} or email ${site.supportEmail}.\n\nWe will never ask for your password, one-time codes or wallet keys.`;
+  } else {
+    reply = `Thanks for your message. This bot can't see your account. For help, WhatsApp ${formatPhone(site.supportWhatsapp)} or email ${site.supportEmail}.\n\nNever share your password, one-time codes or wallet keys with anyone.`;
+  }
+  await sendTelegram(chatId, reply);
+  return new Response("ok");
+}

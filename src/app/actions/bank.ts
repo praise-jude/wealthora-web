@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { alertAdmins } from "@/server/telegram";
 import { rewardReferrerIfEligible } from "@/server/referrals";
 import { accountNumberProblem, isBankCurrency } from "@/lib/currency";
 import { formatMoney, type CurrencyCode } from "@/lib/format";
@@ -67,6 +68,7 @@ export async function submitBankDeposit(_prev: BankClaimState, form: FormData): 
       console.error(e);
       return { error: "Couldn't save your deposit. Please try again." };
     }
+    alertAdmins("New bank transfer to confirm", `${formatMoney(amount / K, currency as CurrencyCode)}`);
     return { success: "Received. Our team will confirm the transfer on the bank statement and credit your Funding wallet, usually within a few hours." };
   });
 }
