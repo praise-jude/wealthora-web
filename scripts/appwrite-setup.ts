@@ -21,7 +21,7 @@ async function exists(path: string): Promise<boolean> {
 
 function columnBody(c: Col) {
   const body: Record<string, unknown> = { key: c.key, required: !!c.required };
-  if (c.type === "string") body.size = c.size;
+  if (c.type === "string") body.size = c.size; // "mediumtext" takes no size
   return body;
 }
 

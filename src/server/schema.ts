@@ -3,11 +3,12 @@
  * Timestamps are datetime columns. Foreign keys are string row ids ($id).
  * `npm run db:setup` creates anything missing (safe to re-run).
  */
-export type Col = { key: string; type: "string" | "integer" | "boolean" | "datetime"; size?: number; required?: boolean };
+export type Col = { key: string; type: "string" | "mediumtext" | "integer" | "boolean" | "datetime"; size?: number; required?: boolean };
 export type Idx = { key: string; type: "key" | "unique" | "fulltext"; columns: string[] };
 export type TableDef = { columns: Col[]; indexes: Idx[] };
 
 const s = (key: string, size: number, required = false): Col => ({ key, type: "string", size, required });
+const t = (key: string, required = false): Col => ({ key, type: "mediumtext", required });
 const i = (key: string, required = false): Col => ({ key, type: "integer", required });
 const b = (key: string): Col => ({ key, type: "boolean" });
 const d = (key: string, required = false): Col => ({ key, type: "datetime", required });
@@ -81,6 +82,13 @@ export const tables: Record<string, TableDef> = {
   },
   // Which wallet each member pays into, per coin. Row id = cp + userId + asset (one pairing each).
   crypto_pairings: { columns: [s("user_id", 40, true), s("asset", 20, true), s("wallet_id", 40, true), d("created_at", true)], indexes: [k("user_id"), k("wallet_id"), k("asset")] },
+  // Read & Earn: articles posted by admins (members only read them). Reward is in points (see lib/rewards.ts).
+  articles: {
+    columns: [s("title", 200, true), s("summary", 400), t("body", true), i("points", true), i("min_seconds", true), i("words"), s("status", 10, true), s("publish_on", 10, true), s("created_by", 40), d("created_at", true), d("published_at")],
+    indexes: [k("status"), k("publish_on"), k("created_at")],
+  },
+  // One row per member per article. Row id = ar + hash(userId:articleId), so a member can earn from an article only once.
+  article_reads: { columns: [s("user_id", 40, true), s("article_id", 40, true), d("started_at", true), b("rewarded"), i("points"), d("completed_at")], indexes: [k("user_id"), k("article_id"), k("completed_at")] },
   // Distributed locks (row id = hash of the lock name). A row exists only while the lock is held; stale rows expire.
   locks: { columns: [s("owner", 40, true), d("expires_at", true)], indexes: [k("expires_at")] },
   // Append-only by convention: the app has no update/delete path for this table.

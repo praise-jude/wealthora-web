@@ -79,6 +79,17 @@ Members open **Wallet → Deposit** and choose how to pay:
 
 Both flows credit only after an admin confirms, require a written reason, are audited, and need a second admin above ₦2,000,000.
 
+## Read & Earn
+
+Admins post articles in **Admin → Read & Earn** (post fresh ones every day; schedule ahead if you like). Members read them in
+**Dashboard → Read & Earn** and earn **points**: the default is **8 points per article, 1 point = ₦10, so ₦80**, paid straight into the
+Reward wallet. Admins can set a different number of points on each post.
+
+Rules enforced on the server (the browser can't cheat them): an article pays a member once; the member must spend a minimum reading time on
+the page (about 60% of normal reading speed, 15–120 s) and scroll to the end; at most 10 articles a day per member; drafts and not-yet-live
+posts are invisible to members; only admins with the rewards permission can post. Change the amounts with `READ_DEFAULT_POINTS`,
+`READ_POINT_VALUE_NGN` and `READ_DAILY_LIMIT`. `npm run db:seed-articles` loads three starter articles.
+
 ## Pictures
 
 Site pictures live in `public/images/` (see `public/images/README.txt` for what each file is used for). Replace a file with another of the same name to change it. Only use pictures you made, own or are licensed to use.
