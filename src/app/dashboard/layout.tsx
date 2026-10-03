@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { FaRegBell } from "react-icons/fa6";
 import { DashboardMobileNav, DashboardSidebar } from "@/components/dashboard/DashboardNav";
+import { LivePulse } from "@/components/LivePulse";
 import { Greeting } from "@/components/dashboard/Greeting";
 import { AccountMenu } from "@/components/ui/AccountMenu";
 import { initials } from "@/lib/format";
@@ -20,6 +21,7 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
 
   return (
     <div className="flex min-h-dvh bg-page">
+      <LivePulse />
       <DashboardSidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between gap-3 border-b border-line bg-card px-[clamp(16px,3vw,32px)] py-3.5">

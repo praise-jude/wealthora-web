@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { LivePulse } from "@/components/LivePulse";
 import { Suspense } from "react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { formatTime, initials } from "@/lib/format";
@@ -29,6 +30,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
         canExport={can(admin.role, "reports.export")}
         refreshedAt={formatTime(new Date().toISOString())}
       >
+        <LivePulse />
         {children}
       </AdminShell>
     </Suspense>

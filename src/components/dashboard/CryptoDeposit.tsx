@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FaArrowUpRightFromSquare, FaCheck, FaCircleExclamation, FaCopy } from "react-icons/fa6";
 import { getMyCryptoWallet, submitCryptoDeposit, type DepositClaimState } from "@/app/actions/deposits";
+import { coinOf, useRates } from "@/lib/useRates";
 import { fieldClass } from "@/components/landing/AuthForm";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -58,6 +59,9 @@ export function CryptoDeposit({ assets, deposits, memo }: { assets: CryptoAssetM
   const [wallet, setWallet] = useState<{ asset: string; data: MyCryptoWallet | null } | undefined>(undefined);
   const [state, onSubmit, pending] = useFormAction<DepositClaimState>(submitCryptoDeposit);
   const formRef = useRef<HTMLFormElement>(null);
+  const { rates, loading: ratesLoading } = useRates();
+  const [typed, setTyped] = useState("");
+  const [nairaWanted, setNairaWanted] = useState("");
   const router = useRouter();
   const asset = assets.find((a) => a.id === selected) ?? assets[0];
 
@@ -136,7 +140,7 @@ export function CryptoDeposit({ assets, deposits, memo }: { assets: CryptoAssetM
         </div>
       ) : null}
 
-      <form ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-3.5 border-t border-line pt-5">
+      <form ref={formRef} onReset={() => setTyped("")} onSubmit={onSubmit} className="flex flex-col gap-3.5 border-t border-line pt-5">
         <h3 className="m-0 text-base font-bold">After you&apos;ve sent it</h3>
         <p className="m-0 text-sm leading-relaxed text-body">
           Tell us about your transfer. Our team verifies it on the blockchain, then credits your Funding wallet in naira at the day&apos;s rate. Nothing is credited until it is verified, and your account must be KYC-verified.
@@ -152,10 +156,11 @@ export function CryptoDeposit({ assets, deposits, memo }: { assets: CryptoAssetM
           </p>
         )}
         <input type="hidden" name="asset" value={asset.id} />
+        <RateBox coin={coinOf(asset.id)} symbol={asset.symbol} rates={rates} loading={ratesLoading} typed={typed} nairaWanted={nairaWanted} setNairaWanted={setNairaWanted} />
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-3.5">
           <label className="flex flex-col gap-1.5 text-sm font-semibold">
             Amount sent ({asset.symbol})
-            <input name="amount" inputMode="decimal" required className={fieldClass} placeholder="0.015" autoComplete="off" />
+            <input name="amount" inputMode="decimal" required className={fieldClass} placeholder="0.015" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
           </label>
           <label className="flex flex-col gap-1.5 text-sm font-semibold">
             Wallet you sent from
@@ -200,6 +205,40 @@ export function CryptoDeposit({ assets, deposits, memo }: { assets: CryptoAssetM
           </ul>
         </div>
       )}
+    </div>
+  );
+}
+
+function RateBox({ coin, symbol, rates, loading, typed, nairaWanted, setNairaWanted }: { coin: "BTC" | "ETH" | "USDT"; symbol: string; rates: ReturnType<typeof useRates>["rates"]; loading: boolean; typed: string; nairaWanted: string; setNairaWanted: (v: string) => void }) {
+  if (loading) return <p className="m-0 rounded-lg bg-field px-4 py-3 text-sm text-muted">Loading today&apos;s rate…</p>;
+  if (!rates) return <p className="m-0 rounded-lg bg-field px-4 py-3 text-sm text-muted">The live naira rate isn&apos;t available right now. The amount credited is based on the rate when your deposit is verified.</p>;
+  const rate = rates[coin];
+  const coins = Number(typed.replace(/,/g, ""));
+  const naira = Number(nairaWanted.replace(/,/g, ""));
+  const time = new Date(rates.updatedAt).toLocaleTimeString("en-NG", { hour: "2-digit", minute: "2-digit" });
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-line bg-field px-4 py-3.5 text-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="font-bold">
+          1 {symbol} ≈ {formatMoney(rate)}
+        </span>
+        <span className="text-xs text-muted">Indicative rate, updated {time}</span>
+      </div>
+      {coins > 0 && (
+        <p className="m-0 font-semibold text-success" data-testid="naira-estimate">
+          {typed} {symbol} ≈ {formatMoney(coins * rate)}
+        </p>
+      )}
+      <label className="flex flex-wrap items-center gap-2 text-xs text-muted">
+        Want to deposit a naira amount? Enter it here:
+        <input inputMode="decimal" value={nairaWanted} onChange={(e) => setNairaWanted(e.target.value)} placeholder="₦100,000" aria-label="Naira amount to convert" className="h-9 w-36 rounded-lg border border-line bg-card px-2.5 text-sm text-ink focus:border-orange focus:outline-none" />
+        {naira > 0 && (
+          <span className="font-semibold text-ink" data-testid="coin-needed">
+            ≈ {(naira / rate).toFixed(coin === "USDT" ? 2 : 6)} {symbol}
+          </span>
+        )}
+      </label>
+      <p className="m-0 text-xs leading-relaxed text-muted">This is only an estimate. Your Funding wallet is credited the naira value of the coins at the rate when our team verifies your deposit, so the final amount can differ slightly.</p>
     </div>
   );
 }

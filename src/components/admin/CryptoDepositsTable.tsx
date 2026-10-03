@@ -5,6 +5,7 @@ import { FaArrowUpRightFromSquare } from "react-icons/fa6";
 import { decideCryptoDeposit } from "@/app/actions/deposits";
 import { StatusBadge, type Tone } from "@/components/ui/StatusBadge";
 import { formatMoney } from "@/lib/format";
+import { useRates } from "@/lib/useRates";
 import type { AdminCryptoDeposit, DepositStatus } from "@/lib/types";
 
 type Decision = "approve" | "reject";
@@ -225,12 +226,19 @@ const field = "h-11 rounded-xl border border-line bg-field px-3 text-sm font-nor
 function CreditAmount({ amountText, assetLabel, proposed }: { amountText: string; assetLabel: string; proposed: number | null }) {
   const coins = Number(String(amountText).replace(/,/g, ""));
   const coin = assetLabel.split(" ")[0] ?? "coin";
+  const { rates } = useRates();
   const [rate, setRate] = useState("");
   const [credit, setCredit] = useState(proposed ? String(proposed) : "");
+  const live = rates ? rates[coin === "ETH" ? "ETH" : coin === "USDT" ? "USDT" : "BTC"] : null;
   return (
     <div className="flex flex-col gap-3">
       <label className="flex flex-col gap-1.5 text-sm font-semibold">
         Today&apos;s rate (₦ for 1 {coin})
+        {live ? (
+          <button type="button" className="w-fit text-xs font-semibold text-orange" onClick={() => { setRate(String(Math.round(live))); if (Number.isFinite(coins) && coins > 0) setCredit(String(Math.round(coins * live))); }}>
+            Use live rate: {formatMoney(live)}
+          </button>
+        ) : null}
         <input
           inputMode="decimal"
           value={rate}
