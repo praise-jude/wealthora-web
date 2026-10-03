@@ -86,7 +86,7 @@ export async function requestPasswordReset(_prev: PasswordState, form: FormData)
       user_id: user.$id, expires_at: new Date(Date.now() + RESET_MINUTES * 60_000).toISOString(), used: false, ip, created_at: nowIso(),
     });
     const link = `${site.url}/reset-password?token=${token}`;
-    const mail = resetEmail(user.name, link, RESET_MINUTES, `${site.supportEmail}`);
+    const mail = resetEmail(user.name, link, RESET_MINUTES, `${site.supportEmail}`, site.url);
     if (mailConfigured()) {
       await sendMail({ ...mail, to: email });
     } else {

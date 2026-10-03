@@ -22,7 +22,7 @@ import {
 import { FaqItem } from "@/components/landing/FaqItem";
 import { PropertyCard } from "@/components/landing/PropertyCard";
 import { ButtonLink } from "@/components/ui/Button";
-import { PropertyImage } from "@/components/ui/ImagePlaceholder";
+import { HeroShowcase, NextChapterBanner, OpportunitiesSection, SupportBanner } from "@/components/landing/PhotoBanners";
 import { ecosystem, faq, heroBars, rewards, security, steps } from "@/lib/data/landing";
 import { getFeaturedProperties } from "@/server/queries/landing";
 
@@ -91,8 +91,8 @@ export default async function LandingPage() {
             </ul>
           </div>
 
-          <div className="relative min-h-[440px]">
-            <PropertyImage alt="Premium property photograph" className="absolute inset-[0_0_40px_40px] rounded-xl" priority />
+          <div className="relative aspect-square w-full max-w-[560px] justify-self-end">
+            <HeroShowcase />
             <div className="absolute bottom-0 left-0 flex w-[min(300px,80%)] flex-col gap-3 rounded-xl bg-white p-5 text-gray-800 shadow-float">
               <div className="flex justify-between text-xs text-gray-500">
                 <span>Portfolio value</span>
@@ -130,6 +130,10 @@ export default async function LandingPage() {
           </ol>
         </div>
       </section>
+
+      <OpportunitiesSection />
+
+      <NextChapterBanner />
 
       {/* Ecosystem */}
       <section className={`${section} bg-page`}>
@@ -213,6 +217,8 @@ export default async function LandingPage() {
           </div>
         </div>
       </section>
+
+      <SupportBanner />
 
       {/* FAQ + risk disclosure */}
       <section className={`${section} bg-page`}>

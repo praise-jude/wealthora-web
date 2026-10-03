@@ -7,6 +7,7 @@
 import "./load-env.ts";
 import { bulkCreate, count, newId } from "../src/server/appwrite.ts";
 import { hashPassword, UNUSABLE_HASH } from "../src/server/password.ts";
+import { DEFAULT_ADDRESSES } from "../src/lib/crypto.ts";
 
 const K = 100; // kobo per naira
 const DEMO_PASSWORD = "Wealthora!2026";
@@ -255,7 +256,8 @@ async function main() {
 
   const plan: [string, R[]][] = [
     ["users", users], ["properties", props], ["kyc_submissions", kycs], ["ledger_entries", ledger], ["investments", invs],
-    ["portfolio_snapshots", snaps], ["withdrawals", wds], ["fraud_flags", flags], ["support_tickets", tickets], ["notifications", notes], ["crypto_deposits", cdeps], ["bank_accounts", banks], ["bank_pairings", pairs], ["bank_deposits", bdeps], ["audit_log", audits],
+    ["portfolio_snapshots", snaps], ["withdrawals", wds], ["fraud_flags", flags], ["support_tickets", tickets], ["notifications", notes], ["crypto_wallets", Object.entries(DEFAULT_ADDRESSES).map(([asset, address]) => ({ $id: newId(), asset, address, label: "Company wallet", status: "active", created_by: null, created_at: ago(30) }))],
+    ["crypto_deposits", cdeps], ["bank_accounts", banks], ["bank_pairings", pairs], ["bank_deposits", bdeps], ["audit_log", audits],
   ];
   for (const [table, rows] of plan) {
     await bulkCreate(table, rows);

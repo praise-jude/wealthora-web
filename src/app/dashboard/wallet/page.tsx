@@ -1,47 +1,40 @@
 import type { Metadata } from "next";
-import { FaBuilding, FaCreditCard, FaGift, FaWallet } from "react-icons/fa6";
-import QRCode from "qrcode";
-import type { DepositAsset } from "@/components/dashboard/CryptoDeposit";
+import { FaBuilding, FaGift, FaWallet } from "react-icons/fa6";
 import { DepositTabs } from "@/components/dashboard/DepositTabs";
 import { WithdrawForm } from "@/components/dashboard/WithdrawForm";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { MetricCard } from "@/components/ui/MetricCard";
 import { StatusBadge, type Tone } from "@/components/ui/StatusBadge";
-import { cryptoAssets } from "@/lib/crypto";
+import { assetMeta } from "@/lib/crypto";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { requireUser } from "@/server/auth";
 import { list, Q } from "@/server/appwrite";
 import { getDashboardData, kycOf } from "@/server/queries/dashboard";
+import { paystackEnabled } from "@/server/paystack";
 import { activeCurrencies, listMyBankDeposits } from "@/server/queries/bank";
+import { listMyCardPayments } from "@/server/queries/cards";
+import { activeAssetIds } from "@/server/queries/cryptoWallets";
 import { listMyCryptoDeposits, memoFor } from "@/server/queries/deposits";
 
-// QR codes for the fixed company wallets never change, so generate each once per server process.
-const qrCache = new Map<string, string>();
-async function qrFor(address: string) {
-  let q = qrCache.get(address);
-  if (!q) {
-    q = await QRCode.toDataURL(address, { margin: 1, width: 336, errorCorrectionLevel: "M" });
-    qrCache.set(address, q);
-  }
-  return q;
-}
 
 export const metadata: Metadata = { title: "Wallet" };
 
-const wTone: Record<string, Tone> = { pending_review: "warning", awaiting_second_approval: "info", approved: "success", rejected: "danger" };
-const wLabel: Record<string, string> = { pending_review: "Under review", awaiting_second_approval: "Under review", approved: "Approved", rejected: "Rejected" };
+const wTone: Record<string, Tone> = { pending_review: "warning", awaiting_second_approval: "info", approved: "info", paid: "success", returned: "warning", rejected: "danger" };
+const wLabel: Record<string, string> = { pending_review: "Under review", awaiting_second_approval: "Under review", approved: "Approved · payout pending", paid: "Paid", returned: "Returned to wallet", rejected: "Rejected" };
 
-export default async function WalletPage() {
+export default async function WalletPage({ searchParams }: PageProps<"/dashboard/wallet">) {
+  const { reference } = await searchParams;
   const user = await requireUser();
   const d = await getDashboardData(user);
   const kyc = await kycOf(user.id);
-  const { rows: withdrawals } = await list<{ ref: string; amount: number; method: string; status: string; reason: string | null; created_at: string }>("withdrawals", [Q.equal("user_id", user.id), Q.desc("created_at"), Q.limit(20)]);
-  const cardEnabled = Boolean(process.env.PAYSTACK_SECRET_KEY || process.env.FLUTTERWAVE_SECRET_KEY);
-  const [deposits, bankDeposits, currencies, assets] = await Promise.all([
+  const { rows: withdrawals } = await list<{ ref: string; amount: number; method: string; status: string; reason: string | null; payout_ref: string | null; created_at: string }>("withdrawals", [Q.equal("user_id", user.id), Q.desc("created_at"), Q.limit(20)]);
+  const cardEnabled = paystackEnabled();
+  const [deposits, bankDeposits, currencies, assets, cardPayments] = await Promise.all([
     listMyCryptoDeposits(user.id),
     listMyBankDeposits(user.id),
     activeCurrencies(),
-    Promise.all(cryptoAssets().map(async (a): Promise<DepositAsset> => ({ id: a.id, symbol: a.symbol, name: a.name, network: a.network, address: a.address, warning: a.warning, hashExample: a.hashExample, qr: await qrFor(a.address) }))),
+    activeAssetIds().then((ids) => ids.map((id) => assetMeta(id)!)),
+    cardEnabled ? listMyCardPayments(user.id) : Promise.resolve([]),
   ]);
 
   return (
@@ -62,11 +55,7 @@ export default async function WalletPage() {
 
       <Card id="deposit" className="flex scroll-mt-6 flex-col gap-4 p-[22px]">
         <CardTitle>Deposit</CardTitle>
-        <DepositTabs currencies={currencies} assets={assets} bankDeposits={bankDeposits} cryptoDeposits={deposits} memo={memoFor(user.number)} />
-        <div className="flex items-start gap-3 rounded-lg border border-line bg-field px-4 py-3 text-sm text-body">
-          <FaCreditCard className="mt-0.5 flex-none text-orange" aria-hidden />
-          {cardEnabled ? "Card payments are processed by our payment partner and confirmed by signed webhook before they reach your wallet." : "Instant card payments open once a payment provider (Paystack or Flutterwave) is connected. Bank transfer and crypto are available now."}
-        </div>
+        <DepositTabs currencies={currencies} assets={assets} bankDeposits={bankDeposits} cryptoDeposits={deposits} memo={memoFor(user.number)} cardEnabled={cardEnabled} cardPayments={cardPayments} returnRef={typeof reference === "string" ? reference : undefined} />
       </Card>
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,380px),1fr))] gap-4">
@@ -88,7 +77,7 @@ export default async function WalletPage() {
                   <span className="font-semibold">{w.method}</span>
                   <span className="text-xs text-muted">
                     <span className="font-mono">{w.ref}</span> · {formatDateTime(w.created_at)}
-                    {w.status === "rejected" && w.reason ? ` · ${w.reason}` : ""}
+                    {(w.status === "rejected" || w.status === "returned") && w.reason ? ` · ${w.reason}` : ""}{w.status === "paid" && w.payout_ref ? ` · ref ${w.payout_ref}` : ""}
                   </span>
                 </div>
                 <span className="font-bold">{formatMoney(w.amount / 100)}</span>

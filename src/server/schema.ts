@@ -42,7 +42,7 @@ export const tables: Record<string, TableDef> = {
   // Actual (valuation-backed) portfolio value per user per day.
   portfolio_snapshots: { columns: [s("user_id", 40, true), s("date", 10, true), i("value", true)], indexes: [k("user_id")] },
   withdrawals: {
-    columns: [s("ref", 40, true), s("user_id", 40, true), i("amount", true), s("method", 120, true), s("risk", 10, true), s("status", 30, true), s("first_approver_id", 40), d("first_approved_at"), s("decided_by", 40), d("decided_at"), s("reason", 500), d("created_at", true)],
+    columns: [s("ref", 40, true), s("user_id", 40, true), i("amount", true), s("method", 120, true), s("risk", 10, true), s("status", 30, true), s("first_approver_id", 40), d("first_approved_at"), s("decided_by", 40), d("decided_at"), s("reason", 500), s("destination", 300), s("payout_ref", 100), d("paid_at"), s("paid_by", 40), d("created_at", true)],
     indexes: [u("ref"), k("status"), k("user_id"), k("created_at")],
   },
   fraud_flags: { columns: [s("user_id", 40), s("kind", 30, true), s("detail", 300, true), s("status", 10, true), d("created_at", true)], indexes: [k("status")] },
@@ -50,7 +50,7 @@ export const tables: Record<string, TableDef> = {
   notifications: { columns: [s("user_id", 40, true), s("title", 200, true), s("body", 1000, true), d("read_at"), d("created_at", true)], indexes: [k("user_id"), k("created_at")] },
   // Crypto deposit claims: the customer sends coins to the company wallet, then submits the tx hash for admin verification.
   crypto_deposits: {
-    columns: [s("user_id", 40, true), s("asset", 20, true), s("amount_text", 40, true), s("from_address", 100, true), s("tx_hash", 128, true), s("status", 30, true), i("credit_amount"), s("first_approver_id", 40), d("first_approved_at"), s("decided_by", 40), d("decided_at"), s("reason", 500), s("ledger_ref", 40), d("created_at", true)],
+    columns: [s("user_id", 40, true), s("asset", 20, true), s("amount_text", 40, true), s("from_address", 100, true), s("wallet_id", 40), s("to_address", 100), s("tx_hash", 128, true), s("status", 30, true), i("credit_amount"), s("first_approver_id", 40), d("first_approved_at"), s("decided_by", 40), d("decided_at"), s("reason", 500), s("ledger_ref", 40), d("created_at", true)],
     indexes: [u("tx_hash"), k("status"), k("user_id"), k("created_at")],
   },
   // One-time password reset links. Row id = 128 bits of SHA-256(token); the token itself is never stored.
@@ -69,6 +69,18 @@ export const tables: Record<string, TableDef> = {
     columns: [s("user_id", 40, true), s("currency", 3, true), i("amount", true), s("account_id", 40, true), s("bank_name", 100), s("account_number", 40), s("sender_name", 150, true), s("reference", 100, true), s("ref_key", 120, true), s("status", 30, true), i("credit_amount"), s("first_approver_id", 40), d("first_approved_at"), s("decided_by", 40), d("decided_at"), s("reason", 500), s("ledger_ref", 40), d("created_at", true)],
     indexes: [u("ref_key"), k("status"), k("user_id"), k("created_at")],
   },
+  // Online (card / bank / USSD) payments through Paystack. Credited only after the provider confirms, once.
+  card_payments: {
+    columns: [s("user_id", 40, true), s("reference", 60, true), i("amount", true), s("status", 20, true), s("channel", 30), d("credited_at"), d("created_at", true)],
+    indexes: [u("reference"), k("user_id"), k("status"), k("created_at")],
+  },
+  // Company crypto wallets members can pay into (per coin). Added by admins; pooled and paired to members like bank accounts.
+  crypto_wallets: {
+    columns: [s("asset", 20, true), s("address", 100, true), s("label", 100), s("status", 10, true), s("created_by", 40), d("created_at", true)],
+    indexes: [{ key: "u_asset_address", type: "unique", columns: ["asset", "address"] }, k("asset"), k("status")],
+  },
+  // Which wallet each member pays into, per coin. Row id = cp + userId + asset (one pairing each).
+  crypto_pairings: { columns: [s("user_id", 40, true), s("asset", 20, true), s("wallet_id", 40, true), d("created_at", true)], indexes: [k("user_id"), k("wallet_id"), k("asset")] },
   // Distributed locks (row id = hash of the lock name). A row exists only while the lock is held; stale rows expire.
   locks: { columns: [s("owner", 40, true), d("expires_at", true)], indexes: [k("expires_at")] },
   // Append-only by convention: the app has no update/delete path for this table.

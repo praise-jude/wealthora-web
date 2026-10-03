@@ -6,6 +6,8 @@ export const site = {
     "Earn rewards, explore property investments, manage your digital assets and build your financial future from one secure platform.",
   url: (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, ""),
   supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? "info.wealthora010@gmail.com",
+  /** Optional, shown in the support banner, e.g. "24/5" or "Mon–Fri, 8am–8pm". Leave empty to hide. Only state hours you can honour. */
+  supportHours: process.env.NEXT_PUBLIC_SUPPORT_HOURS ?? "",
   /** WhatsApp support number, digits only with country code (used for wa.me links). */
   supportWhatsapp: (process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP ?? "17302532916").replace(/D/g, ""),
   /** Withdrawals above this amount (NGN) require a second approver. */

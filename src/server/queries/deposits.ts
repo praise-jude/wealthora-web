@@ -1,5 +1,5 @@
 import "server-only";
-import { assetLabel, cryptoAssets, explorerUrl } from "@/lib/crypto";
+import { assetLabel, explorerUrl } from "@/lib/crypto";
 import { formatDateTime } from "@/lib/format";
 import type { AdminCryptoDeposit, DepositStatus, MyCryptoDeposit } from "@/lib/types";
 import { count, getMany, list, Q } from "../appwrite";
@@ -13,6 +13,7 @@ type DRow = {
   asset: string;
   amount_text: string;
   from_address: string;
+  to_address: string | null;
   tx_hash: string;
   status: DepositStatus;
   credit_amount: number | null;
@@ -57,7 +58,6 @@ export async function listCryptoDeposits(viewer: SessionUser, opts: { open?: boo
     userIds.length ? list<{ user_id: string }>("kyc_submissions", [Q.equal("user_id", userIds.slice(0, 100)), Q.equal("status", "verified"), Q.limit(500), Q.select(["user_id"])]) : Promise.resolve({ rows: [] }),
   ]);
   const verifiedSet = new Set(verified.rows.map((k) => k.user_id));
-  const addresses = new Map(cryptoAssets().map((a) => [a.id as string, a.address]));
 
   return rows.map((r) => ({
     ...mine(r),
@@ -65,7 +65,7 @@ export async function listCryptoDeposits(viewer: SessionUser, opts: { open?: boo
     userKyc: verifiedSet.has(r.user_id) ? "KYC verified" : "KYC not verified",
     kycVerified: verifiedSet.has(r.user_id),
     fromAddress: r.from_address,
-    ownAddress: addresses.get(r.asset) ?? "(asset disabled)",
+    ownAddress: r.to_address ?? "(not recorded for this older claim)",
     memo: memoFor(users.get(r.user_id)?.$sequence ?? "?"),
     proposedCredit: r.credit_amount != null ? r.credit_amount / K : null,
     firstApprover: r.first_approver_id ? (users.get(r.first_approver_id)?.name ?? null) : null,

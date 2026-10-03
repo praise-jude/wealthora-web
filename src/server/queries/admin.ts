@@ -26,7 +26,7 @@ export async function freshBadges(): Promise<Record<string, number>> {
   const [kyc, payments, withdrawals, support, fraud, crypto] = await Promise.all([
     count("kyc_submissions", [Q.equal("status", "pending")]),
     count("bank_deposits", [Q.equal("status", OPEN)]),
-    count("withdrawals", [Q.equal("status", OPEN)]),
+    count("withdrawals", [Q.equal("status", [...OPEN, "approved"])]),
     count("support_tickets", [Q.equal("status", "open")]),
     count("fraud_flags", [Q.equal("status", "open")]),
     count("crypto_deposits", [Q.equal("status", OPEN)]),
@@ -36,11 +36,11 @@ export async function freshBadges(): Promise<Record<string, number>> {
 
 type WRow = {
   ref: string; user_id: string; amount: number; method: string; risk: Risk; status: WithdrawalStatus; created_at: string;
-  first_approver_id: string | null; decided_by: string | null; reason: string | null;
+  first_approver_id: string | null; decided_by: string | null; reason: string | null; destination: string | null; payout_ref: string | null;
 };
 
-export async function listWithdrawals(viewer: SessionUser, opts: { open?: boolean; decided?: boolean; limit?: number } = {}): Promise<Withdrawal[]> {
-  const filters = opts.open ? [Q.equal("status", OPEN)] : opts.decided ? [Q.equal("status", ["approved", "rejected"])] : [];
+export async function listWithdrawals(viewer: SessionUser, opts: { open?: boolean; approved?: boolean; decided?: boolean; limit?: number } = {}): Promise<Withdrawal[]> {
+  const filters = opts.open ? [Q.equal("status", OPEN)] : opts.approved ? [Q.equal("status", "approved")] : opts.decided ? [Q.equal("status", ["paid", "returned", "rejected"])] : [];
   const { rows } = await list<WRow>("withdrawals", [...filters, Q.desc("created_at"), Q.limit(opts.limit ?? 50)]);
 
   const userIds = rows.flatMap((r) => [r.user_id, r.first_approver_id, r.decided_by]).filter((x): x is string => !!x);
@@ -67,6 +67,8 @@ export async function listWithdrawals(viewer: SessionUser, opts: { open?: boolea
       firstApprovedByViewer: r.first_approver_id === viewer.id,
       decidedBy: r.decided_by ? (users.get(r.decided_by)?.name ?? null) : null,
       reason: r.reason,
+      destination: r.destination,
+      payoutRef: r.payout_ref,
       createdAt: formatDateTime(r.created_at),
     };
   });
@@ -122,7 +124,7 @@ export async function getAdminOverview(viewer: SessionUser, days: number): Promi
       count("kyc_submissions", [Q.equal("status", "verified"), Q.gt("reviewed_at", since)]),
       listAll<{ user_id: string; amount: number; created_at: string }>("investments", [Q.notEqual("status", "closed"), Q.select(["user_id", "amount", "created_at"])]),
       listAll<LedgerLite>("ledger_entries", [Q.equal("status", "completed"), Q.select(["kind", "wallet", "amount", "created_at"])]),
-      listAll<{ amount: number; decided_at: string }>("withdrawals", [Q.equal("status", "approved"), Q.select(["amount", "decided_at"])]),
+      listAll<{ amount: number; decided_at: string }>("withdrawals", [Q.equal("status", ["approved", "paid"]), Q.select(["amount", "decided_at"])]),
       count("fraud_flags", [Q.equal("status", "open")]),
       count("fraud_flags", [Q.equal("status", "open"), Q.gt("created_at", sinceIso(1))]),
       listAll<{ kind: string }>("fraud_flags", [Q.equal("status", "open"), Q.select(["kind"])]),
@@ -187,7 +189,7 @@ export async function getAdminOverview(viewer: SessionUser, days: number): Promi
 
   const queue: AdminOverview["queue"] = [
     { kind: "kyc", label: "Pending KYC", sub: oldestKyc.rows[0] ? `Oldest submitted ${timeAgo(oldestKyc.rows[0].created_at)}` : "Queue is clear", count: badges.kyc!, href: "/admin/kyc" },
-    { kind: "withdrawals", label: "Withdrawals under review", sub: `${formatCompactMoney(sum(openWd))} total`, count: badges.withdrawals!, href: "/admin/withdrawals" },
+    { kind: "withdrawals", label: "Withdrawals to review or pay", sub: `${formatCompactMoney(sum(openWd))} total`, count: badges.withdrawals!, href: "/admin/withdrawals" },
     { kind: "fraud", label: "Fraud investigations", sub: fraudSub || "No open cases", count: badges.fraud!, href: "/admin/fraud" },
     { kind: "payments", label: "Payment failures", sub: providers.length ? `${providers.join(", ")} · last 30 days` : "No failures", count: failedByProvider.length, href: "/admin/payments" },
     {

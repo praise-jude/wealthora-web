@@ -14,7 +14,8 @@
     "db:reset": "node scripts/appwrite-reset.ts",
     "db:setup": "node scripts/appwrite-setup.ts",
     "db:seed": "node scripts/appwrite-seed.ts",
-    "verify-addresses": "node scripts/verify-addresses.ts"
+    "verify-addresses": "node scripts/verify-addresses.ts",
+    "db:seed-wallets": "node scripts/seed-wallets.ts"
   },
   "dependencies": {
     "next": "16.3.8",

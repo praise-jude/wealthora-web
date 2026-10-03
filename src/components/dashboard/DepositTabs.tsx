@@ -1,12 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { FaBuildingColumns, FaCoins } from "react-icons/fa6";
+import { FaBuildingColumns, FaCoins, FaCreditCard } from "react-icons/fa6";
 import { cn } from "@/components/ui/cn";
 import { currencyName, isBankCurrency } from "@/lib/currency";
 import type { MyBankDeposit, MyCryptoDeposit } from "@/lib/types";
 import { BankDeposit } from "./BankDeposit";
-import { CryptoDeposit, type DepositAsset } from "./CryptoDeposit";
+import type { CryptoAssetMeta } from "@/lib/crypto";
+import type { CardPaymentView } from "@/server/queries/cards";
+import { CardDeposit } from "./CardDeposit";
+import { CryptoDeposit } from "./CryptoDeposit";
 
 /** Pick how to pay: any currency with a bank account (NGN, USD, GBP, EUR) or crypto. */
 export function DepositTabs({
@@ -15,15 +18,24 @@ export function DepositTabs({
   bankDeposits,
   cryptoDeposits,
   memo,
+  cardEnabled,
+  cardPayments,
+  returnRef,
 }: {
   currencies: string[];
-  assets: DepositAsset[];
+  assets: CryptoAssetMeta[];
   bankDeposits: MyBankDeposit[];
   cryptoDeposits: MyCryptoDeposit[];
   memo: string;
+  cardEnabled: boolean;
+  cardPayments: CardPaymentView[];
+  returnRef?: string;
 }) {
-  const methods = [...currencies.map((c) => ({ id: c, label: isBankCurrency(c) ? `${currencyName[c]} (${c})` : c, kind: "bank" as const })), ...(assets.length ? [{ id: "CRYPTO", label: "Crypto", kind: "crypto" as const }] : [])];
-  const [selected, setSelected] = useState(methods[0]?.id ?? "");
+  const methods = [
+    ...(cardEnabled ? [{ id: "CARD", label: "Pay online", kind: "card" as const }] : []),
+    ...currencies.map((c) => ({ id: c, label: isBankCurrency(c) ? `${currencyName[c]} (${c})` : c, kind: "bank" as const })), ...(assets.length ? [{ id: "CRYPTO", label: "Crypto", kind: "crypto" as const }] : []),
+  ];
+  const [selected, setSelected] = useState(returnRef && cardEnabled ? "CARD" : (methods[0]?.id ?? ""));
   const current = methods.find((m) => m.id === selected) ?? methods[0];
 
   if (!current) return <p className="m-0 rounded-lg border border-peach bg-orange-tint px-4 py-3 text-sm text-body">Deposits are temporarily unavailable. Please contact support.</p>;
@@ -43,13 +55,20 @@ export function DepositTabs({
               m.id === current.id ? "border-orange bg-orange-tint text-ink" : "border-line bg-card text-muted hover:text-ink",
             )}
           >
-            {m.kind === "bank" ? <FaBuildingColumns aria-hidden /> : <FaCoins aria-hidden />}
+            {m.kind === "bank" ? <FaBuildingColumns aria-hidden /> : m.kind === "card" ? <FaCreditCard aria-hidden /> : <FaCoins aria-hidden />}
             {m.label}
             {m.kind === "bank" && <span className="font-normal text-muted">· bank transfer</span>}
+            {m.kind === "card" && <span className="font-normal text-muted">· card, transfer, USSD</span>}
           </button>
         ))}
       </div>
-      {current.kind === "bank" ? <BankDeposit key={current.id} currency={current.id} deposits={bankDeposits} /> : <CryptoDeposit assets={assets} deposits={cryptoDeposits} memo={memo} />}
+      {current.kind === "bank" ? (
+        <BankDeposit key={current.id} currency={current.id} deposits={bankDeposits} />
+      ) : current.kind === "card" ? (
+        <CardDeposit payments={cardPayments} returnRef={returnRef} />
+      ) : (
+        <CryptoDeposit assets={assets} deposits={cryptoDeposits} memo={memo} />
+      )}
     </div>
   );
 }

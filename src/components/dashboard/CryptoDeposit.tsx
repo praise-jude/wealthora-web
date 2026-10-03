@@ -1,26 +1,21 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FaCircleExclamation, FaCopy, FaCheck, FaArrowUpRightFromSquare } from "react-icons/fa6";
-import { submitCryptoDeposit, type DepositClaimState } from "@/app/actions/deposits";
+import { FaArrowUpRightFromSquare, FaCheck, FaCircleExclamation, FaCopy } from "react-icons/fa6";
+import { getMyCryptoWallet, submitCryptoDeposit, type DepositClaimState } from "@/app/actions/deposits";
 import { fieldClass } from "@/components/landing/AuthForm";
 import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge, type Tone } from "@/components/ui/StatusBadge";
 import { cn } from "@/components/ui/cn";
+import type { CryptoAssetMeta } from "@/lib/crypto";
 import { formatMoney } from "@/lib/format";
-import type { DepositStatus, MyCryptoDeposit } from "@/lib/types";
+import { useFormAction } from "@/lib/useFormAction";
+import type { DepositStatus, MyCryptoDeposit, MyCryptoWallet } from "@/lib/types";
 
-export type DepositAsset = {
-  id: string;
-  symbol: string;
-  name: string;
-  network: string;
-  address: string;
-  warning: string;
-  hashExample: string;
-  qr: string;
-};
+/** Kept for the wallet page: coin metadata (addresses are per-member and loaded on demand). */
+export type DepositAsset = CryptoAssetMeta;
 
 const statusTone: Record<DepositStatus, [Tone, string]> = {
   pending_review: ["warning", "Under review"],
@@ -58,16 +53,37 @@ function CopyAddress({ value }: { value: string }) {
   );
 }
 
-export function CryptoDeposit({ assets, deposits, memo }: { assets: DepositAsset[]; deposits: MyCryptoDeposit[]; memo: string }) {
+export function CryptoDeposit({ assets, deposits, memo }: { assets: CryptoAssetMeta[]; deposits: MyCryptoDeposit[]; memo: string }) {
   const [selected, setSelected] = useState(assets[0]?.id ?? "");
-  const [state, action, pending] = useActionState<DepositClaimState, FormData>(submitCryptoDeposit, undefined);
+  const [wallet, setWallet] = useState<{ asset: string; data: MyCryptoWallet | null } | undefined>(undefined);
+  const [state, onSubmit, pending] = useFormAction<DepositClaimState>(submitCryptoDeposit);
+  const formRef = useRef<HTMLFormElement>(null);
   const router = useRouter();
-  useEffect(() => {
-    if (state?.success) router.refresh();
-  }, [state, router]);
   const asset = assets.find((a) => a.id === selected) ?? assets[0];
 
+  // Load this member's own paired address (and QR) for the chosen coin.
+  useEffect(() => {
+    if (!asset) return;
+    let live = true;
+    getMyCryptoWallet(asset.id)
+      .then((d) => live && setWallet({ asset: asset.id, data: d }))
+      .catch(() => live && setWallet({ asset: asset.id, data: null }));
+    return () => {
+      live = false;
+    };
+  }, [asset]);
+
+  useEffect(() => {
+    if (state?.success) {
+      formRef.current?.reset();
+      router.refresh();
+    }
+  }, [state, router]);
+
   if (!asset) return <p className="m-0 rounded-lg border border-peach bg-orange-tint px-4 py-3 text-sm text-body">Crypto deposits are temporarily unavailable. Please contact support.</p>;
+
+  const mine = wallet && wallet.asset === asset.id ? wallet.data : undefined;
+  const loading = !wallet || wallet.asset !== asset.id;
 
   return (
     <div className="flex flex-col gap-5">
@@ -89,32 +105,38 @@ export function CryptoDeposit({ assets, deposits, memo }: { assets: DepositAsset
         ))}
       </div>
 
-      <div className="grid grid-cols-[auto_1fr] items-start gap-5 max-sm:grid-cols-1">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={asset.qr} alt={`QR code for the ${asset.name} deposit address`} width={168} height={168} className="rounded-lg border border-line bg-white p-2" />
-        <div className="flex min-w-0 flex-col gap-3">
-          <div className="flex flex-col gap-1">
-            <span className="text-xs text-muted">
-              Send {asset.name} ({asset.network}) to this address
-            </span>
-            <code className="break-all rounded-lg border border-line bg-field px-3 py-2.5 font-mono text-[13px] leading-relaxed text-ink">{asset.address}</code>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <CopyAddress value={asset.address} />
-          </div>
-          {asset.id === "USDT_TON" && (
-            <p className="m-0 rounded-md border border-line bg-field px-3 py-2 text-xs leading-relaxed text-body">
-              Add this memo / comment to your transfer so we can match it to you: <strong className="font-mono text-ink">{memo}</strong>
+      {loading ? (
+        <Skeleton className="h-44" />
+      ) : mine === null ? (
+        <p className="m-0 rounded-lg border border-peach bg-orange-tint px-4 py-3 text-sm text-body">{asset.name} deposits aren&apos;t available right now. Please choose another coin or contact support.</p>
+      ) : mine ? (
+        <div className="grid grid-cols-[auto_1fr] items-start gap-5 max-sm:grid-cols-1">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={mine.qr} alt={`QR code for your ${asset.name} deposit address`} width={168} height={168} className="rounded-lg border border-line bg-white p-2" />
+          <div className="flex min-w-0 flex-col gap-3">
+            <div className="flex flex-col gap-1">
+              <span className="text-xs text-muted">
+                Your personal {asset.name} ({asset.network}) deposit address
+              </span>
+              <code className="break-all rounded-lg border border-line bg-field px-3 py-2.5 font-mono text-[13px] leading-relaxed text-ink">{mine.address}</code>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <CopyAddress value={mine.address} />
+            </div>
+            {asset.id === "USDT_TON" && (
+              <p className="m-0 rounded-md border border-line bg-field px-3 py-2 text-xs leading-relaxed text-body">
+                Add this memo / comment to your transfer so we can match it to you: <strong className="font-mono text-ink">{memo}</strong>
+              </p>
+            )}
+            <p className="m-0 flex items-start gap-2 rounded-md bg-orange-tint px-3 py-2 text-xs leading-relaxed text-warning">
+              <FaCircleExclamation className="mt-0.5 flex-none" aria-hidden />
+              {asset.warning}
             </p>
-          )}
-          <p className="m-0 flex items-start gap-2 rounded-md bg-orange-tint px-3 py-2 text-xs leading-relaxed text-warning">
-            <FaCircleExclamation className="mt-0.5 flex-none" aria-hidden />
-            {asset.warning}
-          </p>
+          </div>
         </div>
-      </div>
+      ) : null}
 
-      <form action={action} className="flex flex-col gap-3.5 border-t border-line pt-5">
+      <form ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-3.5 border-t border-line pt-5">
         <h3 className="m-0 text-base font-bold">After you&apos;ve sent it</h3>
         <p className="m-0 text-sm leading-relaxed text-body">
           Tell us about your transfer. Our team verifies it on the blockchain, then credits your Funding wallet in naira at the day&apos;s rate. Nothing is credited until it is verified, and your account must be KYC-verified.

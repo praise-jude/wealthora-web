@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FaCheck, FaCircleExclamation, FaCopy } from "react-icons/fa6";
 import { getMyBankAccount, submitBankDeposit, type BankClaimState } from "@/app/actions/bank";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusBadge, type Tone } from "@/components/ui/StatusBadge";
 import { formatMoney, type CurrencyCode } from "@/lib/format";
+import { useFormAction } from "@/lib/useFormAction";
 import type { BankDetails, DepositStatus, MyBankDeposit } from "@/lib/types";
 
 const statusTone: Record<DepositStatus, [Tone, string]> = {
@@ -53,7 +54,8 @@ function CopyField({ label, value, mono }: { label: string; value: string; mono?
 /** Bank transfer in one currency: shows the account this member is paired with, then takes the "I've paid" claim. */
 export function BankDeposit({ currency, deposits }: { currency: string; deposits: MyBankDeposit[] }) {
   const [details, setDetails] = useState<BankDetails | null | undefined>(undefined);
-  const [state, action, pending] = useActionState<BankClaimState, FormData>(submitBankDeposit, undefined);
+  const [state, onSubmit, pending] = useFormAction<BankClaimState>(submitBankDeposit);
+  const formRef = useRef<HTMLFormElement>(null);
   const router = useRouter();
 
   useEffect(() => {
@@ -67,7 +69,10 @@ export function BankDeposit({ currency, deposits }: { currency: string; deposits
   }, [currency]);
 
   useEffect(() => {
-    if (state?.success) router.refresh();
+    if (state?.success) {
+      formRef.current?.reset();
+      router.refresh();
+    }
   }, [state, router]);
 
   const mine = deposits.filter((d) => d.currency === currency);
@@ -96,7 +101,7 @@ export function BankDeposit({ currency, deposits }: { currency: string; deposits
         </p>
       </div>
 
-      <form action={action} className="flex flex-col gap-3.5 border-t border-line pt-5">
+      <form ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-3.5 border-t border-line pt-5">
         <h3 className="m-0 text-base font-bold">After you&apos;ve paid</h3>
         <p className="m-0 text-sm leading-relaxed text-body">
           Tell us about your transfer. Our team confirms it on the bank statement, then credits your Funding wallet. Nothing is credited until it is confirmed.

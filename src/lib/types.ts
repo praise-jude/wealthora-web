@@ -8,7 +8,7 @@ export type TxStatus = "Completed" | "Pending" | "Processing" | "Failed";
 export type Risk = "Low" | "Medium" | "High";
 export type HealthState = "ok" | "degraded" | "down";
 export type QueueKind = "kyc" | "withdrawals" | "fraud" | "payments" | "approvals";
-export type WithdrawalStatus = "pending_review" | "awaiting_second_approval" | "approved" | "rejected";
+export type WithdrawalStatus = "pending_review" | "awaiting_second_approval" | "approved" | "paid" | "returned" | "rejected";
 
 export type ChartPoint = { date: string; value: number };
 
@@ -45,6 +45,9 @@ export type Withdrawal = {
   firstApprovedByViewer: boolean;
   decidedBy: string | null;
   reason: string | null;
+  /** Full payout destination (bank + account, or wallet address). Admins with withdrawals.review only. */
+  destination: string | null;
+  payoutRef: string | null;
   createdAt: string;
 };
 
@@ -136,3 +139,18 @@ export type BankAccountAdmin = {
 };
 
 export type PairingAdmin = { id: string; member: string; email: string; currency: string; account: string; createdAt: string };
+
+export type CryptoWalletAdmin = {
+  id: string;
+  asset: string;
+  address: string;
+  label: string | null;
+  status: "active" | "disabled";
+  members: number;
+  createdAt: string;
+};
+
+export type CryptoPairingAdmin = { id: string; member: string; email: string; asset: string; address: string; createdAt: string };
+
+/** The wallet a member pays into for one coin, with a ready-made QR code. */
+export type MyCryptoWallet = { walletId: string; address: string; qr: string };

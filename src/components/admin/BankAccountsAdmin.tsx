@@ -1,11 +1,12 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { addBankAccount, pairMember, setBankAccountStatus, type AdminActionState } from "@/app/actions/bank";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { BANK_CURRENCIES } from "@/lib/currency";
+import { useFormAction } from "@/lib/useFormAction";
 import type { BankAccountAdmin, PairingAdmin } from "@/lib/types";
 
 const input = "h-10 w-full rounded-lg border border-line bg-field px-3 text-sm text-ink placeholder:text-muted focus:border-orange focus:outline-none";
@@ -28,7 +29,7 @@ function Msg({ state }: { state: AdminActionState }) {
 }
 
 function AddAccountForm() {
-  const [state, action, pending] = useActionState<AdminActionState, FormData>(addBankAccount, undefined);
+  const [state, onSubmit, pending] = useFormAction<AdminActionState>(addBankAccount);
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -38,7 +39,7 @@ function AddAccountForm() {
     }
   }, [state, router]);
   return (
-    <form ref={formRef} action={action} className="flex flex-col gap-3">
+    <form ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-3">
       <Msg state={state} />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,170px),1fr))] gap-3">
         <label className="flex flex-col gap-1 text-xs font-semibold">
@@ -74,14 +75,14 @@ function AddAccountForm() {
 }
 
 function PairForm({ accounts }: { accounts: BankAccountAdmin[] }) {
-  const [state, action, pending] = useActionState<AdminActionState, FormData>(pairMember, undefined);
+  const [state, onSubmit, pending] = useFormAction<AdminActionState>(pairMember);
   const router = useRouter();
   useEffect(() => {
     if (state?.success) router.refresh();
   }, [state, router]);
   const active = accounts.filter((a) => a.status === "active");
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form onSubmit={onSubmit} className="flex flex-col gap-3">
       <Msg state={state} />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-3">
         <label className="flex flex-col gap-1 text-xs font-semibold">

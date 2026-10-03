@@ -98,14 +98,23 @@ export async function requestWithdrawal(_prev: WithdrawRequestState, form: FormD
   const user = await requireUser();
   const amount = Math.round(Number(String(form.get("amount") ?? "").replace(/[,₦\s]/g, "")) * K) / K;
   const method = String(form.get("method") ?? "");
-  const destination = String(form.get("destination") ?? "").trim();
+  const destination = String(form.get("destination") ?? "").replace(/\s/g, "");
+  const bankName = String(form.get("bankName") ?? "").trim().replace(/\s+/g, " ");
+  const accountName = String(form.get("accountName") ?? "").trim().replace(/\s+/g, " ");
   const methods = ["Bank transfer", "USDT · TRC-20"];
 
   const kyc = await kycOf(user.id);
   if (kyc.status !== "verified") return { error: "Withdrawals unlock once your KYC is verified." };
   if (!Number.isFinite(amount) || amount < MIN_WITHDRAWAL) return { error: `The minimum withdrawal is ${formatMoney(MIN_WITHDRAWAL)}.` };
   if (!methods.includes(method)) return { error: "Choose a payout method." };
-  if (destination.length < 6 || destination.length > 80) return { error: "Enter the account number or wallet address." };
+  if (method === "Bank transfer") {
+    if (bankName.length < 2 || bankName.length > 100) return { error: "Enter the name of your bank." };
+    if (!/^\d{10}$/.test(destination)) return { error: "Enter your 10-digit account number." };
+    if (accountName.length < 2 || accountName.length > 150) return { error: "Enter the account name exactly as your bank shows it." };
+  } else if (!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(destination)) {
+    return { error: "Enter a valid TRON (TRC-20) wallet address. It starts with T and has 34 characters." };
+  }
+  const fullDestination = method === "Bank transfer" ? `${bankName} · ${destination} · ${accountName}` : `TRC-20 · ${destination}`;
   const ip = await clientIp();
 
   // Serialise per user so two simultaneous requests can't both spend the same balance.
@@ -123,7 +132,7 @@ export async function requestWithdrawal(_prev: WithdrawRequestState, form: FormD
           user_id: user.id, wallet: "funding", amount: -Math.round(amount * K), kind: "withdrawal_hold", status: "completed",
           ref: `WHL-${code}`, description: `Withdrawal hold · ${ref}`, provider: null, created_at: now,
         }),
-        op.create("withdrawals", wid, { ref, user_id: user.id, amount: Math.round(amount * K), method: label, risk, status: "pending_review", created_at: now }),
+        op.create("withdrawals", wid, { ref, user_id: user.id, amount: Math.round(amount * K), method: label, destination: fullDestination, risk, status: "pending_review", created_at: now }),
         auditOp({ actor: user, action: `requested withdrawal ${ref} · ${formatMoney(amount)}`, target: ref, ip }),
       ]);
       return { success: `Withdrawal ${ref} submitted for review. The funds are held until it's approved.` };
@@ -132,5 +141,65 @@ export async function requestWithdrawal(_prev: WithdrawRequestState, form: FormD
       console.error(e);
       return { error: "Couldn't submit your withdrawal. Nothing was deducted. Please try again." };
     }
+  });
+}
+
+export type SettleResult = { ok: true; status: WithdrawalStatus; message: string } | { ok: false; error: string };
+
+/**
+ * Last step of a withdrawal: after an admin approves it, the company sends the money (bank transfer / USDT) and records it here.
+ *  - "paid": needs the payout reference (bank transfer ref or transaction hash). Member is notified.
+ *  - "return": the payout couldn't be made; held funds go back to the member's Funding wallet, with a reason.
+ * Atomic and idempotent (deterministic ids), audited.
+ */
+export async function settleWithdrawal(form: FormData): Promise<SettleResult> {
+  const admin = await requireAdmin("withdrawals.review");
+  const id = String(form.get("id") ?? "");
+  const outcome = form.get("outcome");
+  const reference = String(form.get("reference") ?? "").trim();
+  const reason = String(form.get("reason") ?? "").trim();
+  if (!/^[a-zA-Z0-9]{1,36}$/.test(id) || (outcome !== "paid" && outcome !== "return")) return { ok: false, error: "Invalid request." };
+  if (outcome === "paid" && (reference.length < 4 || reference.length > 100)) return { ok: false, error: "Enter the payout reference (bank transfer reference or transaction hash)." };
+  if (outcome === "return" && (reason.length < 5 || reason.length > 500)) return { ok: false, error: "Give a reason of 5–500 characters. The member sees it." };
+  const ip = await clientIp();
+
+  return withLock(`wdr:${id}`, async (): Promise<SettleResult> => {
+    const w = await get<WRow & { reason: string | null }>("withdrawals", id);
+    if (!w) return { ok: false, error: "Withdrawal not found." };
+    if (w.status !== "approved") return { ok: false, error: `This withdrawal is ${w.status.replace("_", " ")}, so it can't be settled.` };
+    if (w.user_id === admin.id) return { ok: false, error: "You can't settle your own withdrawal." };
+    const amount = formatMoney(w.amount / K);
+    const now = nowIso();
+    const notify = (title: string, body: string): Op => op.create("notifications", newId(), { user_id: w.user_id, title, body, read_at: null, created_at: now });
+    let ops: Op[];
+    let result: SettleResult;
+    if (outcome === "paid") {
+      ops = [
+        op.update("withdrawals", id, { status: "paid", payout_ref: reference, paid_at: now, paid_by: admin.id }),
+        notify("Withdrawal paid", `${w.ref} (${amount}) has been sent. Payout reference: ${reference}. Bank transfers can take a little while to show in your account.`),
+        auditOp({ actor: admin, action: `marked withdrawal ${w.ref} · ${amount} as paid (ref ${reference})`, target: w.ref, ip }, `wd${id}p`),
+      ];
+      result = { ok: true, status: "paid", message: "Paid" };
+    } else {
+      ops = [
+        op.update("withdrawals", id, { status: "returned", paid_by: admin.id, paid_at: now, reason: `Returned: ${reason}` }),
+        op.create("ledger_entries", `rl${id}`, {
+          user_id: w.user_id, wallet: "funding", amount: w.amount, kind: "withdrawal_release", status: "completed",
+          ref: `RTN-${w.ref.slice(4)}`, description: `Withdrawal returned · ${w.ref}`, provider: null, created_at: now,
+        }),
+        notify("Withdrawal returned to your wallet", `We couldn't complete payout ${w.ref}. ${amount} is back in your Funding wallet. Reason: ${reason}`),
+        auditOp({ actor: admin, action: `returned withdrawal ${w.ref} · ${amount} to the member's wallet (payout failed)`, target: w.ref, reason, ip }, `wd${id}r`),
+      ];
+      result = { ok: true, status: "returned", message: "Returned" };
+    }
+    try {
+      await transact(ops);
+    } catch (e) {
+      if (isConflict(e)) return { ok: false, error: "This withdrawal was just settled by someone else. Refresh to see the latest." };
+      console.error(e);
+      return { ok: false, error: "Couldn't save. Nothing was changed. Please try again." };
+    }
+    revalidatePath("/admin", "layout");
+    return result;
   });
 }

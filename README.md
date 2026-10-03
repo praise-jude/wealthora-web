@@ -79,6 +79,10 @@ Members open **Wallet → Deposit** and choose how to pay:
 
 Both flows credit only after an admin confirms, require a written reason, are audited, and need a second admin above ₦2,000,000.
 
+## Pictures
+
+Site pictures live in `public/images/` (see `public/images/README.txt` for what each file is used for). Replace a file with another of the same name to change it. Only use pictures you made, own or are licensed to use.
+
 ## Passwords and email
 
 Signed-in members change their password in **Settings** (signs out other devices). **Forgot password** emails a one-time link that expires in

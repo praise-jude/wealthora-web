@@ -1,18 +1,36 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { assetLabel, cryptoAssets, normalizeTxHash } from "@/lib/crypto";
+import QRCode from "qrcode";
+import { assetLabel, isAssetId, normalizeTxHash, validAddress } from "@/lib/crypto";
 import { formatMoney } from "@/lib/format";
-import type { DepositStatus } from "@/lib/types";
+import type { DepositStatus, MyCryptoWallet } from "@/lib/types";
 import { get, isConflict, newId, nowIso, op, transact, withLock, type Op } from "@/server/appwrite";
 import { auditOp } from "@/server/audit";
-import { clientIp, requireAdmin, requireUser } from "@/server/auth";
+import { clientIp, findUserByEmail, requireAdmin, requireUser } from "@/server/auth";
+import { cryptoPairingId, getOrAssignWallet, type WalletRow } from "@/server/queries/cryptoWallets";
 import { SECOND_APPROVER_THRESHOLD } from "@/server/queries/admin";
 import { kycOf } from "@/server/queries/dashboard";
 import { countOpenDeposits } from "@/server/queries/deposits";
 
 const K = 100;
 const MAX_OPEN_PER_USER = 5;
+
+const qrCache = new Map<string, string>();
+
+/** The wallet this member should pay into for a coin (pairs them on first use), with a QR code. */
+export async function getMyCryptoWallet(asset: string): Promise<MyCryptoWallet | null> {
+  const user = await requireUser();
+  if (!isAssetId(asset)) return null;
+  const w = await getOrAssignWallet(user, asset);
+  if (!w) return null;
+  let qr = qrCache.get(w.address);
+  if (!qr) {
+    qr = await QRCode.toDataURL(w.address, { margin: 1, width: 336, errorCorrectionLevel: "M" });
+    qrCache.set(w.address, qr);
+  }
+  return { walletId: w.id, address: w.address, qr };
+}
 
 export type DepositClaimState = { error?: string; success?: string } | undefined;
 
@@ -27,7 +45,7 @@ export async function submitCryptoDeposit(_prev: DepositClaimState, form: FormDa
   const fromAddress = String(form.get("fromAddress") ?? "").trim();
   const txRaw = String(form.get("txHash") ?? "");
 
-  if (!cryptoAssets().some((a) => a.id === assetId)) return { error: "Choose a coin to deposit." };
+  if (!isAssetId(assetId)) return { error: "Choose a coin to deposit." };
   if (!/^\d{1,12}(\.\d{1,8})?$/.test(amount) || Number(amount) <= 0) return { error: "Enter the amount you sent, for example 0.015." };
   if (fromAddress.length < 20 || fromAddress.length > 100 || /\s/.test(fromAddress)) return { error: "Enter the wallet address you sent FROM." };
   const txHash = normalizeTxHash(txRaw);
@@ -36,11 +54,13 @@ export async function submitCryptoDeposit(_prev: DepositClaimState, form: FormDa
   const ip = await clientIp();
   return withLock(`cdsub:${user.id}`, async (): Promise<DepositClaimState> => {
     if ((await countOpenDeposits(user.id)) >= MAX_OPEN_PER_USER) return { error: `You already have ${MAX_OPEN_PER_USER} deposits waiting for review. Please wait for them to be processed.` };
+    const wallet = await getOrAssignWallet(user, assetId);
+    if (!wallet) return { error: "This coin isn't available for deposits right now." };
     const id = newId();
     try {
       await transact([
         op.create("crypto_deposits", id, {
-          user_id: user.id, asset: assetId, amount_text: amount, from_address: fromAddress, tx_hash: txHash, status: "pending_review",
+          user_id: user.id, asset: assetId, amount_text: amount, from_address: fromAddress, wallet_id: wallet.id, to_address: wallet.address, tx_hash: txHash, status: "pending_review",
           created_at: nowIso(),
         }),
         auditOp({ actor: user, action: `submitted ${amount} ${assetLabel(assetId)} deposit for review`, target: id, ip }),
@@ -147,3 +167,78 @@ export async function decideCryptoDeposit(form: FormData): Promise<DepositDecisi
   });
 }
 
+
+// =================================================================================================================
+// Admin: manage crypto wallets and pair members
+// =================================================================================================================
+export type WalletAdminState = { error?: string; success?: string } | undefined;
+
+const short = (a: string) => `${a.slice(0, 8)}…${a.slice(-6)}`;
+
+/** Add a company wallet address (checksum-validated). Members can be paired to it immediately. */
+export async function addCryptoWallet(_prev: WalletAdminState, form: FormData): Promise<WalletAdminState> {
+  const admin = await requireAdmin("deposits.review");
+  const asset = String(form.get("asset") ?? "");
+  const address = String(form.get("address") ?? "").replace(/\s/g, "");
+  const label = String(form.get("label") ?? "").trim().slice(0, 100);
+  if (!isAssetId(asset)) return { error: "Choose a coin." };
+  if (!validAddress(asset, address)) {
+    return { error: "That address failed its safety check for this coin (typo, wrong coin, or wrong network). Re-copy it from your wallet and choose the matching coin." };
+  }
+  const id = newId();
+  try {
+    await transact([
+      op.create("crypto_wallets", id, { asset, address, label: label || null, status: "active", created_by: admin.id, created_at: nowIso() }),
+      auditOp({ actor: admin, action: `added ${assetLabel(asset)} wallet ${short(address)}`, target: id, ip: await clientIp() }),
+    ]);
+  } catch (e) {
+    if (isConflict(e)) return { error: "That address is already added for this coin." };
+    console.error(e);
+    return { error: "Couldn't save the wallet. Please try again." };
+  }
+  revalidatePath("/admin/crypto");
+  return { success: `Added ${assetLabel(asset)} wallet. Members can be paired to it now.` };
+}
+
+export async function setCryptoWalletStatus(form: FormData): Promise<WalletAdminState> {
+  const admin = await requireAdmin("deposits.review");
+  const id = String(form.get("id") ?? "");
+  const status = String(form.get("status") ?? "");
+  if (!/^[a-zA-Z0-9]{1,36}$/.test(id) || !["active", "disabled"].includes(status)) return { error: "Invalid request." };
+  const w = await get<WalletRow>("crypto_wallets", id);
+  if (!w) return { error: "Wallet not found." };
+  await transact([
+    op.update("crypto_wallets", id, { status }),
+    auditOp({ actor: admin, action: `${status === "active" ? "enabled" : "disabled"} ${assetLabel(w.asset)} wallet ${short(w.address)}`, target: id, ip: await clientIp() }),
+  ]);
+  revalidatePath("/admin/crypto");
+  return { success: status === "active" ? "Wallet enabled." : "Wallet disabled. Paired members move to another wallet the next time they deposit." };
+}
+
+/** Pair a specific member with a specific wallet (overrides automatic pairing) and tell the member. */
+export async function pairMemberCrypto(_prev: WalletAdminState, form: FormData): Promise<WalletAdminState> {
+  const admin = await requireAdmin("deposits.review");
+  const email = String(form.get("email") ?? "").trim().toLowerCase();
+  const walletId = String(form.get("walletId") ?? "");
+  if (!email || !/^[a-zA-Z0-9]{1,36}$/.test(walletId)) return { error: "Enter the member's email and choose a wallet." };
+  const member = await findUserByEmail(email);
+  if (!member) return { error: "No member with that email." };
+  const w = await get<WalletRow>("crypto_wallets", walletId);
+  if (!w || w.status !== "active") return { error: "Choose an active wallet." };
+
+  return withLock(`cpair:${member.$id}:${w.asset}`, async (): Promise<WalletAdminState> => {
+    const pid = cryptoPairingId(member.$id, w.asset);
+    const exists = await get("crypto_pairings", pid);
+    const now = nowIso();
+    await transact([
+      exists ? op.update("crypto_pairings", pid, { wallet_id: walletId }) : op.create("crypto_pairings", pid, { user_id: member.$id, asset: w.asset, wallet_id: walletId, created_at: now }),
+      op.create("notifications", newId(), {
+        user_id: member.$id, title: `Your ${assetLabel(w.asset)} deposit address`, body: "Your deposit address changed. Open Wallet → Deposit → Crypto for the new one, and only send to the address shown there.",
+        read_at: null, created_at: now,
+      }),
+      auditOp({ actor: admin, action: `paired ${member.email} with ${assetLabel(w.asset)} wallet ${short(w.address)}`, target: member.$id, ip: await clientIp() }),
+    ]);
+    revalidatePath("/admin/crypto");
+    return { success: `${member.name} now pays ${assetLabel(w.asset)} deposits into ${short(w.address)}` };
+  });
+}
