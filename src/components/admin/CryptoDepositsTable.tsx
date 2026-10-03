@@ -180,17 +180,7 @@ export function CryptoDepositsTable({ rows, threshold, canDecide }: { rows: Admi
               )}
             </div>
             {dialog.decision === "approve" && (
-              <label className="flex flex-col gap-1.5 text-sm font-semibold">
-                Amount to credit (NGN, value of the coins at today’s rate)
-                <input
-                  name="credit"
-                  inputMode="decimal"
-                  required
-                  defaultValue={dialog.row.proposedCredit ?? ""}
-                  className="h-11 rounded-xl border border-line bg-field px-3 text-sm font-normal text-ink focus:border-orange focus:outline-none"
-                  placeholder="500000"
-                />
-              </label>
+              <CreditAmount key={dialog.row.id} amountText={dialog.row.amountText} assetLabel={dialog.row.assetLabel} proposed={dialog.row.proposedCredit} />
             )}
             <label className="flex flex-col gap-1.5 text-sm font-semibold">
               Reason / evidence (stored in the audit log)
@@ -226,5 +216,38 @@ export function CryptoDepositsTable({ rows, threshold, canDecide }: { rows: Admi
         )}
       </dialog>
     </section>
+  );
+}
+
+const field = "h-11 rounded-xl border border-line bg-field px-3 text-sm font-normal text-ink focus:border-orange focus:outline-none";
+
+/** Coins to naira: enter today's rate and the credit fills in, or type the naira amount directly. The naira field is what gets credited. */
+function CreditAmount({ amountText, assetLabel, proposed }: { amountText: string; assetLabel: string; proposed: number | null }) {
+  const coins = Number(String(amountText).replace(/,/g, ""));
+  const coin = assetLabel.split(" ")[0] ?? "coin";
+  const [rate, setRate] = useState("");
+  const [credit, setCredit] = useState(proposed ? String(proposed) : "");
+  return (
+    <div className="flex flex-col gap-3">
+      <label className="flex flex-col gap-1.5 text-sm font-semibold">
+        Today&apos;s rate (₦ for 1 {coin})
+        <input
+          inputMode="decimal"
+          value={rate}
+          onChange={(e) => {
+            setRate(e.target.value);
+            const r = Number(e.target.value.replace(/,/g, ""));
+            if (Number.isFinite(coins) && coins > 0 && r > 0) setCredit(String(Math.round(coins * r)));
+          }}
+          className={field}
+          placeholder="e.g. 98000000"
+        />
+      </label>
+      <label className="flex flex-col gap-1.5 text-sm font-semibold">
+        Naira to credit (value of {amountText} {coin})
+        <input name="credit" inputMode="decimal" required value={credit} onChange={(e) => setCredit(e.target.value)} className={field} placeholder="500000" />
+        <span className="text-xs font-normal text-muted">The member is credited this many naira, not {amountText}. {Number(credit) > 0 ? `= ${formatMoney(Number(credit.replace(/,/g, "")))}` : ""}</span>
+      </label>
+    </div>
   );
 }

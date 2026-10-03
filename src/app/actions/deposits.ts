@@ -126,6 +126,7 @@ export async function decideCryptoDeposit(form: FormData): Promise<DepositDecisi
       result = { ok: true, status: "rejected", message: "Rejected" };
     } else {
       if (!Number.isFinite(creditNgn) || creditNgn <= 0 || creditNgn > 5_000_000_000) return { ok: false, error: "Enter the amount in naira to credit (the value of the coins at today's rate)." };
+      if (creditNgn < 500) return { ok: false, error: `${formatMoney(creditNgn)} looks like the coin amount, not naira. Enter today's naira value of ${d.amount_text} ${label} (at least ₦500).` };
       if ((await kycOf(d.user_id)).status !== "verified") return { ok: false, error: "This customer isn't KYC-verified yet. Verify their identity first, or reject with a reason." };
       const kobo = Math.round(creditNgn * K);
       const needsTwo = creditNgn > (await getSettings()).withdrawalThreshold;
@@ -145,7 +146,7 @@ export async function decideCryptoDeposit(form: FormData): Promise<DepositDecisi
           // Deterministic id: this deposit can only ever be credited once.
           op.create("ledger_entries", `cd${id}`, {
             user_id: d.user_id, wallet: "funding", amount: kobo, kind: "crypto_deposit", status: "completed", ref: `CRY-${id.slice(0, 6).toUpperCase()}`,
-            description: `${label} deposit`, provider: "crypto", created_at: now,
+            description: `${d.amount_text} ${label} deposit`, provider: "crypto", created_at: now,
           }),
           notify("Crypto deposit credited", `${amount} was added to your Funding wallet for your ${d.amount_text} ${label} deposit.`),
           auditOp({ actor: admin, action: `credited ${amount} for ${d.amount_text} ${label} deposit${needsTwo ? " (second approval)" : ""}`, target: id, reason, ip }, `cd${id}s9`),
