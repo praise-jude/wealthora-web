@@ -1,4 +1,5 @@
 import "server-only";
+import { rewardReferrerIfEligible } from "./referrals";
 import { formatMoney } from "@/lib/format";
 import { first, isConflict, newId, nowIso, op, Q, transact, withLock } from "./appwrite";
 import { auditOp } from "./audit";
@@ -51,6 +52,7 @@ export async function settleCardPayment(reference: string): Promise<SettleOutcom
       if (isConflict(e)) return "already_credited";
       throw e;
     }
+    await rewardReferrerIfEligible(fresh.user_id);
     return "credited";
   });
 }

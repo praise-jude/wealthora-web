@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { rewardReferrerIfEligible } from "@/server/referrals";
 import { get, isConflict, newId, nowIso, op, transact, withLock, type Op } from "@/server/appwrite";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireAdmin, requireUser } from "@/server/auth";
@@ -72,6 +73,7 @@ export async function reviewKyc(form: FormData): Promise<ReviewResult> {
       if (isConflict(e)) return { ok: false, error: "This submission was just reviewed by someone else." };
       throw e;
     }
+    if (decision === "verified") await rewardReferrerIfEligible(k.user_id);
     revalidatePath("/admin", "layout");
     return { ok: true, message: decision === "verified" ? "Verified" : decision === "rejected" ? "Rejected" : "Info requested" };
   });

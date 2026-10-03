@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { rewardReferrerIfEligible } from "@/server/referrals";
 import QRCode from "qrcode";
 import { assetLabel, isAssetId, normalizeTxHash, validAddress } from "@/lib/crypto";
 import { formatMoney } from "@/lib/format";
@@ -163,6 +164,7 @@ export async function decideCryptoDeposit(form: FormData): Promise<DepositDecisi
       console.error(e);
       return { ok: false, error: "Couldn't save the decision. Nothing was changed. Please try again." };
     }
+    if (result.ok && result.status === "credited") await rewardReferrerIfEligible(d.user_id);
     revalidatePath("/admin", "layout");
     revalidatePath("/dashboard", "layout");
     return result;

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { rewardReferrerIfEligible } from "@/server/referrals";
 import { accountNumberProblem, isBankCurrency } from "@/lib/currency";
 import { formatMoney, type CurrencyCode } from "@/lib/format";
 import type { BankDetails, DepositStatus } from "@/lib/types";
@@ -150,6 +151,7 @@ export async function decideBankDeposit(form: FormData): Promise<BankDecision> {
       console.error(e);
       return { ok: false, error: "Couldn't save the decision. Nothing was changed. Please try again." };
     }
+    if (result.ok && result.status === "credited") await rewardReferrerIfEligible(d.user_id);
     revalidatePath("/admin", "layout");
     revalidatePath("/dashboard", "layout");
     return result;
