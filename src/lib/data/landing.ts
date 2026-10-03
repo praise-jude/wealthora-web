@@ -36,7 +36,6 @@ export const security = [
 ] as const;
 
 export const faq = [
-  { q: "Are returns guaranteed?", a: "No. Projected and target returns are estimates. Property investments can lose value." },
   { q: "Why do I need to verify my identity?", a: "KYC is required by law for investments and withdrawals, and protects your account from fraud." },
   { q: "Can I withdraw my rewards?", a: "Yes, once they are approved and above the minimum withdrawal threshold for your country." },
   { q: "Which currencies are supported?", a: "NGN, USD, GBP and EUR, plus BTC, ETH, USDT and USDC deposits where available." },
