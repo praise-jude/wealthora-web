@@ -23,6 +23,7 @@ export function defaultSettings(): Settings {
     readPointValue: env("READ_POINT_VALUE_NGN", 10),
     readDailyLimit: env("READ_DAILY_LIMIT", 10),
     signupsOpen: true,
+    cryptoTwoApprovers: false,
   };
 }
 
@@ -38,6 +39,8 @@ async function load(): Promise<Settings> {
   }
   const signups = byKey.get("signupsOpen");
   if (signups !== undefined) s.signupsOpen = signups !== "false";
+  const two = byKey.get("cryptoTwoApprovers");
+  if (two !== undefined) s.cryptoTwoApprovers = two === "true";
   return s;
 }
 

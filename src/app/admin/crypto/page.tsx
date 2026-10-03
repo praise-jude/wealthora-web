@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import { ApproverSwitch } from "@/components/admin/ApproverSwitch";
 import { CryptoDepositsTable } from "@/components/admin/CryptoDepositsTable";
 import { CryptoWalletsAdmin } from "@/components/admin/CryptoWalletsAdmin";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatMoney } from "@/lib/format";
 import { requireAdmin } from "@/server/auth";
+import { can } from "@/server/rbac";
 import { getSettings } from "@/server/settings";
 import { listCryptoWallets, listCryptoPairings } from "@/server/queries/cryptoWallets";
 import { listCryptoDeposits } from "@/server/queries/deposits";
@@ -13,6 +15,7 @@ export const metadata: Metadata = { title: "Crypto" };
 
 export default async function AdminCryptoPage() {
   const admin = await requireAdmin("deposits.review");
+  const cfg = await getSettings();
   const [open, history, wallets, pairings] = await Promise.all([
     listCryptoDeposits(admin, { open: true, limit: 200 }),
     listCryptoDeposits(admin, { decided: true, limit: 100 }),
@@ -22,7 +25,8 @@ export default async function AdminCryptoPage() {
 
   return (
     <>
-      <CryptoDepositsTable rows={open} threshold={(await getSettings()).withdrawalThreshold} canDecide />
+      {can(admin.role, "settings.manage") && <ApproverSwitch on={cfg.cryptoTwoApprovers} />}
+      <CryptoDepositsTable rows={open} threshold={cfg.withdrawalThreshold} twoApprovers={cfg.cryptoTwoApprovers} canDecide />
 
       <CryptoWalletsAdmin wallets={wallets} pairings={pairings} />
 

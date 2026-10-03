@@ -58,6 +58,13 @@ export function SettingsForm({ values }: { values: Settings }) {
             <span className="block text-xs text-muted">Turn off to pause registrations (existing members are not affected).</span>
           </span>
         </label>
+        <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="cryptoTwoApprovers" defaultChecked={values.cryptoTwoApprovers} className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong>Require a second approver for large crypto credits.</strong>
+            <span className="block text-xs text-muted">Off: one admin can verify and credit any crypto deposit. On: credits above the second-approver threshold need two different admins. Withdrawals always follow the threshold.</span>
+          </span>
+        </label>
       </fieldset>
 
       <label className="flex flex-col gap-1.5 text-sm font-semibold">

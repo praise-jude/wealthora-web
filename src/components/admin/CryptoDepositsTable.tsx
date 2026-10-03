@@ -19,7 +19,7 @@ const tone: Record<DepositStatus, Tone> = { pending_review: "warning", awaiting_
  * Crypto deposits awaiting verification. The reviewer checks the transaction on the block explorer, then credits the
  * customer's Funding wallet (NGN value they enter) or rejects. Requires deposits.review; every decision is audited.
  */
-export function CryptoDepositsTable({ rows, threshold, canDecide }: { rows: AdminCryptoDeposit[]; threshold: number; canDecide: boolean }) {
+export function CryptoDepositsTable({ rows, threshold, twoApprovers, canDecide }: { rows: AdminCryptoDeposit[]; threshold: number; twoApprovers: boolean; canDecide: boolean }) {
   const [shown] = useState(rows);
   const [status, setStatus] = useState<Record<string, DepositStatus>>({});
   const [dialog, setDialog] = useState<{ row: AdminCryptoDeposit; decision: Decision } | null>(null);
@@ -69,7 +69,7 @@ export function CryptoDepositsTable({ rows, threshold, canDecide }: { rows: Admi
         <h2 id="cd-title" className="m-0 text-base font-bold">
           Crypto deposits awaiting verification
         </h2>
-        <span className="text-xs text-muted">Credits above {formatMoney(threshold)} require a second approver</span>
+        <span className="text-xs text-muted">{twoApprovers ? `Credits above ${formatMoney(threshold)} require a second approver` : "One approver can verify and credit"}</span>
       </div>
 
       {display.length === 0 ? (
@@ -79,7 +79,7 @@ export function CryptoDepositsTable({ rows, threshold, canDecide }: { rows: Admi
           {display.map((r) => {
             const done = doneText[r.status];
             const awaiting = r.status === "awaiting_second_approval";
-            const blockedSecond = awaiting && (r.firstApprovedByViewer || status[r.id] === "awaiting_second_approval");
+            const blockedSecond = twoApprovers && awaiting && (r.firstApprovedByViewer || status[r.id] === "awaiting_second_approval");
             return (
               <li key={r.id} className="flex flex-col gap-3 border-t border-line-soft px-5 py-4 first:border-t-0 lg:flex-row lg:items-center">
                 <div className="flex min-w-0 flex-1 flex-col gap-1 text-[13px]">

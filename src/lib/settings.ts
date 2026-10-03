@@ -13,7 +13,7 @@ export type NumberKey =
   | "readPointValue"
   | "readDailyLimit";
 
-export type Settings = Record<NumberKey, number> & { signupsOpen: boolean };
+export type Settings = Record<NumberKey, number> & { signupsOpen: boolean; cryptoTwoApprovers: boolean };
 
 export type SettingDef = {
   key: NumberKey;

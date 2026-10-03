@@ -129,7 +129,8 @@ export async function decideCryptoDeposit(form: FormData): Promise<DepositDecisi
       if (creditNgn < 500) return { ok: false, error: `${formatMoney(creditNgn)} looks like the coin amount, not naira. Enter today's naira value of ${d.amount_text} ${label} (at least ₦500).` };
       if ((await kycOf(d.user_id)).status !== "verified") return { ok: false, error: "This customer isn't KYC-verified yet. Verify their identity first, or reject with a reason." };
       const kobo = Math.round(creditNgn * K);
-      const needsTwo = creditNgn > (await getSettings()).withdrawalThreshold;
+      const cfg = await getSettings();
+      const needsTwo = cfg.cryptoTwoApprovers && creditNgn > cfg.withdrawalThreshold;
       const amount = formatMoney(creditNgn);
 
       if (needsTwo && d.status === "pending_review") {

@@ -32,6 +32,9 @@ export async function saveSettings(_prev: SettingsState, form: FormData): Promis
   const signupsOpen = form.get("signupsOpen") === "on";
   if (signupsOpen !== current.signupsOpen) changes.push({ key: "signupsOpen", label: "New sign-ups", from: current.signupsOpen ? "open" : "closed", to: signupsOpen ? "open" : "closed", value: String(signupsOpen) });
 
+  const cryptoTwo = form.get("cryptoTwoApprovers") === "on";
+  if (cryptoTwo !== current.cryptoTwoApprovers) changes.push({ key: "cryptoTwoApprovers", label: "Second approver for large crypto credits", from: current.cryptoTwoApprovers ? "required" : "not required", to: cryptoTwo ? "required" : "not required", value: String(cryptoTwo) });
+
   const cardMin = changes.find((c) => c.key === "cardMin") ? Number(changes.find((c) => c.key === "cardMin")!.to) : current.cardMin;
   const cardMax = changes.find((c) => c.key === "cardMax") ? Number(changes.find((c) => c.key === "cardMax")!.to) : current.cardMax;
   if (cardMin > cardMax) return { error: "The online payment minimum can't be higher than the maximum." };
@@ -59,3 +62,19 @@ export async function saveSettings(_prev: SettingsState, form: FormData): Promis
   return { success: `Saved ${changes.length} change${changes.length > 1 ? "s" : ""}. The new rules apply immediately.` };
 }
 
+
+/** Quick switch on the Crypto page: require (or not) a second approver for large crypto credits. Super admin only; reason + audit log. */
+export async function setCryptoTwoApprovers(on: boolean, _prev: SettingsState, form: FormData): Promise<SettingsState> {
+  const admin = await requireAdmin("settings.manage");
+  const reason = String(form.get("reason") ?? "").trim();
+  if (reason.length < 5 || reason.length > 300) return { error: "Say why (5–300 characters). It's stored in the audit log." };
+  const now = nowIso();
+  const exists = await get("settings", "cryptoTwoApprovers");
+  await transact([
+    exists ? op.update("settings", "cryptoTwoApprovers", { value: String(on), updated_by: admin.id, updated_at: now }) : op.create("settings", "cryptoTwoApprovers", { value: String(on), updated_by: admin.id, updated_at: now }),
+    auditOp({ actor: admin, action: `${on ? "turned ON" : "turned OFF"} the second approver for large crypto credits`, reason, ip: await clientIp() }),
+  ]);
+  clearSettingsCache();
+  revalidatePath("/admin", "layout");
+  return { success: on ? "Second approver is now required for large crypto credits." : "One approver can now credit crypto deposits." };
+}
