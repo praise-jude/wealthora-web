@@ -25,7 +25,7 @@ export default async function ExplorePage() {
     <>
       <h1 className="m-0 text-2xl font-extrabold">Explore properties</h1>
       <p className="m-0 max-w-2xl text-sm leading-relaxed text-body">
-        Funds are tracked in a transparent ledger. You can lose some or all of what you invest.
+       Funds are tracked in a transparent ledger.
       </p>
       {list.length === 0 ? (
         <Card className="p-8 text-center text-sm text-muted">New properties are being prepared. Check back soon.</Card>
