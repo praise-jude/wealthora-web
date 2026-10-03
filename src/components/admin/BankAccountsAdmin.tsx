@@ -86,6 +86,11 @@ function PairForm({ accounts }: { accounts: BankAccountAdmin[] }) {
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-3">
       <Msg state={state} />
+      {active.length === 0 && (
+        <p role="status" className="m-0 rounded-md bg-orange-tint px-3 py-2 text-sm text-warning">
+          There are no active bank accounts to pair with yet. Add your company bank account in the <a href="#add-account" className="font-semibold underline">Add a bank account</a> form above first, then come back here. Members also can&apos;t pay by bank transfer until one exists.
+        </p>
+      )}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-3">
         <label className="flex flex-col gap-1 text-xs font-semibold">
           Member email
@@ -93,9 +98,9 @@ function PairForm({ accounts }: { accounts: BankAccountAdmin[] }) {
         </label>
         <label className="flex flex-col gap-1 text-xs font-semibold">
           Pay into
-          <select name="accountId" required className={input} value={chosen} onChange={(e) => setChosen(e.target.value)}>
+          <select name="accountId" required className={input} value={chosen} onChange={(e) => setChosen(e.target.value)} disabled={active.length === 0}>
             <option value="" disabled>
-              Choose an account
+              {active.length === 0 ? "No bank accounts added yet" : "Choose an account"}
             </option>
             {active.map((a) => (
               <option key={a.id} value={a.id}>
@@ -165,7 +170,7 @@ function StatusToggle({ account }: { account: BankAccountAdmin }) {
 export function BankAccountsAdmin({ accounts, pairings }: { accounts: BankAccountAdmin[]; pairings: PairingAdmin[] }) {
   return (
     <div className="flex flex-col gap-4">
-      <Card className="flex flex-col gap-4 p-5">
+      <Card id="add-account" className="flex scroll-mt-6 flex-col gap-4 p-5">
         <CardTitle>Add a bank account</CardTitle>
         <p className="m-0 text-xs leading-relaxed text-muted">
           Members choose how to pay and are paired with one of these accounts automatically (the one with the fewest members, per currency). Add as many as you like, in any currency. Use accounts in the company&apos;s own name.
