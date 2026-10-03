@@ -13,6 +13,6 @@ export const isBankCurrency = (c: string): c is BankCurrency => (BANK_CURRENCIES
 
 /** Account number rules: Nigerian NUBAN is exactly 10 digits; other currencies accept IBAN / account numbers. */
 export function accountNumberProblem(currency: string, n: string): string | null {
-  if (currency === "NGN") return /^d{10}$/.test(n) ? null : "Nigerian account numbers are exactly 10 digits.";
+  if (currency === "NGN") return /^\d{10}$/.test(n) ? null : "Nigerian account numbers are exactly 10 digits.";
   return /^[A-Za-z0-9]{6,34}$/.test(n) ? null : "Enter the account number or IBAN (6–34 letters and digits, no spaces).";
 }
