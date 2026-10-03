@@ -161,7 +161,7 @@ export default async function LandingPage() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="flex flex-col gap-2">
               <h2 className={h2}>Featured Properties</h2>
-              <p className="m-0 text-body">Targets shown are projections.</p>
+              <p className="m-0 text-body">Targets shown are projections. Funds are tracked in a transparent ledger.</p>
             </div>
             <Link href="/dashboard/explore" className="font-semibold">
               View all properties →
