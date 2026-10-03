@@ -27,11 +27,11 @@ export default async function ReadAndEarnPage() {
       <div className="flex items-start justify-between gap-3">
         <h3 className="m-0 text-base font-bold leading-snug group-hover:text-orange">{c.title}</h3>
         {c.earned ? (
-          <StatusBadge tone="success">
+          <StatusBadge tone="success" className="shrink-0 whitespace-nowrap">
             <FaCircleCheck aria-hidden /> Earned
           </StatusBadge>
         ) : (
-          <StatusBadge tone="warning">+{c.points} pts</StatusBadge>
+          <StatusBadge tone="warning" className="shrink-0 whitespace-nowrap">+{c.points} pts</StatusBadge>
         )}
       </div>
       {c.summary && <p className="m-0 text-sm leading-relaxed text-body">{c.summary}</p>}
