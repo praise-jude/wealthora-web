@@ -19,7 +19,7 @@ export function Logo({
   return (
     <Link prefetch={false} href={href} className={cn("flex items-center gap-2.5 text-white hover:text-white", className)} aria-label="Wealthora home">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/images/logo-mark.png" alt="" width={size} height={size} className="flex-none drop-shadow-[0_0_8px_rgba(255,190,40,.25)]" style={{ width: size, height: size }} aria-hidden />
+      <img src="/images/logo-mark-sm.webp" alt="" width={size} height={size} className="flex-none drop-shadow-[0_0_8px_rgba(255,190,40,.25)]" style={{ width: size, height: size }} aria-hidden />
       <span className="flex flex-col leading-tight">
         <span className={cn("font-extrabold", subLabel ? "text-sm tracking-[.12em]" : "text-[17px] tracking-[.14em]")}>WEALTHORA</span>
         {subLabel && <span className="text-[11px] font-semibold text-orange">{subLabel}</span>}
