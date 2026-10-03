@@ -15,6 +15,7 @@
     "db:setup": "node scripts/appwrite-setup.ts",
     "db:seed": "node scripts/appwrite-seed.ts",
     "wipe-demo": "node scripts/wipe-demo.ts",
+    "grant-welcome-bonus": "node scripts/grant-welcome-bonus.ts",
     "verify-addresses": "node scripts/verify-addresses.ts",
     "db:seed-wallets": "node scripts/seed-wallets.ts",
     "db:seed-articles": "node scripts/seed-articles.ts"
