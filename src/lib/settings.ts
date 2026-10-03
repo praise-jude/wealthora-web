@@ -9,6 +9,7 @@ export type NumberKey =
   | "fxGbp"
   | "fxEur"
   | "referralReward"
+  | "signupBonus"
   | "readPoints"
   | "readPointValue"
   | "readDailyLimit";
@@ -35,6 +36,7 @@ export const SETTING_DEFS: SettingDef[] = [
   { key: "fxGbp", group: "Money rules", label: "Exchange rate: ₦ per British pound", help: "Same, for pound-priced properties.", unit: "₦", min: 100, max: 100_000 },
   { key: "fxEur", group: "Money rules", label: "Exchange rate: ₦ per euro", help: "Same, for euro-priced properties.", unit: "₦", min: 100, max: 100_000 },
   { key: "referralReward", group: "Rewards", label: "Referral reward", help: "Shown to members as what they earn when a friend verifies and deposits.", unit: "₦", min: 0, max: 1_000_000 },
+  { key: "signupBonus", group: "Rewards", label: "Welcome bonus for new members", help: "Paid into the Reward wallet once, when someone signs up. Set to 0 to switch it off.", unit: "₦", min: 0, max: 1_000_000 },
   { key: "readPoints", group: "Read & Earn", label: "Points per new article", help: "The default for new posts. You can still set a different number on each post.", unit: "points", min: 1, max: 100 },
   { key: "readPointValue", group: "Read & Earn", label: "Value of one point", help: "Points are paid into the Reward wallet at this rate. 8 points × ₦10 = ₦80.", unit: "₦", min: 1, max: 1_000 },
   { key: "readDailyLimit", group: "Read & Earn", label: "Articles a member can earn from per day", help: "Daily cap per member (Africa/Lagos day).", unit: "count", min: 1, max: 100 },

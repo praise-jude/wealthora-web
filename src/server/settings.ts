@@ -18,6 +18,7 @@ export function defaultSettings(): Settings {
     fxUsd: env("FX_NGN_PER_USD", 1_500),
     fxGbp: env("FX_NGN_PER_GBP", 2_000),
     fxEur: env("FX_NGN_PER_EUR", 1_700),
+    signupBonus: env("SIGNUP_BONUS_NGN", 1_000),
     referralReward: env("REFERRAL_REWARD_NGN", 2_000),
     readPoints: env("READ_DEFAULT_POINTS", 8),
     readPointValue: env("READ_POINT_VALUE_NGN", 10),

@@ -1,6 +1,7 @@
 "use server";
 
 import { randomInt } from "node:crypto";
+import { formatMoney } from "@/lib/format";
 import { alertAdmins } from "@/server/telegram";
 import { normalizePhone } from "@/lib/phone";
 import { redirect } from "next/navigation";
@@ -61,7 +62,8 @@ export async function signUp(_prev: AuthState, form: FormData): Promise<AuthStat
   const phoneRaw = String(form.get("phone") ?? "");
   const fields = { name, email, referral, phone: phoneRaw };
 
-  if (!(await getSettings()).signupsOpen) return { error: "New registrations are paused for a short while. Please check back soon, or contact support.", fields };
+  const cfg = await getSettings();
+  if (!cfg.signupsOpen) return { error: "New registrations are paused for a short while. Please check back soon, or contact support.", fields };
   if (name.length < 2 || name.length > 100) return { error: "Enter your full name as shown on your ID.", fields };
   if (!EMAIL_RE.test(email) || email.length > 254) return { error: "Enter a valid email address.", fields };
   const phone = normalizePhone(phoneRaw);
@@ -98,7 +100,20 @@ export async function signUp(_prev: AuthState, form: FormData): Promise<AuthStat
         disabled: false,
         created_at: now,
       }),
-      op.create("notifications", newId(), { user_id: id, title: "Welcome to Wealthora", body: "Verify your identity to unlock investing and withdrawals.", read_at: null, created_at: now }),
+      ...(cfg.signupBonus > 0
+        ? [
+            // Deterministic id: a member can only ever get this bonus once.
+            op.create("ledger_entries", `sb${id}`, {
+              user_id: id, wallet: "reward", amount: cfg.signupBonus * 100, kind: "promo", status: "completed", ref: `BON-${id.slice(0, 8).toUpperCase()}`,
+              description: "Welcome bonus", provider: null, created_at: now,
+            }),
+          ]
+        : []),
+      op.create("notifications", newId(), {
+        user_id: id, title: "Welcome to Wealthora",
+        body: `${cfg.signupBonus > 0 ? `We added ${formatMoney(cfg.signupBonus)} to your Reward wallet as a welcome bonus. ` : ""}Verify your identity to unlock investing and withdrawals.`,
+        read_at: null, created_at: now,
+      }),
       auditOp({ actor: null, action: `new member signed up: ${name} (${email})${referredBy ? " via a referral" : ""}`, target: id, ip }),
     ]);
   } catch (e) {
