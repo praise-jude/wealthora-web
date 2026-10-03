@@ -13,7 +13,11 @@ export default async function InvestmentsPage() {
   const user = await requireUser();
   const rows = await myInvestments(user.id);
   const paid = rows.reduce((s, r) => s + r.amount, 0);
-  const value = rows.filter((r) => r.status !== "closed").reduce((s, r) => s + r.value, 0);
+  const open = rows.filter((r) => r.status !== "closed");
+  const value = open.reduce((s, r) => s + r.value, 0);
+  const openPaid = open.reduce((s, r) => s + r.amount, 0);
+  const totalPct = openPaid ? ((value - openPaid) / openPaid) * 100 : 0;
+  const pct = (n: number) => `${n >= 0 ? "+" : ""}${n.toFixed(2)}%`;
 
   return (
     <>
@@ -22,6 +26,7 @@ export default async function InvestmentsPage() {
         {[
           ["Invested in total", formatMoney(paid)],
           ["Current value", formatMoney(value)],
+          ["Return so far", openPaid ? pct(totalPct) : "—"],
           ["Holdings", String(rows.length)],
         ].map(([k, v]) => (
           <Card key={k} className="flex flex-col gap-1 p-4">
@@ -53,6 +58,7 @@ export default async function InvestmentsPage() {
                 <div className="flex flex-col text-right text-sm">
                   <span className="font-bold">{formatMoney(r.value)}</span>
                   <span className="text-xs text-muted">paid {formatMoney(r.amount)}</span>
+                  {r.status !== "closed" && r.amount > 0 && <span className={`text-xs font-semibold ${r.value < r.amount ? "text-danger" : "text-success"}`}>{pct(((r.value - r.amount) / r.amount) * 100)}</span>}
                 </div>
                 <StatusBadge tone={r.status === "active" ? "success" : r.status === "matured" ? "info" : "neutral"}>
                   {r.status === "active" ? "Active" : r.status === "matured" ? "Matured" : "Closed"}

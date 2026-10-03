@@ -113,6 +113,8 @@ export async function getDashboardData(user: SessionUser): Promise<DashboardData
       units: i.units,
       status: i.status === "awaiting_payment" ? "Awaiting payment" : "Active",
       value: i.current_value / K,
+      // Real figure: current valuation against what the member paid.
+      returnPct: i.amount ? ((i.current_value - i.amount) / i.amount) * 100 : 0,
     }));
 
   const transactions = [...ledger]

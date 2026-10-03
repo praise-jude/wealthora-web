@@ -78,7 +78,7 @@ export default async function PropertyPage({ params }: PageProps<"/dashboard/exp
               Investing unlocks once your identity is verified. <Link href="/dashboard/profile">Verify now →</Link>
             </p>
           ) : (
-            <BuyUnitsForm slug={p.slug} currency={p.currency} unitPrice={p.unitPrice} minimum={p.minimum} unitsLeft={p.unitsLeft} rate={rate} balance={balance / 100} />
+            <BuyUnitsForm slug={p.slug} currency={p.currency} unitPrice={p.unitPrice} minimum={p.minimum} unitsLeft={p.unitsLeft} rate={rate} balance={balance / 100} targetPct={p.targetPct} periodMonths={p.periodMonths} />
           )}
           {open && kyc.status === "verified" && balance < 100 * p.minimum * rate && (
             <p className="m-0 text-xs text-muted">

@@ -111,7 +111,10 @@ export default async function DashboardPage() {
                       {i.units} units · {i.status}
                     </span>
                   </div>
-                  <span className="text-sm font-bold">{formatMoney(i.value, cur)}</span>
+                  <div className="flex flex-col items-end">
+                    <span className="text-sm font-bold">{formatMoney(i.value, cur)}</span>
+                    <span className={`text-xs font-semibold ${i.returnPct < 0 ? "text-danger" : "text-success"}`}>{i.returnPct >= 0 ? "+" : ""}{i.returnPct.toFixed(2)}%</span>
+                  </div>
                 </li>
               ))}
             </ul>

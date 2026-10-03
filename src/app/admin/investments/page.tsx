@@ -32,6 +32,7 @@ export default async function AdminInvestmentsPage({ searchParams }: PageProps<"
           ["Investors", totals.investors.toLocaleString("en-US")],
           ["Invested", formatMoney(totals.paid)],
           ["Current value", formatMoney(totals.value)],
+          ["Return so far", totals.paid ? `${totals.value >= totals.paid ? "+" : ""}${(((totals.value - totals.paid) / totals.paid) * 100).toFixed(2)}%` : "—"],
         ].map(([k, v]) => (
           <Card key={k} className="flex flex-col gap-1 p-4">
             <span className="text-xs text-muted">{k}</span>
@@ -87,6 +88,7 @@ export default async function AdminInvestmentsPage({ searchParams }: PageProps<"
                 <div className="flex w-36 flex-col text-right text-sm max-sm:w-auto">
                   <span className="font-bold">{formatMoney(r.value)}</span>
                   <span className="text-xs text-muted">paid {formatMoney(r.paid)}</span>
+                  {r.status === "active" && r.paid > 0 && <span className={`text-xs font-semibold ${r.value < r.paid ? "text-danger" : "text-success"}`}>{r.value >= r.paid ? "+" : ""}{(((r.value - r.paid) / r.paid) * 100).toFixed(2)}%</span>}
                 </div>
                 <StatusBadge tone={r.status === "active" ? "success" : "neutral"}>{r.status === "active" ? "Active" : "Settled"}</StatusBadge>
                 {manage && r.status === "active" && <HoldingActions id={r.id} value={r.value} />}

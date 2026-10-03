@@ -10,8 +10,8 @@ const input = "h-11 w-full rounded-lg border border-line bg-field px-3 text-sm t
 
 /** Pick a number of units, see the cost in your own wallet currency, confirm the risks, buy. The server re-checks everything. */
 export function BuyUnitsForm({
-  slug, currency, unitPrice, minimum, unitsLeft, rate, balance,
-}: { slug: string; currency: CurrencyCode; unitPrice: number; minimum: number; unitsLeft: number; rate: number; balance: number }) {
+  slug, currency, unitPrice, minimum, unitsLeft, rate, balance, targetPct, periodMonths,
+}: { targetPct: number; periodMonths: number; slug: string; currency: CurrencyCode; unitPrice: number; minimum: number; unitsLeft: number; rate: number; balance: number }) {
   const [state, onSubmit, pending] = useFormAction<InvestState>(buyUnits.bind(null, slug));
   const router = useRouter();
   const minUnits = Math.max(1, Math.ceil(minimum / unitPrice));
@@ -51,6 +51,10 @@ export function BuyUnitsForm({
         <div className="flex flex-col gap-0.5">
           <dt className="text-xs text-muted">Taken from your Funding wallet</dt>
           <dd className="m-0 font-extrabold" data-testid="cost-ngn">{valid ? formatMoney(costNgn) : "—"}</dd>
+        </div>
+        <div className="col-span-2 flex items-baseline justify-between gap-3 border-t border-line pt-3">
+          <span className="text-xs text-muted">Target return</span>
+          <span className="font-extrabold" data-testid="target-pct">{targetPct}% a year · {periodMonths} months</span>
         </div>
         <div className="col-span-2 text-xs text-muted">
           Available now: {formatMoney(balance)}
