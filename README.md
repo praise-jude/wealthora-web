@@ -64,6 +64,27 @@ Requires **Node 22.13+** (Node 24 recommended). The Appwrite API key needs Datab
 - **System health**: Appwrite latency is measured; payment/crypto/email/webhook providers show "Not configured"
   until their keys are set in the environment.
 
+## Payments: how members pay
+
+Members open **Wallet → Deposit** and choose how to pay:
+
+- **Bank transfer in NGN, USD, GBP or EUR.** You add company bank accounts in **Admin → Payments → Add a bank account** whenever you like.
+  Each member is paired automatically with the active account that has the fewest members (per currency), sees its details plus a unique
+  payment reference (`WLT-<n>`), pays, then submits the transfer reference. An admin matches it on the bank statement and credits the
+  Funding wallet. You can also pair a specific member with a specific account (Admin → Payments → Pair a member). Disabling an account
+  moves its members to another one on their next deposit.
+- **Crypto: BTC, ETH, USDT (TON).** One company wallet per coin (checksum-verified; `npm run verify-addresses`). The member sends, then submits
+  the transaction hash and the wallet they sent from. An admin verifies it on the block explorer and credits the naira value. Crediting
+  needs a KYC-verified member; each transaction hash can be claimed once.
+
+Both flows credit only after an admin confirms, require a written reason, are audited, and need a second admin above ₦2,000,000.
+
+## Passwords and email
+
+Signed-in members change their password in **Settings** (signs out other devices). **Forgot password** emails a one-time link that expires in
+30 minutes; it needs SMTP settings (see `.env.example`; Gmail works with a Google App Password). Until SMTP is set, System Health shows
+Email: Not configured and no reset emails are sent.
+
 ## Project layout
 
 ```
