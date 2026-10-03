@@ -89,6 +89,8 @@ export const tables: Record<string, TableDef> = {
   },
   // One row per member per article. Row id = ar + hash(userId:articleId), so a member can earn from an article only once.
   article_reads: { columns: [s("user_id", 40, true), s("article_id", 40, true), d("started_at", true), b("rewarded"), i("points"), d("completed_at")], indexes: [k("user_id"), k("article_id"), k("completed_at")] },
+  // Admin-editable platform rules (row id = setting key). Falls back to environment defaults when a key has no row.
+  settings: { columns: [s("value", 40, true), s("updated_by", 40), d("updated_at", true)], indexes: [] },
   // Distributed locks (row id = hash of the lock name). A row exists only while the lock is held; stale rows expire.
   locks: { columns: [s("owner", 40, true), d("expires_at", true)], indexes: [k("expires_at")] },
   // Append-only by convention: the app has no update/delete path for this table.

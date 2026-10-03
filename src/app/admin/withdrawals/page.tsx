@@ -5,7 +5,8 @@ import { Card, CardTitle } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatMoney } from "@/lib/format";
 import { requireAdmin } from "@/server/auth";
-import { listWithdrawals, SECOND_APPROVER_THRESHOLD } from "@/server/queries/admin";
+import { listWithdrawals } from "@/server/queries/admin";
+import { getSettings } from "@/server/settings";
 
 export const metadata: Metadata = { title: "Withdrawals" };
 
@@ -15,7 +16,7 @@ export default async function AdminWithdrawalsPage() {
 
   return (
     <>
-      <WithdrawalsTable rows={open} threshold={SECOND_APPROVER_THRESHOLD} canDecide title={`Awaiting review (${open.length})`} />
+      <WithdrawalsTable rows={open} threshold={(await getSettings()).withdrawalThreshold} canDecide title={`Awaiting review (${open.length})`} />
       <PayoutTable rows={approved} />
       <Card className="flex flex-col gap-1.5 p-5">
         <CardTitle className="mb-2">Decision history</CardTitle>

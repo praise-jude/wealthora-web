@@ -3,9 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArticleBody } from "@/components/dashboard/ArticleBody";
 import { ReadTracker } from "@/components/dashboard/ReadTracker";
-import { POINT_VALUE_NGN } from "@/lib/rewards";
 import { requireUser } from "@/server/auth";
 import { articleForMember } from "@/server/queries/articles";
+import { getSettings } from "@/server/settings";
 
 export async function generateMetadata({ params }: PageProps<"/dashboard/read-and-earn/[id]">): Promise<Metadata> {
   void params;
@@ -18,6 +18,7 @@ export default async function ArticlePage({ params }: PageProps<"/dashboard/read
   const found = await articleForMember(user.id, id);
   if (!found) notFound();
   const { article: a, rewarded } = found;
+  const POINT_VALUE_NGN = (await getSettings()).readPointValue;
   const minutes = Math.max(1, Math.round((a.words ?? 0) / 230));
 
   return (

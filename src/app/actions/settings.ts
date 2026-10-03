@@ -1,0 +1,61 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { SETTING_DEFS } from "@/lib/settings";
+import { get, nowIso, op, transact, type Op } from "@/server/appwrite";
+import { auditOp } from "@/server/audit";
+import { clientIp, requireAdmin } from "@/server/auth";
+import { clearSettingsCache, getSettings } from "@/server/settings";
+
+export type SettingsState = { error?: string; success?: string } | undefined;
+
+/**
+ * Save platform rules. Super admin only (settings.manage). Every change is range-checked on the server, needs a reason,
+ * and is written to the audit log as "old → new".
+ */
+export async function saveSettings(_prev: SettingsState, form: FormData): Promise<SettingsState> {
+  const admin = await requireAdmin("settings.manage");
+  const reason = String(form.get("reason") ?? "").trim();
+  if (reason.length < 5 || reason.length > 300) return { error: "Say why you're changing the rules (5–300 characters). It's stored in the audit log." };
+
+  const current = await getSettings();
+  const changes: { key: string; label: string; from: string; to: string; value: string }[] = [];
+
+  for (const def of SETTING_DEFS) {
+    const raw = String(form.get(def.key) ?? "").trim().replace(/,/g, "");
+    if (raw === "") continue;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || !Number.isInteger(n)) return { error: `${def.label}: enter a whole number.` };
+    if (n < def.min || n > def.max) return { error: `${def.label}: must be between ${def.min.toLocaleString("en-US")} and ${def.max.toLocaleString("en-US")}.` };
+    if (n !== current[def.key]) changes.push({ key: def.key, label: def.label, from: String(current[def.key]), to: String(n), value: String(n) });
+  }
+  const signupsOpen = form.get("signupsOpen") === "on";
+  if (signupsOpen !== current.signupsOpen) changes.push({ key: "signupsOpen", label: "New sign-ups", from: current.signupsOpen ? "open" : "closed", to: signupsOpen ? "open" : "closed", value: String(signupsOpen) });
+
+  const cardMin = changes.find((c) => c.key === "cardMin") ? Number(changes.find((c) => c.key === "cardMin")!.to) : current.cardMin;
+  const cardMax = changes.find((c) => c.key === "cardMax") ? Number(changes.find((c) => c.key === "cardMax")!.to) : current.cardMax;
+  if (cardMin > cardMax) return { error: "The online payment minimum can't be higher than the maximum." };
+
+  if (changes.length === 0) return { success: "Nothing changed." };
+
+  const now = nowIso();
+  const ops: Op[] = [];
+  for (const c of changes) {
+    const exists = await get("settings", c.key);
+    ops.push(exists ? op.update("settings", c.key, { value: c.value, updated_by: admin.id, updated_at: now }) : op.create("settings", c.key, { value: c.value, updated_by: admin.id, updated_at: now }));
+  }
+  ops.push(
+    auditOp({
+      actor: admin,
+      action: `changed platform rules: ${changes.map((c) => `${c.label} ${c.from} → ${c.to}`).join("; ")}`,
+      reason,
+      ip: await clientIp(),
+    }),
+  );
+  await transact(ops);
+  clearSettingsCache();
+  revalidatePath("/admin", "layout");
+  revalidatePath("/dashboard", "layout");
+  return { success: `Saved ${changes.length} change${changes.length > 1 ? "s" : ""}. The new rules apply immediately.` };
+}
+

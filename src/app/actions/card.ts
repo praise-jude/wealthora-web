@@ -7,9 +7,8 @@ import { count, create, first, newId, nowIso, Q, update } from "@/server/appwrit
 import { requireUser } from "@/server/auth";
 import { initializeTransaction, paystackEnabled } from "@/server/paystack";
 import { settleCardPayment } from "@/server/payments";
+import { getSettings } from "@/server/settings";
 
-const MIN_NGN = Number(process.env.CARD_MIN_NGN ?? 1000);
-const MAX_NGN = Number(process.env.CARD_MAX_NGN ?? 5_000_000);
 
 export type CardPayState = { error?: string } | undefined;
 
@@ -20,7 +19,8 @@ export async function startCardPayment(_prev: CardPayState, form: FormData): Pro
   const text = String(form.get("amount") ?? "").trim().replace(/,/g, "");
   if (!/^\d{1,9}(\.\d{1,2})?$/.test(text)) return { error: "Enter the amount in naira, for example 50000." };
   const naira = Number(text);
-  if (naira < MIN_NGN || naira > MAX_NGN) return { error: `You can pay between ${MIN_NGN.toLocaleString("en-NG")} and ${MAX_NGN.toLocaleString("en-NG")} naira at a time.` };
+  const cfg = await getSettings();
+  if (naira < cfg.cardMin || naira > cfg.cardMax) return { error: `You can pay between ${cfg.cardMin.toLocaleString("en-NG")} and ${cfg.cardMax.toLocaleString("en-NG")} naira at a time.` };
 
   const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
   if ((await count("card_payments", [Q.equal("user_id", user.id), Q.gt("created_at", hourAgo)])) >= 10) return { error: "Too many payment attempts. Please wait a little and try again." };

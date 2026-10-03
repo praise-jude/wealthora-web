@@ -3,9 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArticleForm } from "@/components/admin/ArticleForm";
 import { Card, CardTitle } from "@/components/ui/Card";
-import { POINT_VALUE_NGN } from "@/lib/rewards";
 import { requireAdmin } from "@/server/auth";
 import { getArticleAdmin, todayKey } from "@/server/queries/articles";
+import { getSettings } from "@/server/settings";
 
 export const metadata: Metadata = { title: "Edit article" };
 
@@ -25,7 +25,7 @@ export default async function EditArticlePage({ params }: PageProps<"/admin/read
         <p className="m-0 text-xs leading-relaxed text-muted">Points already earned by members are never changed. A new points value only applies to members who haven&apos;t earned this article yet.</p>
         <ArticleForm
           defaults={{ id: a.$id, title: a.title, summary: a.summary ?? "", body: a.body, points: a.points, publishOn: a.publish_on, status: a.status }}
-          pointValue={POINT_VALUE_NGN}
+          pointValue={(await getSettings()).readPointValue}
           today={todayKey()}
         />
       </Card>

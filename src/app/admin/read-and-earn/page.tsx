@@ -4,15 +4,19 @@ import { ArticleForm } from "@/components/admin/ArticleForm";
 import { ArticleStatusToggle } from "@/components/admin/ArticleStatusToggle";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { DAILY_LIMIT, DEFAULT_POINTS, POINT_VALUE_NGN } from "@/lib/rewards";
 import { requireAdmin } from "@/server/auth";
 import { listArticlesAdmin } from "@/server/queries/articles";
+import { getSettings } from "@/server/settings";
 
 export const metadata: Metadata = { title: "Read & Earn" };
 
 export default async function AdminReadAndEarnPage() {
   await requireAdmin("rewards.manage");
   const { today, postedToday, articles } = await listArticlesAdmin();
+  const cfg = await getSettings();
+  const DEFAULT_POINTS = cfg.readPoints;
+  const POINT_VALUE_NGN = cfg.readPointValue;
+  const DAILY_LIMIT = cfg.readDailyLimit;
   const paid = articles.reduce((s, a) => s + a.pointsPaid, 0);
 
   return (

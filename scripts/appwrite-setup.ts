@@ -3,7 +3,7 @@
  *   npm run db:setup
  */
 import "./load-env.ts";
-import { AppwriteError, call, DB } from "../src/server/appwrite.ts";
+import { AppwriteError, call, DB, PREFIX } from "../src/server/appwrite.ts";
 import { tables, type Col } from "../src/server/schema.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -42,7 +42,8 @@ async function main() {
     await call("POST", "/tablesdb", { databaseId: DB(), name: "Wealthora" });
     console.log(`created database ${DB()}`);
   }
-  for (const [name, def] of Object.entries(tables)) {
+  for (const [baseName, def] of Object.entries(tables)) {
+    const name = PREFIX() + baseName;
     if (!(await exists(`${base()}/tables/${name}`))) {
       await call("POST", `${base()}/tables`, { tableId: name, name, permissions: [], rowSecurity: false });
       console.log(`created table ${name}`);

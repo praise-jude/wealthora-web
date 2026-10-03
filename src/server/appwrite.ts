@@ -24,6 +24,8 @@ export class AppwriteError extends Error {
 export const isConflict = (e: unknown): e is AppwriteError => e instanceof AppwriteError && e.code === 409;
 
 export const DB = () => process.env.APPWRITE_DATABASE_ID || "wealthora";
+/** Optional table-name prefix (e.g. "t_") so a test run can use its own tables inside the same database. Empty in production. */
+export const PREFIX = () => process.env.APPWRITE_TABLE_PREFIX ?? "";
 
 function config() {
   const endpoint = process.env.APPWRITE_ENDPOINT;
@@ -117,7 +119,7 @@ export const Q = {
 };
 
 const qs = (queries: Query[]) => queries.map((x) => "queries[]=" + encodeURIComponent(JSON.stringify(x))).join("&");
-const tbl = (t: string) => `/tablesdb/${DB()}/tables/${t}`;
+const tbl = (t: string) => `/tablesdb/${DB()}/tables/${PREFIX()}${t}`;
 
 // ---------- Rows ----------
 export async function list<T = Record<string, unknown>>(table: string, queries: Query[] = []): Promise<{ rows: Row<T>[]; total: number }> {
@@ -183,7 +185,7 @@ export async function transact(ops: Op[]): Promise<void> {
   try {
     for (let i = 0; i < ops.length; i += 100) {
       await call("POST", `/tablesdb/transactions/${t.$id}/operations`, {
-        operations: ops.slice(i, i + 100).map((o) => ({ action: o.action, databaseId: DB(), tableId: o.table, rowId: o.rowId, data: o.data })),
+        operations: ops.slice(i, i + 100).map((o) => ({ action: o.action, databaseId: DB(), tableId: PREFIX() + o.table, rowId: o.rowId, data: o.data })),
       });
     }
     await call("PATCH", `/tablesdb/transactions/${t.$id}`, { commit: true });
@@ -263,6 +265,10 @@ export function ttl<T>(key: string, ms: number, fn: () => Promise<T>): Promise<T
   memo.set(key, { at: Date.now(), v });
   v.catch(() => memo.delete(key));
   return v;
+}
+
+export function forget(key: string) {
+  memo.delete(key);
 }
 
 export const nowIso = () => new Date().toISOString();

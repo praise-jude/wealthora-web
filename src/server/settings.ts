@@ -1,0 +1,43 @@
+import "server-only";
+import { SETTING_DEFS, type Settings } from "@/lib/settings";
+import { forget, listAll, ttl } from "./appwrite";
+
+const env = (name: string, fallback: number) => {
+  const v = process.env[name];
+  return v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : fallback;
+};
+
+/** Starting values: environment variables if set, otherwise built-in defaults. Admin changes (Settings table) override them. */
+export function defaultSettings(): Settings {
+  return {
+    withdrawalThreshold: env("NEXT_PUBLIC_WITHDRAWAL_APPROVAL_THRESHOLD", 2_000_000),
+    minWithdrawal: env("MIN_WITHDRAWAL_NGN", 1_000),
+    maxOpenDeposits: 5,
+    cardMin: env("CARD_MIN_NGN", 1_000),
+    cardMax: env("CARD_MAX_NGN", 5_000_000),
+    referralReward: env("REFERRAL_REWARD_NGN", 2_000),
+    readPoints: env("READ_DEFAULT_POINTS", 8),
+    readPointValue: env("READ_POINT_VALUE_NGN", 10),
+    readDailyLimit: env("READ_DAILY_LIMIT", 10),
+    signupsOpen: true,
+  };
+}
+
+async function load(): Promise<Settings> {
+  const s = defaultSettings();
+  const rows = await listAll<{ value: string }>("settings");
+  const byKey = new Map(rows.map((r) => [r.$id, r.value]));
+  for (const def of SETTING_DEFS) {
+    const raw = byKey.get(def.key);
+    const n = raw === undefined ? NaN : Number(raw);
+    // Ignore anything out of range so a bad value can never break withdrawals or payments.
+    if (Number.isFinite(n) && n >= def.min && n <= def.max) s[def.key] = n;
+  }
+  const signups = byKey.get("signupsOpen");
+  if (signups !== undefined) s.signupsOpen = signups !== "false";
+  return s;
+}
+
+/** The effective rules right now (cached for a few seconds, cleared whenever an admin saves). */
+export const getSettings = (): Promise<Settings> => ttl("settings", 5_000, load);
+export const clearSettingsCache = () => forget("settings");

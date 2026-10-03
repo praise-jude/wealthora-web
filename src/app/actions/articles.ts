@@ -1,10 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { DAILY_LIMIT, DEFAULT_POINTS, POINT_VALUE_NGN, minSecondsFor, wordCount } from "@/lib/rewards";
+import { minSecondsFor, wordCount } from "@/lib/rewards";
 import { create, get, isConflict, newId, nowIso, op, transact, update, withLock } from "@/server/appwrite";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireAdmin, requireUser } from "@/server/auth";
+import { getSettings } from "@/server/settings";
 import { articleForMember, earnedTodayCount, readRowId, todayKey, type ArticleRow, type ReadRow } from "@/server/queries/articles";
 
 const K = 100;
@@ -31,7 +32,8 @@ export async function beginReading(articleId: string): Promise<ReadingState> {
   const found = await articleForMember(user.id, articleId);
   if (!found) return empty("This article isn't available.");
   const { article, rewarded } = found;
-  const base = { ok: true, rewarded, points: article.points, naira: article.points * POINT_VALUE_NGN, minSeconds: article.min_seconds };
+  const cfg = await getSettings();
+  const base = { ok: true, rewarded, points: article.points, naira: article.points * cfg.readPointValue, minSeconds: article.min_seconds };
   if (rewarded) return { ...base, limitReached: false };
 
   const id = readRowId(user.id, articleId);
@@ -48,7 +50,7 @@ export async function beginReading(articleId: string): Promise<ReadingState> {
     // Every page open is a new reading session: the member must spend the minimum time on THIS visit.
     await update("article_reads", id, { started_at: now });
   }
-  return { ...base, limitReached: (await earnedTodayCount(user.id)) >= DAILY_LIMIT };
+  return { ...base, limitReached: (await earnedTodayCount(user.id)) >= cfg.readDailyLimit };
 }
 
 export type ClaimResult = { ok: true; points: number; naira: number; message: string } | { ok: false; error: string; waitSeconds?: number };
@@ -64,6 +66,7 @@ export async function claimReadingReward(articleId: string): Promise<ClaimResult
   if (!found) return { ok: false, error: "This article isn't available." };
   if (found.rewarded) return { ok: false, error: "You've already earned the points for this article." };
   const article = found.article;
+  const cfg = await getSettings();
   const rowId = readRowId(user.id, articleId);
 
   return withLock(`read:${rowId}`, async (): Promise<ClaimResult> => {
@@ -71,7 +74,7 @@ export async function claimReadingReward(articleId: string): Promise<ClaimResult
     if (!row) return { ok: false, error: "Open the article and read it first." };
     if (row.rewarded) return { ok: false, error: "You've already earned the points for this article." };
 
-    if ((await earnedTodayCount(user.id)) >= DAILY_LIMIT) return { ok: false, error: `You've reached today's limit of ${DAILY_LIMIT} articles. Come back tomorrow for more.` };
+    if ((await earnedTodayCount(user.id)) >= cfg.readDailyLimit) return { ok: false, error: `You've reached today's limit of ${cfg.readDailyLimit} articles. Come back tomorrow for more.` };
 
     const elapsed = (Date.now() - new Date(row.started_at).getTime()) / 1000;
     if (elapsed < article.min_seconds) {
@@ -80,7 +83,7 @@ export async function claimReadingReward(articleId: string): Promise<ClaimResult
     }
 
     const points = article.points;
-    const kobo = points * POINT_VALUE_NGN * K;
+    const kobo = points * cfg.readPointValue * K;
     const now = nowIso();
     try {
       await transact([
@@ -97,7 +100,7 @@ export async function claimReadingReward(articleId: string): Promise<ClaimResult
       return { ok: false, error: "Couldn't save your reward. Nothing was lost. Please try again." };
     }
     revalidatePath("/dashboard", "layout");
-    return { ok: true, points, naira: points * POINT_VALUE_NGN, message: `+${points} points · ₦${(points * POINT_VALUE_NGN).toLocaleString("en-NG")} added to your Reward wallet` };
+    return { ok: true, points, naira: points * cfg.readPointValue, message: `+${points} points · ₦${(points * cfg.readPointValue).toLocaleString("en-NG")} added to your Reward wallet` };
   });
 }
 
@@ -106,11 +109,11 @@ export async function claimReadingReward(articleId: string): Promise<ClaimResult
 // =================================================================================================================
 export type ArticleFormState = { error?: string; success?: string; id?: string } | undefined;
 
-function parseForm(form: FormData): { error: string } | { data: { title: string; summary: string; body: string; points: number; publishOn: string; status: "draft" | "published" } } {
+function parseForm(form: FormData, defaultPoints: number): { error: string } | { data: { title: string; summary: string; body: string; points: number; publishOn: string; status: "draft" | "published" } } {
   const title = String(form.get("title") ?? "").trim().replace(/\s+/g, " ");
   const summary = String(form.get("summary") ?? "").trim().replace(/\s+/g, " ");
   const body = String(form.get("body") ?? "").replace(/\r\n/g, "\n").trim();
-  const points = Math.round(Number(form.get("points") ?? DEFAULT_POINTS));
+  const points = Math.round(Number(form.get("points") ?? defaultPoints));
   const publishOn = String(form.get("publishOn") ?? "") || todayKey();
   const status = form.get("status") === "draft" ? "draft" : "published";
   if (title.length < 4 || title.length > 200) return { error: "Give the post a title (4–200 characters)." };
@@ -127,7 +130,7 @@ function parseForm(form: FormData): { error: string } | { data: { title: string;
 /** Post a new article. Only admins with rewards.manage can post; members just read. */
 export async function createArticle(_prev: ArticleFormState, form: FormData): Promise<ArticleFormState> {
   const admin = await requireAdmin("rewards.manage");
-  const parsed = parseForm(form);
+  const parsed = parseForm(form, (await getSettings()).readPoints);
   if ("error" in parsed) return { error: parsed.error };
   const { title, summary, body, points, publishOn, status } = parsed.data;
   const words = wordCount(body);
@@ -151,7 +154,7 @@ export async function updateArticle(_prev: ArticleFormState, form: FormData): Pr
   if (!/^[a-zA-Z0-9]{1,36}$/.test(id)) return { error: "Invalid request." };
   const existing = await get<ArticleRow>("articles", id);
   if (!existing) return { error: "Article not found." };
-  const parsed = parseForm(form);
+  const parsed = parseForm(form, (await getSettings()).readPoints);
   if ("error" in parsed) return { error: parsed.error };
   const { title, summary, body, points, publishOn, status } = parsed.data;
   const words = wordCount(body);

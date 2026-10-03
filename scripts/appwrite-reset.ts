@@ -5,7 +5,8 @@
  */
 import "./load-env.ts";
 import { spawnSync } from "node:child_process";
-import { call, DB } from "../src/server/appwrite.ts";
+import { call, DB, PREFIX } from "../src/server/appwrite.ts";
+import { tables } from "../src/server/schema.ts";
 
 if (!process.argv.includes("--yes")) {
   console.error(`This DELETES database "${DB()}" and everything in it. Re-run with:  npm run db:reset -- --yes`);
@@ -16,11 +17,23 @@ if (process.env.NODE_ENV === "production") {
   process.exit(1);
 }
 
-try {
-  await call("DELETE", `/tablesdb/${DB()}`);
-  console.log("deleted database");
-} catch {
-  console.log("no existing database to delete");
+if (PREFIX()) {
+  // Test mode: only remove the prefixed test tables, never the real database.
+  for (const t of Object.keys(tables)) {
+    try {
+      await call("DELETE", `/tablesdb/${DB()}/tables/${PREFIX()}${t}`);
+    } catch {
+      /* not there */
+    }
+  }
+  console.log(`deleted test tables with prefix ${PREFIX()}`);
+} else {
+  try {
+    await call("DELETE", `/tablesdb/${DB()}`);
+    console.log("deleted database");
+  } catch {
+    console.log("no existing database to delete");
+  }
 }
 const scripts = process.argv.includes("--empty") ? ["appwrite-setup.ts"] : ["appwrite-setup.ts", "appwrite-seed.ts"];
 for (const script of scripts) {

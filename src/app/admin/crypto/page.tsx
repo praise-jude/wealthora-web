@@ -5,7 +5,7 @@ import { Card, CardTitle } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatMoney } from "@/lib/format";
 import { requireAdmin } from "@/server/auth";
-import { SECOND_APPROVER_THRESHOLD } from "@/server/queries/admin";
+import { getSettings } from "@/server/settings";
 import { listCryptoWallets, listCryptoPairings } from "@/server/queries/cryptoWallets";
 import { listCryptoDeposits } from "@/server/queries/deposits";
 
@@ -22,7 +22,7 @@ export default async function AdminCryptoPage() {
 
   return (
     <>
-      <CryptoDepositsTable rows={open} threshold={SECOND_APPROVER_THRESHOLD} canDecide />
+      <CryptoDepositsTable rows={open} threshold={(await getSettings()).withdrawalThreshold} canDecide />
 
       <CryptoWalletsAdmin wallets={wallets} pairings={pairings} />
 

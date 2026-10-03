@@ -7,7 +7,6 @@ import { can } from "../rbac";
 import { mailConfigured } from "../mail";
 
 const K = 100;
-export const SECOND_APPROVER_THRESHOLD = Number(process.env.NEXT_PUBLIC_WITHDRAWAL_APPROVAL_THRESHOLD ?? 2_000_000);
 
 const sinceIso = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
 const OPEN = ["pending_review", "awaiting_second_approval"];
@@ -103,11 +102,17 @@ async function probeHealth(): Promise<AdminOverview["health"]> {
     { name: "Database", value: dbState === "down" ? "Unreachable" : `${Math.max(1, Math.round(dbMs))}ms`, state: dbState === "ok" && dbMs > 1500 ? "degraded" : dbState },
     provider("Paystack", "PAYSTACK_SECRET_KEY"),
     provider("Flutterwave", "FLUTTERWAVE_SECRET_KEY", fwFailures),
-    provider("Crypto provider", "CRYPTO_PROVIDER_API_KEY"),
+    await cryptoWalletsRow(),
     mailConfigured() ? { name: "Email", value: "OK", state: "ok" } : { name: "Email", value: "Not configured", state: "degraded" },
     { name: "Queue", value: "Inline", state: "ok" },
     configured("WEBHOOK_SIGNING_SECRET") ? { name: "Webhooks", value: "OK", state: "ok" } : { name: "Webhooks", value: "Not configured", state: "degraded" },
   ];
+}
+
+/** Crypto deposits go to company wallets the admin controls (no third-party provider), so health = active wallets exist. */
+async function cryptoWalletsRow(): Promise<{ name: string; value: string; state: HealthState }> {
+  const n = await count("crypto_wallets", [Q.equal("status", "active")]).catch(() => 0);
+  return n > 0 ? { name: "Crypto wallets", value: `OK · ${n} active`, state: "ok" } : { name: "Crypto wallets", value: "No active wallet", state: "degraded" };
 }
 
 type LedgerLite = { kind: string; wallet: string; amount: number; created_at: string };

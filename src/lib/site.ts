@@ -10,8 +10,6 @@ export const site = {
   supportHours: process.env.NEXT_PUBLIC_SUPPORT_HOURS ?? "",
   /** WhatsApp support number, digits only with country code (used for wa.me links). */
   supportWhatsapp: (process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP ?? "17302532916").replace(/D/g, ""),
-  /** Withdrawals above this amount (NGN) require a second approver. */
-  withdrawalSecondApproverThreshold: Number(process.env.NEXT_PUBLIC_WITHDRAWAL_APPROVAL_THRESHOLD ?? 2_000_000),
 } as const;
 
 /** "17302532916" → "+1 730 253 2916" (US/Canada format; other numbers fall back to +digits). */

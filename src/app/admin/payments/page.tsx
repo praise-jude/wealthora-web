@@ -5,7 +5,7 @@ import { Card, CardTitle } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatMoney, type CurrencyCode } from "@/lib/format";
 import { requireAdmin } from "@/server/auth";
-import { SECOND_APPROVER_THRESHOLD } from "@/server/queries/admin";
+import { getSettings } from "@/server/settings";
 import { paystackEnabled } from "@/server/paystack";
 import { listBankAccounts, listBankDeposits, listPairings } from "@/server/queries/bank";
 import { listCardPayments } from "@/server/queries/cards";
@@ -24,7 +24,7 @@ export default async function AdminPaymentsPage() {
 
   return (
     <>
-      <BankDepositsTable rows={open} threshold={SECOND_APPROVER_THRESHOLD} />
+      <BankDepositsTable rows={open} threshold={(await getSettings()).withdrawalThreshold} />
       <BankAccountsAdmin accounts={accounts} pairings={pairings} />
 
       <Card className="flex flex-col gap-1.5 p-5">

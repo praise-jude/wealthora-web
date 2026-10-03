@@ -3,9 +3,9 @@ import { formatDayLabel } from "@/lib/format";
 import type { ChartPoint, DashboardData, KycStatus, Range, TxKind, TxStatus } from "@/lib/types";
 import { count, first, getMany, list, listAll, Q, type Row } from "../appwrite";
 import type { SessionUser } from "../auth";
+import { getSettings } from "../settings";
 
 const K = 100;
-export const REFERRAL_REWARD = Number(process.env.REFERRAL_REWARD_NGN ?? 2000);
 
 export type LedgerRow = {
   user_id: string;
@@ -155,7 +155,7 @@ export async function getDashboardData(user: SessionUser): Promise<DashboardData
     performance: buildPerformance(snapRows, rate),
     investments,
     transactions,
-    referral: { code: user.referralCode, rewardPerReferral: REFERRAL_REWARD, referred: referred.total, verified: verifiedReferrals, earned: referralEarned / K },
+    referral: { code: user.referralCode, rewardPerReferral: (await getSettings()).referralReward, referred: referred.total, verified: verifiedReferrals, earned: referralEarned / K },
   };
 }
 

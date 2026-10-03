@@ -8,6 +8,7 @@ import { clientIp, createSession, destroySession, findUserByEmail, isRateLimited
 import { passwordProblem } from "@/lib/password";
 import { hashPassword, UNUSABLE_HASH, verifyPassword } from "@/server/password";
 import { isAdminRole } from "@/server/rbac";
+import { getSettings } from "@/server/settings";
 
 export type AuthState = { error?: string; fields?: Record<string, string> } | undefined;
 
@@ -54,6 +55,7 @@ export async function signUp(_prev: AuthState, form: FormData): Promise<AuthStat
   const referral = String(form.get("referral") ?? "").trim().toUpperCase();
   const fields = { name, email, referral };
 
+  if (!(await getSettings()).signupsOpen) return { error: "New registrations are paused for a short while. Please check back soon, or contact support.", fields };
   if (name.length < 2 || name.length > 100) return { error: "Enter your full name as shown on your ID.", fields };
   if (!EMAIL_RE.test(email) || email.length > 254) return { error: "Enter a valid email address.", fields };
   const problem = passwordProblem(password, { email, name });

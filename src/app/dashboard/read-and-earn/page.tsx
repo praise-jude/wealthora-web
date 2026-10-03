@@ -4,15 +4,16 @@ import { FaBookOpen, FaCircleCheck, FaClock, FaCoins } from "react-icons/fa6";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { POINT_VALUE_NGN } from "@/lib/rewards";
 import { requireUser } from "@/server/auth";
 import { readingSummary } from "@/server/queries/articles";
+import { getSettings } from "@/server/settings";
 
 export const metadata: Metadata = { title: "Read & Earn" };
 
 export default async function ReadAndEarnPage() {
   const user = await requireUser();
   const s = await readingSummary(user.id);
+  const POINT_VALUE_NGN = (await getSettings()).readPointValue;
   const todays = s.cards.filter((c) => c.isToday);
   const earlier = s.cards.filter((c) => !c.isToday);
   const limitHit = s.earnedToday >= s.dailyLimit;

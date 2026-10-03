@@ -9,12 +9,11 @@ import { get, isConflict, newId, nowIso, op, transact, withLock, type Op } from 
 import { auditOp } from "@/server/audit";
 import { clientIp, findUserByEmail, requireAdmin, requireUser } from "@/server/auth";
 import { cryptoPairingId, getOrAssignWallet, type WalletRow } from "@/server/queries/cryptoWallets";
-import { SECOND_APPROVER_THRESHOLD } from "@/server/queries/admin";
+import { getSettings } from "@/server/settings";
 import { kycOf } from "@/server/queries/dashboard";
 import { countOpenDeposits } from "@/server/queries/deposits";
 
 const K = 100;
-const MAX_OPEN_PER_USER = 5;
 
 const qrCache = new Map<string, string>();
 
@@ -53,7 +52,8 @@ export async function submitCryptoDeposit(_prev: DepositClaimState, form: FormDa
 
   const ip = await clientIp();
   return withLock(`cdsub:${user.id}`, async (): Promise<DepositClaimState> => {
-    if ((await countOpenDeposits(user.id)) >= MAX_OPEN_PER_USER) return { error: `You already have ${MAX_OPEN_PER_USER} deposits waiting for review. Please wait for them to be processed.` };
+    const maxOpen = (await getSettings()).maxOpenDeposits;
+    if ((await countOpenDeposits(user.id)) >= maxOpen) return { error: `You already have ${maxOpen} deposits waiting for review. Please wait for them to be processed.` };
     const wallet = await getOrAssignWallet(user, assetId);
     if (!wallet) return { error: "This coin isn't available for deposits right now." };
     const id = newId();
@@ -128,7 +128,7 @@ export async function decideCryptoDeposit(form: FormData): Promise<DepositDecisi
       if (!Number.isFinite(creditNgn) || creditNgn <= 0 || creditNgn > 5_000_000_000) return { ok: false, error: "Enter the amount in naira to credit (the value of the coins at today's rate)." };
       if ((await kycOf(d.user_id)).status !== "verified") return { ok: false, error: "This customer isn't KYC-verified yet. Verify their identity first, or reject with a reason." };
       const kobo = Math.round(creditNgn * K);
-      const needsTwo = creditNgn > SECOND_APPROVER_THRESHOLD;
+      const needsTwo = creditNgn > (await getSettings()).withdrawalThreshold;
       const amount = formatMoney(creditNgn);
 
       if (needsTwo && d.status === "pending_review") {

@@ -5,6 +5,7 @@ export type Role = "user" | "super_admin" | "finance_admin" | "kyc_admin" | "inv
 export type Permission =
   | "admin.access"
   | "users.read"
+  | "users.manage"
   | "kyc.review"
   | "withdrawals.review"
   | "deposits.review"
@@ -22,7 +23,7 @@ export type Permission =
   | "health.read";
 
 const all: Permission[] = [
-  "admin.access", "users.read", "kyc.review", "withdrawals.review", "deposits.review", "payments.read", "properties.manage", "investments.read",
+  "admin.access", "users.read", "users.manage", "kyc.review", "withdrawals.review", "deposits.review", "payments.read", "properties.manage", "investments.read",
   "rewards.manage", "content.manage", "support.manage", "fraud.review", "reports.export", "settings.manage", "roles.manage", "audit.read", "health.read",
 ];
 const base: Permission[] = ["admin.access", "users.read", "audit.read", "health.read"];
@@ -33,7 +34,7 @@ const grants: Record<Role, Permission[]> = {
   finance_admin: [...base, "withdrawals.review", "deposits.review", "payments.read", "investments.read", "reports.export", "fraud.review"],
   kyc_admin: [...base, "kyc.review", "fraud.review"],
   investment_admin: [...base, "properties.manage", "investments.read", "reports.export"],
-  support_admin: [...base, "support.manage", "content.manage", "rewards.manage"],
+  support_admin: [...base, "users.manage", "support.manage", "content.manage", "rewards.manage"],
 };
 
 export const roleLabel: Record<Role, string> = {

@@ -1,8 +1,8 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { DAILY_LIMIT, POINT_VALUE_NGN } from "@/lib/rewards";
 import { APP_TIMEZONE, formatDateTime } from "@/lib/format";
 import { get, list, listAll, Q, type Row } from "../appwrite";
+import { getSettings } from "../settings";
 
 export type ArticleRow = {
   title: string;
@@ -43,6 +43,7 @@ const minutesFor = (a: Pick<ArticleRow, "words">) => Math.max(1, Math.round((a.w
 
 export async function readingSummary(userId: string): Promise<ReadingSummary> {
   const today = todayKey();
+  const cfg = await getSettings();
   const [articles, reads] = await Promise.all([
     list<ArticleRow>("articles", [Q.equal("status", "published"), Q.desc("publish_on"), Q.limit(100)]),
     listAll<ReadRow>("article_reads", [Q.equal("user_id", userId)]),
@@ -56,7 +57,7 @@ export async function readingSummary(userId: string): Promise<ReadingSummary> {
       title: a.title,
       summary: a.summary,
       points: a.points,
-      naira: a.points * POINT_VALUE_NGN,
+      naira: a.points * cfg.readPointValue,
       minutes: minutesFor(a),
       publishOn: a.publish_on,
       isToday: a.publish_on === today,
@@ -64,7 +65,7 @@ export async function readingSummary(userId: string): Promise<ReadingSummary> {
     }));
   return {
     today,
-    dailyLimit: DAILY_LIMIT,
+    dailyLimit: cfg.readDailyLimit,
     earnedToday: rewarded.filter((r) => r.completed_at && dayKeyOf(r.completed_at) === today).length,
     totalPoints: rewarded.reduce((s, r) => s + (r.points ?? 0), 0),
     totalArticles: rewarded.length,

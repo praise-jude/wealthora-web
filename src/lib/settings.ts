@@ -1,0 +1,35 @@
+/** Platform rules that admins can change in Admin → Settings (super admin only). Shared by the settings screen and the server. */
+export type NumberKey =
+  | "withdrawalThreshold"
+  | "minWithdrawal"
+  | "maxOpenDeposits"
+  | "cardMin"
+  | "cardMax"
+  | "referralReward"
+  | "readPoints"
+  | "readPointValue"
+  | "readDailyLimit";
+
+export type Settings = Record<NumberKey, number> & { signupsOpen: boolean };
+
+export type SettingDef = {
+  key: NumberKey;
+  group: "Money rules" | "Rewards" | "Read & Earn";
+  label: string;
+  help: string;
+  unit: "₦" | "points" | "count";
+  min: number;
+  max: number;
+};
+
+export const SETTING_DEFS: SettingDef[] = [
+  { key: "withdrawalThreshold", group: "Money rules", label: "Second-approver threshold", help: "Withdrawals and deposit credits above this amount need two different admins to approve.", unit: "₦", min: 10_000, max: 1_000_000_000 },
+  { key: "minWithdrawal", group: "Money rules", label: "Minimum withdrawal", help: "Members can't request less than this.", unit: "₦", min: 100, max: 1_000_000 },
+  { key: "maxOpenDeposits", group: "Money rules", label: "Deposits waiting for review, per member", help: "Stops one member flooding the review queue with claims.", unit: "count", min: 1, max: 50 },
+  { key: "cardMin", group: "Money rules", label: "Online payment minimum", help: "Smallest card / bank / USSD payment (Paystack).", unit: "₦", min: 100, max: 1_000_000 },
+  { key: "cardMax", group: "Money rules", label: "Online payment maximum", help: "Largest single online payment.", unit: "₦", min: 1_000, max: 100_000_000 },
+  { key: "referralReward", group: "Rewards", label: "Referral reward", help: "Shown to members as what they earn when a friend verifies and deposits.", unit: "₦", min: 0, max: 1_000_000 },
+  { key: "readPoints", group: "Read & Earn", label: "Points per new article", help: "The default for new posts. You can still set a different number on each post.", unit: "points", min: 1, max: 100 },
+  { key: "readPointValue", group: "Read & Earn", label: "Value of one point", help: "Points are paid into the Reward wallet at this rate. 8 points × ₦10 = ₦80.", unit: "₦", min: 1, max: 1_000 },
+  { key: "readDailyLimit", group: "Read & Earn", label: "Articles a member can earn from per day", help: "Daily cap per member (Africa/Lagos day).", unit: "count", min: 1, max: 100 },
+];

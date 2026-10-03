@@ -7,7 +7,7 @@ import type { Risk, WithdrawalStatus } from "@/lib/types";
 import { get, isConflict, newId, nowIso, op, transact, withLock, type Op } from "@/server/appwrite";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireAdmin, requireUser } from "@/server/auth";
-import { SECOND_APPROVER_THRESHOLD } from "@/server/queries/admin";
+import { getSettings } from "@/server/settings";
 import { fundingBalance, kycOf } from "@/server/queries/dashboard";
 
 const K = 100;
@@ -59,7 +59,7 @@ export async function decideWithdrawal(form: FormData): Promise<DecisionResult> 
       ];
       result = { ok: true, status: "rejected", message: "Rejected" };
     } else {
-      const needsTwo = w.amount / K > SECOND_APPROVER_THRESHOLD;
+      const needsTwo = w.amount / K > (await getSettings()).withdrawalThreshold;
       if (needsTwo && w.status === "pending_review") {
         ops = [
           op.update("withdrawals", id, { status: "awaiting_second_approval", first_approver_id: admin.id, first_approved_at: now }),
@@ -91,7 +91,6 @@ export async function decideWithdrawal(form: FormData): Promise<DecisionResult> 
 
 export type WithdrawRequestState = { error?: string; success?: string } | undefined;
 
-const MIN_WITHDRAWAL = Number(process.env.MIN_WITHDRAWAL_NGN ?? 1000);
 
 /** User requests a withdrawal from the Funding wallet. Funds are held until an admin decides. */
 export async function requestWithdrawal(_prev: WithdrawRequestState, form: FormData): Promise<WithdrawRequestState> {
@@ -105,7 +104,8 @@ export async function requestWithdrawal(_prev: WithdrawRequestState, form: FormD
 
   const kyc = await kycOf(user.id);
   if (kyc.status !== "verified") return { error: "Withdrawals unlock once your KYC is verified." };
-  if (!Number.isFinite(amount) || amount < MIN_WITHDRAWAL) return { error: `The minimum withdrawal is ${formatMoney(MIN_WITHDRAWAL)}.` };
+  const minWd = (await getSettings()).minWithdrawal;
+  if (!Number.isFinite(amount) || amount < minWd) return { error: `The minimum withdrawal is ${formatMoney(minWd)}.` };
   if (!methods.includes(method)) return { error: "Choose a payout method." };
   if (method === "Bank transfer") {
     if (bankName.length < 2 || bankName.length > 100) return { error: "Enter the name of your bank." };
@@ -123,7 +123,7 @@ export async function requestWithdrawal(_prev: WithdrawRequestState, form: FormD
       if ((await fundingBalance(user.id)) < Math.round(amount * K)) return { error: "That's more than your available Funding wallet balance." };
       const code = randomBytes(3).toString("hex").toUpperCase();
       const ref = `WDR-${code}`;
-      const risk: Risk = kyc.level < 2 && amount > 500_000 ? "High" : amount > SECOND_APPROVER_THRESHOLD ? "Medium" : "Low";
+      const risk: Risk = kyc.level < 2 && amount > 500_000 ? "High" : amount > (await getSettings()).withdrawalThreshold ? "Medium" : "Low";
       const label = method === "Bank transfer" ? `Bank · ****${destination.slice(-4)}` : `${method} · ${destination.slice(0, 4)}…${destination.slice(-4)}`;
       const now = nowIso();
       const wid = newId();

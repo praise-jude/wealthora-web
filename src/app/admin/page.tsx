@@ -8,7 +8,8 @@ import { Card, CardTitle } from "@/components/ui/Card";
 import { cn } from "@/components/ui/cn";
 import type { QueueKind } from "@/lib/types";
 import { requireAdmin } from "@/server/auth";
-import { getAdminOverview, SECOND_APPROVER_THRESHOLD } from "@/server/queries/admin";
+import { getAdminOverview } from "@/server/queries/admin";
+import { getSettings } from "@/server/settings";
 import { can } from "@/server/rbac";
 
 const queueStyle: Record<QueueKind, { icon: ReactNode; className: string }> = {
@@ -62,7 +63,7 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
         </Card>
       </div>
 
-      <WithdrawalsTable rows={o.withdrawals} threshold={SECOND_APPROVER_THRESHOLD} canDecide={can(admin.role, "withdrawals.review")} />
+      <WithdrawalsTable rows={o.withdrawals} threshold={(await getSettings()).withdrawalThreshold} canDecide={can(admin.role, "withdrawals.review")} />
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,420px),1fr))] gap-4">
         <Card className="flex flex-col gap-2.5 p-5">
