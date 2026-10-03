@@ -1,7 +1,68 @@
 import type { NextConfig } from "next";
 
+const isDev = process.env.NODE_ENV !== "production";
+const mediaHost = process.env.NEXT_PUBLIC_MEDIA_HOST;
+
+// Next.js injects inline bootstrap scripts, so 'unsafe-inline' is needed for scripts
+// unless you move to nonce-based CSP in proxy.ts. Dev also needs 'unsafe-eval' for HMR.
+const csp = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  `img-src 'self' data: blob:${mediaHost ? ` https://${mediaHost}` : ""}`,
+  "font-src 'self' data:",
+  `connect-src 'self'${isDev ? " ws: wss:" : ""}`,
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
+  ...(isDev ? [] : ["upgrade-insecure-requests"]),
+].join("; ");
+
+const securityHeaders = [
+  { key: "Content-Security-Policy", value: csp },
+  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=(self), usb=()" },
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+];
+
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Self-contained server bundle for Docker / any Node host (see Dockerfile).
+  output: "standalone",
+  poweredByHeader: false,
+  reactStrictMode: true,
+  compress: true,
+
+  images: {
+    formats: ["image/avif", "image/webp"],
+    // Property photography from object storage. Set NEXT_PUBLIC_MEDIA_HOST.
+    remotePatterns: mediaHost ? [{ protocol: "https", hostname: mediaHost }] : [],
+  },
+
+  async headers() {
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Signed-in areas must never be cached by shared caches or indexed.
+      {
+        source: "/:area(dashboard|admin)/:path*",
+        headers: [
+          { key: "Cache-Control", value: "private, no-store" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
+    ];
+  },
+
+  async redirects() {
+    return [
+      { source: "/home", destination: "/", permanent: true },
+      { source: "/login", destination: "/sign-in", permanent: true },
+      { source: "/register", destination: "/sign-up", permanent: true },
+    ];
+  },
 };
 
 export default nextConfig;

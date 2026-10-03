@@ -1,0 +1,40 @@
+import Link from "next/link";
+import { FaEnvelope, FaWhatsapp } from "react-icons/fa6";
+import { formatPhone, site, whatsappUrl } from "@/lib/site";
+
+const links = [
+  { href: "/legal/terms", label: "Terms" },
+  { href: "/legal/privacy", label: "Privacy" },
+  { href: "/legal/risk-disclosure", label: "Risk disclosure" },
+  { href: "/legal/kyc-policy", label: "KYC policy" },
+];
+
+export function SiteFooter() {
+  return (
+    <footer className="bg-gray-950 px-[clamp(20px,4vw,80px)] py-7 text-[13px] text-gray-400">
+      <div className="mx-auto flex max-w-[1200px] flex-col gap-5">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2" aria-label="Contact support">
+          <span className="font-semibold text-gray-200">Need help?</span>
+          <a href={`mailto:${site.supportEmail}`} className="inline-flex min-h-8 items-center gap-2">
+            <FaEnvelope className="text-orange" aria-hidden />
+            {site.supportEmail}
+          </a>
+          <a href={whatsappUrl("Hello Wealthora, I need help with")} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center gap-2">
+            <FaWhatsapp className="text-orange" aria-hidden />
+            WhatsApp {formatPhone(site.supportWhatsapp)}
+          </a>
+        </div>
+        <div className="flex flex-wrap justify-between gap-4 border-t border-white/8 pt-5">
+          <span>© {new Date().getFullYear()} Wealthora. Not a licensed bank or regulated investment adviser unless stated.</span>
+          <nav aria-label="Legal" className="flex flex-wrap gap-5">
+            {links.map((l) => (
+              <Link key={l.href} href={l.href}>
+                {l.label}
+              </Link>
+            ))}
+          </nav>
+        </div>
+      </div>
+    </footer>
+  );
+}

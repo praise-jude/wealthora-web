@@ -1,0 +1,236 @@
+import "server-only";
+import { formatCompactMoney, formatDateTime, formatMoney, formatTime, timeAgo } from "@/lib/format";
+import type { AdminOverview, HealthState, Risk, Withdrawal, WithdrawalStatus } from "@/lib/types";
+import { call, count, DB, getMany, list, listAll, Q, ttl } from "../appwrite";
+import type { SessionUser } from "../auth";
+import { can } from "../rbac";
+import { mailConfigured } from "../mail";
+
+const K = 100;
+export const SECOND_APPROVER_THRESHOLD = Number(process.env.NEXT_PUBLIC_WITHDRAWAL_APPROVAL_THRESHOLD ?? 2_000_000);
+
+const sinceIso = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+const OPEN = ["pending_review", "awaiting_second_approval"];
+
+function delta(periodValue: number, total: number): string {
+  const prev = total - periodValue;
+  if (periodValue === 0) return "+0.0%";
+  if (prev <= 0) return "New";
+  return `+${((periodValue / prev) * 100).toFixed(1)}%`;
+}
+
+/** Sidebar badge counts. A user has at most one pending KYC row (reviews update it in place). */
+export const adminBadges = (): Promise<Record<string, number>> => ttl("badges", 8_000, freshBadges);
+
+export async function freshBadges(): Promise<Record<string, number>> {
+  const [kyc, payments, withdrawals, support, fraud, crypto] = await Promise.all([
+    count("kyc_submissions", [Q.equal("status", "pending")]),
+    count("bank_deposits", [Q.equal("status", OPEN)]),
+    count("withdrawals", [Q.equal("status", OPEN)]),
+    count("support_tickets", [Q.equal("status", "open")]),
+    count("fraud_flags", [Q.equal("status", "open")]),
+    count("crypto_deposits", [Q.equal("status", OPEN)]),
+  ]);
+  return { kyc, payments, withdrawals, support, fraud, crypto };
+}
+
+type WRow = {
+  ref: string; user_id: string; amount: number; method: string; risk: Risk; status: WithdrawalStatus; created_at: string;
+  first_approver_id: string | null; decided_by: string | null; reason: string | null;
+};
+
+export async function listWithdrawals(viewer: SessionUser, opts: { open?: boolean; decided?: boolean; limit?: number } = {}): Promise<Withdrawal[]> {
+  const filters = opts.open ? [Q.equal("status", OPEN)] : opts.decided ? [Q.equal("status", ["approved", "rejected"])] : [];
+  const { rows } = await list<WRow>("withdrawals", [...filters, Q.desc("created_at"), Q.limit(opts.limit ?? 50)]);
+
+  const userIds = rows.flatMap((r) => [r.user_id, r.first_approver_id, r.decided_by]).filter((x): x is string => !!x);
+  const [users, verified] = await Promise.all([
+    getMany<{ name: string }>("users", userIds),
+    rows.length
+      ? listAll<{ user_id: string; level: number | null }>("kyc_submissions", [Q.equal("user_id", [...new Set(rows.map((r) => r.user_id))].slice(0, 100)), Q.equal("status", "verified"), Q.select(["user_id", "level"])])
+      : Promise.resolve([]),
+  ]);
+  const levelOf = new Map(verified.map((k) => [k.user_id, k.level ?? 1]));
+
+  return rows.map((r) => {
+    const level = levelOf.get(r.user_id);
+    return {
+      id: r.$id,
+      ref: r.ref,
+      user: users.get(r.user_id)?.name ?? "Unknown user",
+      kycLevel: level ? `KYC Level ${level}` : "Not verified",
+      amount: r.amount / K,
+      method: r.method,
+      risk: r.risk,
+      status: r.status,
+      firstApprover: r.first_approver_id ? (users.get(r.first_approver_id)?.name ?? null) : null,
+      firstApprovedByViewer: r.first_approver_id === viewer.id,
+      decidedBy: r.decided_by ? (users.get(r.decided_by)?.name ?? null) : null,
+      reason: r.reason,
+      createdAt: formatDateTime(r.created_at),
+    };
+  });
+}
+
+export async function listAudit(limit = 5) {
+  const { rows } = await list<{ created_at: string; actor_label: string; action: string; target: string | null; reason: string | null; ip: string | null }>("audit_log", [
+    Q.desc("created_at"),
+    Q.limit(limit),
+  ]);
+  return rows.map((a) => ({ id: a.$id, time: formatTime(a.created_at), when: formatDateTime(a.created_at), actor: a.actor_label, action: a.action, reason: a.reason, ip: a.ip }));
+}
+
+/** Provider rows show "Not configured" until their key is present in the server environment. */
+export const systemHealth = (): Promise<AdminOverview["health"]> => ttl("health", 20_000, probeHealth);
+
+async function probeHealth(): Promise<AdminOverview["health"]> {
+  const t0 = performance.now();
+  let dbState: HealthState = "ok";
+  try {
+    await call("GET", `/tablesdb/${DB()}`);
+  } catch {
+    dbState = "down";
+  }
+  const dbMs = performance.now() - t0;
+  const configured = (key: string) => Boolean(process.env[key]);
+  const provider = (name: string, key: string, recentFailures = 0): { name: string; value: string; state: HealthState } =>
+    !configured(key) ? { name, value: "Not configured", state: "degraded" } : recentFailures > 0 ? { name, value: "Degraded", state: "degraded" } : { name, value: "OK", state: "ok" };
+  const fwFailures = await count("ledger_entries", [Q.equal("provider", "flutterwave"), Q.equal("status", "failed"), Q.gt("created_at", sinceIso(1))]).catch(() => 0);
+  return [
+    { name: "API", value: "OK", state: "ok" },
+    { name: "Database", value: dbState === "down" ? "Unreachable" : `${Math.max(1, Math.round(dbMs))}ms`, state: dbState === "ok" && dbMs > 1500 ? "degraded" : dbState },
+    provider("Paystack", "PAYSTACK_SECRET_KEY"),
+    provider("Flutterwave", "FLUTTERWAVE_SECRET_KEY", fwFailures),
+    provider("Crypto provider", "CRYPTO_PROVIDER_API_KEY"),
+    mailConfigured() ? { name: "Email", value: "OK", state: "ok" } : { name: "Email", value: "Not configured", state: "degraded" },
+    { name: "Queue", value: "Inline", state: "ok" },
+    configured("WEBHOOK_SIGNING_SECRET") ? { name: "Webhooks", value: "OK", state: "ok" } : { name: "Webhooks", value: "Not configured", state: "degraded" },
+  ];
+}
+
+type LedgerLite = { kind: string; wallet: string; amount: number; created_at: string };
+
+export async function getAdminOverview(viewer: SessionUser, days: number): Promise<AdminOverview> {
+  const since = sinceIso(days);
+  const sinceMs = Date.now() - days * 86_400_000;
+
+  const [users, usersNew, verified, verifiedNew, investments, ledger, wdApproved, fraudOpen, fraudToday, fraudKinds, oldestKyc, badges, openWd, failedByProvider, awaitingYou, wdOpen, audit, health] =
+    await Promise.all([
+      count("users", [Q.equal("role", "user")]),
+      count("users", [Q.equal("role", "user"), Q.gt("created_at", since)]),
+      count("kyc_submissions", [Q.equal("status", "verified")]),
+      count("kyc_submissions", [Q.equal("status", "verified"), Q.gt("reviewed_at", since)]),
+      listAll<{ user_id: string; amount: number; created_at: string }>("investments", [Q.notEqual("status", "closed"), Q.select(["user_id", "amount", "created_at"])]),
+      listAll<LedgerLite>("ledger_entries", [Q.equal("status", "completed"), Q.select(["kind", "wallet", "amount", "created_at"])]),
+      listAll<{ amount: number; decided_at: string }>("withdrawals", [Q.equal("status", "approved"), Q.select(["amount", "decided_at"])]),
+      count("fraud_flags", [Q.equal("status", "open")]),
+      count("fraud_flags", [Q.equal("status", "open"), Q.gt("created_at", sinceIso(1))]),
+      listAll<{ kind: string }>("fraud_flags", [Q.equal("status", "open"), Q.select(["kind"])]),
+      list<{ created_at: string }>("kyc_submissions", [Q.equal("status", "pending"), Q.asc("created_at"), Q.limit(1)]),
+      freshBadges(),
+      listAll<{ amount: number }>("withdrawals", [Q.equal("status", OPEN), Q.select(["amount"])]),
+      listAll<{ provider: string | null }>("ledger_entries", [Q.equal("status", "failed"), Q.gt("created_at", sinceIso(30)), Q.select(["provider"])]),
+      can(viewer.role, "withdrawals.review") ? count("withdrawals", [Q.equal("status", "awaiting_second_approval"), Q.notEqual("first_approver_id", viewer.id)]) : Promise.resolve(0),
+      listWithdrawals(viewer, { open: true, limit: 4 }),
+      listAudit(5),
+      systemHealth(),
+    ]);
+
+  // ---- metrics ----
+  const deposits = ledger.filter((r) => r.kind === "deposit" || r.kind === "crypto_deposit");
+  const sum = (rows: { amount: number }[]) => rows.reduce((s, r) => s + Math.abs(r.amount), 0) / K;
+  const inPeriod = <T extends { created_at: string }>(rows: T[]) => rows.filter((r) => r.created_at > since);
+  const rewards = ledger.filter((r) => r.wallet === "reward" && r.amount > 0);
+
+  const firstInvestmentAt = new Map<string, string>();
+  for (const i of investments) if (!firstInvestmentAt.has(i.user_id) || i.created_at < firstInvestmentAt.get(i.user_id)!) firstInvestmentAt.set(i.user_id, i.created_at);
+  const investors = firstInvestmentAt.size;
+  const investorsNew = [...firstInvestmentAt.values()].filter((t) => t > since).length;
+
+  const depTotal = sum(deposits);
+  const wdTotal = sum(wdApproved);
+  const fundTotal = sum(investments);
+  const rewTotal = sum(rewards);
+  const metrics: AdminOverview["metrics"] = [
+    { label: "Users", value: users.toLocaleString("en-US"), delta: delta(usersNew, users) },
+    { label: "Verified users", value: verified.toLocaleString("en-US"), delta: delta(verifiedNew, verified) },
+    { label: "Active investors", value: investors.toLocaleString("en-US"), delta: delta(investorsNew, investors) },
+    { label: "Total deposits", value: formatCompactMoney(depTotal), delta: delta(sum(inPeriod(deposits)), depTotal) },
+    { label: "Total withdrawals", value: formatCompactMoney(wdTotal), delta: delta(sum(wdApproved.filter((w) => w.decided_at > since)), wdTotal) },
+    { label: "Property funding", value: formatCompactMoney(fundTotal), delta: delta(sum(inPeriod(investments)), fundTotal) },
+    { label: "Rewards paid", value: formatCompactMoney(rewTotal), delta: delta(sum(inPeriod(rewards)), rewTotal) },
+    { label: "Fraud alerts", value: String(fraudOpen), delta: `+${fraudToday} today`, negative: true },
+  ];
+
+  // ---- money flow: 10 equal buckets across the selected period ----
+  const buckets = 10;
+  const size = (days * 86_400_000) / buckets;
+  const moneyFlow = Array.from({ length: buckets }, (_, i) => ({
+    period: new Date(sinceMs + (i + 1) * size).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+    deposits: 0,
+    investments: 0,
+    withdrawals: 0,
+  }));
+  const bucketOf = (iso: string) => Math.min(buckets - 1, Math.max(0, Math.floor((new Date(iso).getTime() - sinceMs) / size)));
+  for (const r of ledger) {
+    if (r.created_at <= since) continue;
+    if (r.kind === "investment") moneyFlow[bucketOf(r.created_at)]!.investments += Math.abs(r.amount) / K;
+    else if (r.kind === "deposit" || r.kind === "crypto_deposit") moneyFlow[bucketOf(r.created_at)]!.deposits += r.amount / K;
+  }
+  for (const w of wdApproved) if (w.decided_at > since) moneyFlow[bucketOf(w.decided_at)]!.withdrawals += w.amount / K;
+
+  // ---- action queue ----
+  const kindCounts = new Map<string, number>();
+  for (const f of fraudKinds) kindCounts.set(f.kind, (kindCounts.get(f.kind) ?? 0) + 1);
+  const fraudSub = [...kindCounts].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k.replace("_", "-")}`).join(", ");
+  const providers = [...new Set(failedByProvider.map((p) => p.provider ?? "unknown"))].map((p) => p.charAt(0).toUpperCase() + p.slice(1));
+
+  const queue: AdminOverview["queue"] = [
+    { kind: "kyc", label: "Pending KYC", sub: oldestKyc.rows[0] ? `Oldest submitted ${timeAgo(oldestKyc.rows[0].created_at)}` : "Queue is clear", count: badges.kyc!, href: "/admin/kyc" },
+    { kind: "withdrawals", label: "Withdrawals under review", sub: `${formatCompactMoney(sum(openWd))} total`, count: badges.withdrawals!, href: "/admin/withdrawals" },
+    { kind: "fraud", label: "Fraud investigations", sub: fraudSub || "No open cases", count: badges.fraud!, href: "/admin/fraud" },
+    { kind: "payments", label: "Payment failures", sub: providers.length ? `${providers.join(", ")} · last 30 days` : "No failures", count: failedByProvider.length, href: "/admin/payments" },
+    {
+      kind: "approvals",
+      label: "Approvals awaiting you",
+      sub: awaitingYou ? `${awaitingYou} ${awaitingYou > 1 ? "withdrawals need" : "withdrawal needs"} your second approval` : "Nothing waiting on you",
+      count: awaitingYou,
+      href: "/admin/withdrawals",
+    },
+  ];
+
+  return { metrics, moneyFlow, queue, withdrawals: wdOpen, audit: audit.map((a) => ({ id: a.id, time: a.time, actor: a.actor, action: a.action })), health };
+}
+
+export async function pendingKyc() {
+  const { rows } = await list<{ user_id: string; id_type: string; id_last4: string; level: number | null; created_at: string }>("kyc_submissions", [Q.equal("status", "pending"), Q.asc("created_at"), Q.limit(200)]);
+  const users = await getMany<{ name: string; email: string; }>("users", rows.map((r) => r.user_id));
+  return rows.map((k) => ({
+    id: k.$id,
+    seq: k.$sequence,
+    user_id: k.user_id,
+    user_seq: users.get(k.user_id)?.$sequence ?? "",
+    name: users.get(k.user_id)?.name ?? "Unknown user",
+    email: users.get(k.user_id)?.email ?? "",
+    id_type: k.id_type,
+    id_last4: k.id_last4,
+    submitted: timeAgo(k.created_at),
+  }));
+}
+
+export async function search(term: string) {
+  const [users, ledger, withdrawals] = await Promise.all([
+    list<{ name: string; email: string; role: string }>("users", [Q.or([Q.contains("name", term), Q.contains("email", term), Q.contains("referral_code", term)]), Q.limit(10)]),
+    list<{ user_id: string; ref: string; description: string; amount: number; status: string }>("ledger_entries", [Q.or([Q.contains("ref", term), Q.contains("description", term)]), Q.desc("created_at"), Q.limit(10)]),
+    list<{ user_id: string; ref: string; amount: number; status: string }>("withdrawals", [Q.contains("ref", term), Q.desc("created_at"), Q.limit(10)]),
+  ]);
+  // Also match withdrawals by the user's name.
+  const byUser = users.rows.length ? await list<{ user_id: string; ref: string; amount: number; status: string }>("withdrawals", [Q.equal("user_id", users.rows.map((u) => u.$id)), Q.desc("created_at"), Q.limit(10)]) : { rows: [] };
+  const allWd = [...withdrawals.rows, ...byUser.rows.filter((w) => !withdrawals.rows.some((x) => x.$id === w.$id))].slice(0, 10);
+  const names = await getMany<{ name: string }>("users", [...ledger.rows.map((l) => l.user_id), ...allWd.map((w) => w.user_id)]);
+  return {
+    users: users.rows.map((u) => ({ id: u.$id, seq: u.$sequence, name: u.name, email: u.email, role: u.role })),
+    transactions: ledger.rows.map((t) => ({ id: t.$id, ref: t.ref, description: t.description, amount: formatMoney(t.amount / K), status: t.status, name: names.get(t.user_id)?.name ?? "Unknown user" })),
+    withdrawals: allWd.map((w) => ({ id: w.$id, ref: w.ref, name: names.get(w.user_id)?.name ?? "Unknown user", amount: formatMoney(w.amount / K), status: w.status })),
+  };
+}

@@ -1,0 +1,76 @@
+/**
+ * Appwrite table definitions. Money is stored as integer minor units (kobo / cents).
+ * Timestamps are datetime columns. Foreign keys are string row ids ($id).
+ * `npm run db:setup` creates anything missing (safe to re-run).
+ */
+export type Col = { key: string; type: "string" | "integer" | "boolean" | "datetime"; size?: number; required?: boolean };
+export type Idx = { key: string; type: "key" | "unique" | "fulltext"; columns: string[] };
+export type TableDef = { columns: Col[]; indexes: Idx[] };
+
+const s = (key: string, size: number, required = false): Col => ({ key, type: "string", size, required });
+const i = (key: string, required = false): Col => ({ key, type: "integer", required });
+const b = (key: string): Col => ({ key, type: "boolean" });
+const d = (key: string, required = false): Col => ({ key, type: "datetime", required });
+const k = (column: string): Idx => ({ key: `k_${column}`, type: "key", columns: [column] });
+const u = (column: string): Idx => ({ key: `u_${column}`, type: "unique", columns: [column] });
+
+export const tables: Record<string, TableDef> = {
+  users: {
+    columns: [s("email", 254, true), s("name", 200, true), s("password_hash", 300, true), s("role", 30, true), s("referral_code", 40, true), s("referred_by", 40), s("currency", 3), b("disabled"), d("created_at", true)],
+    indexes: [u("email"), u("referral_code"), k("referred_by"), k("role"), k("created_at")],
+  },
+  // Row id = SHA-256 of the cookie token, so the raw token is never stored.
+  sessions: { columns: [s("user_id", 40, true), d("expires_at", true), s("ip", 64), s("user_agent", 300)], indexes: [k("user_id"), k("expires_at")] },
+  login_attempts: { columns: [s("email", 254, true), s("ip", 64), b("success"), d("created_at", true)], indexes: [k("email"), k("ip"), k("created_at")] },
+  kyc_submissions: {
+    columns: [s("user_id", 40, true), s("status", 20, true), i("level"), s("id_type", 40), s("id_last4", 8), s("reason", 500), s("reviewed_by", 40), d("reviewed_at"), d("created_at", true)],
+    indexes: [k("user_id"), k("status"), k("created_at")],
+  },
+  // Every money movement. Wallets are separate (funding / reward). Balances are always derived from here.
+  ledger_entries: {
+    columns: [s("user_id", 40, true), s("wallet", 10, true), i("amount", true), s("kind", 30, true), s("status", 20, true), s("ref", 40, true), s("description", 300, true), s("provider", 30), d("created_at", true)],
+    indexes: [k("user_id"), k("kind"), k("status"), k("created_at"), u("ref")],
+  },
+  properties: {
+    columns: [s("slug", 80, true), s("name", 200, true), s("location", 100, true), s("type", 50, true), s("status", 20, true), i("total_units", true), i("units_sold"), i("unit_price", true), i("minimum", true), s("currency", 3), i("period_months", true), i("target_annual_bps", true), s("image_url", 500), b("featured"), d("created_at", true)],
+    indexes: [u("slug"), k("featured"), k("status")],
+  },
+  investments: {
+    columns: [s("user_id", 40, true), s("property_id", 40, true), i("units", true), i("amount", true), i("current_value", true), s("status", 20, true), d("created_at", true)],
+    indexes: [k("user_id"), k("status")],
+  },
+  // Actual (valuation-backed) portfolio value per user per day.
+  portfolio_snapshots: { columns: [s("user_id", 40, true), s("date", 10, true), i("value", true)], indexes: [k("user_id")] },
+  withdrawals: {
+    columns: [s("ref", 40, true), s("user_id", 40, true), i("amount", true), s("method", 120, true), s("risk", 10, true), s("status", 30, true), s("first_approver_id", 40), d("first_approved_at"), s("decided_by", 40), d("decided_at"), s("reason", 500), d("created_at", true)],
+    indexes: [u("ref"), k("status"), k("user_id"), k("created_at")],
+  },
+  fraud_flags: { columns: [s("user_id", 40), s("kind", 30, true), s("detail", 300, true), s("status", 10, true), d("created_at", true)], indexes: [k("status")] },
+  support_tickets: { columns: [s("user_id", 40, true), s("subject", 200, true), s("status", 10, true), d("created_at", true)], indexes: [k("status")] },
+  notifications: { columns: [s("user_id", 40, true), s("title", 200, true), s("body", 1000, true), d("read_at"), d("created_at", true)], indexes: [k("user_id"), k("created_at")] },
+  // Crypto deposit claims: the customer sends coins to the company wallet, then submits the tx hash for admin verification.
+  crypto_deposits: {
+    columns: [s("user_id", 40, true), s("asset", 20, true), s("amount_text", 40, true), s("from_address", 100, true), s("tx_hash", 128, true), s("status", 30, true), i("credit_amount"), s("first_approver_id", 40), d("first_approved_at"), s("decided_by", 40), d("decided_at"), s("reason", 500), s("ledger_ref", 40), d("created_at", true)],
+    indexes: [u("tx_hash"), k("status"), k("user_id"), k("created_at")],
+  },
+  // One-time password reset links. Row id = 128 bits of SHA-256(token); the token itself is never stored.
+  password_resets: { columns: [s("user_id", 40, true), d("expires_at", true), b("used"), s("ip", 64), d("created_at", true)], indexes: [k("user_id"), k("expires_at")] },
+  // Reset-link requests (including for unknown emails) so the endpoint can be rate-limited without leaking which emails exist.
+  reset_requests: { columns: [s("email", 254, true), s("ip", 64), d("created_at", true)], indexes: [k("email"), k("ip"), k("created_at")] },
+  // Company bank accounts members can pay into (any currency). Added by admins; pooled and paired to members.
+  bank_accounts: {
+    columns: [s("currency", 3, true), s("bank_name", 100, true), s("account_number", 40, true), s("account_name", 150, true), s("note", 300), s("status", 10, true), s("created_by", 40), d("created_at", true)],
+    indexes: [{ key: "u_currency_account", type: "unique", columns: ["currency", "account_number"] }, k("currency"), k("status")],
+  },
+  // Which company account each member pays into, per currency. Row id = bp + userId + currency (one pairing each).
+  bank_pairings: { columns: [s("user_id", 40, true), s("currency", 3, true), s("account_id", 40, true), d("created_at", true)], indexes: [k("user_id"), k("account_id"), k("currency")] },
+  // Bank transfer claims awaiting admin verification against the bank statement.
+  bank_deposits: {
+    columns: [s("user_id", 40, true), s("currency", 3, true), i("amount", true), s("account_id", 40, true), s("bank_name", 100), s("account_number", 40), s("sender_name", 150, true), s("reference", 100, true), s("ref_key", 120, true), s("status", 30, true), i("credit_amount"), s("first_approver_id", 40), d("first_approved_at"), s("decided_by", 40), d("decided_at"), s("reason", 500), s("ledger_ref", 40), d("created_at", true)],
+    indexes: [u("ref_key"), k("status"), k("user_id"), k("created_at")],
+  },
+  // Distributed locks (row id = hash of the lock name). A row exists only while the lock is held; stale rows expire.
+  locks: { columns: [s("owner", 40, true), d("expires_at", true)], indexes: [k("expires_at")] },
+  // Append-only by convention: the app has no update/delete path for this table.
+  audit_log: { columns: [s("actor_id", 40), s("actor_label", 200, true), s("action", 1000, true), s("target", 100), s("reason", 500), s("ip", 64), d("created_at", true)], indexes: [k("created_at")] },
+};

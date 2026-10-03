@@ -1,36 +1,119 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Wealthora Web
 
-## Getting Started
+Next.js 16 (App Router) + TypeScript + Tailwind CSS v4, backed by **Appwrite** (database), with server actions,
+sessions, role-based access, an audit log and atomic transactions. Implements the design handoff in
+`../Wealthora Design System implementation/design_handoff_wealthora`.
 
-First, run the development server:
+## Quick start
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local     # then fill in APPWRITE_PROJECT_ID and APPWRITE_API_KEY
+npm run db:setup               # creates the Appwrite database, tables, columns and indexes (about 2 min, safe to re-run)
+npm run db:seed                # loads demo data that reproduces the design's figures
+npm run dev                    # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Requires **Node 22.13+** (Node 24 recommended). The Appwrite API key needs Databases scopes
+(`databases`, `tables`, `columns`, `indexes`, `rows` read + write). Keep it only in `.env.local` or your host's secret store.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Demo accounts (password `Wealthora!2026`, change via `SEED_*_PASSWORD`)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Email | Role | Can do |
+| --- | --- | --- |
+| `adaeze@wealthora.test` | User | Dashboard from the design (KYC pending) |
+| `admin@wealthora.test` | Super Admin | Everything |
+| `finance@wealthora.test` | Finance Admin | Withdrawals, payments, reports |
+| `kyc@wealthora.test` | KYC Admin | KYC review, fraud |
+| `invest@wealthora.test` | Investment Admin | Properties, investments, reports |
+| `support@wealthora.test` | Support Admin | Support, content, rewards |
 
-## Learn More
+## Scripts
 
-To learn more about Next.js, take a look at the following resources:
+| Script | What it does |
+| --- | --- |
+| `npm run dev` / `build` / `start` | Develop / production build / serve |
+| `npm run db:setup` | Create missing Appwrite tables, columns, indexes (idempotent) |
+| `npm run db:seed` | Load demo data (refuses if users already exist) |
+| `npm run db:reset -- --yes` | **Deletes the whole Appwrite database**, recreates it and reseeds. Add `--empty` to skip demo data (do this before going live) |
+| `ADMIN_PASSWORD=… npm run create-admin -- email "Name" [role]` | Create or promote an admin. Use this in production instead of demo data |
+| `npm run lint` · `typecheck` · `check` | ESLint · TypeScript · both + build (CI) |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## What the backend does
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- **Auth**: sign-up / sign-in / sign-out with scrypt password hashes; random session tokens stored only as truncated
+  SHA-256 hashes; httpOnly + SameSite cookies (Secure in production); 7-day sessions; lockout after 5 failed attempts
+  per email (20 per IP) in 15 minutes. `src/proxy.ts` redirects signed-out visitors; every layout, page and action
+  re-checks the session server-side.
+- **RBAC** (`src/server/rbac.ts`): roles map to permissions; admin navigation, pages and actions are filtered and
+  enforced by permission. Users can't open `/admin`.
+- **Ledger** (`ledger_entries`): every money movement is a row in integer kobo. Funding and Reward wallets are
+  separate; balances are always derived, never stored. Investments are their own ledger.
+- **Atomic changes**: every multi-step change (withdrawal decision, KYC review, sign-up, withdrawal request) is ONE
+  Appwrite transaction, so a failure rolls everything back, and is guarded by that lock. Deterministic row ids on the audit entry and the
+  held-funds release make a decision idempotent: a double click or two admins at once can't both win.
+- **Withdrawals**: users request from the Funding wallet (KYC-verified only); funds are held immediately. Admins
+  approve/reject with a **required reason**; rejects return the held funds. Above
+  `NEXT_PUBLIC_WITHDRAWAL_APPROVAL_THRESHOLD` (₦2,000,000) **two different admins** must approve.
+- **KYC**: users submit ID type + number (only the last 4 characters are stored); KYC admins verify (Level 1/2),
+  reject or request info, with a reason; users are notified.
+- **Audit log**: logs admin sign-ins, every decision with reason and IP, sign-ups, withdrawal requests, KYC
+  submissions and exports. The app has no edit or delete path for it (see "Known limits").
+- **Admin overview**: metrics, money flow, action queue, sidebar badges and system health are computed live from
+  Appwrite for the selected 7 / 30 / 90-day range. Export downloads a CSV (formula-injection safe).
+- **System health**: Appwrite latency is measured; payment/crypto/email/webhook providers show "Not configured"
+  until their keys are set in the environment.
 
-## Deploy on Vercel
+## Project layout
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```
+src/
+  proxy.ts               signed-out redirect for /dashboard and /admin
+  app/actions/           server actions: auth, withdrawals, kyc, notifications
+  app/(marketing)/       landing, sign-in, sign-up, legal pages
+  app/dashboard/         user dashboard + wallet, profile (KYC), notifications, transactions
+  app/admin/             overview + KYC, withdrawals, audit logs, system health, search, export (CSV)
+  server/                appwrite (client), schema (tables), auth, rbac, audit, password, queries/*
+  components/            ui, landing, dashboard, admin
+  lib/                   format helpers, shared types, nav, site config, marketing & legal copy
+scripts/                 db:setup, db:seed, db:reset, create-admin
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Deploying
+
+The database is hosted by Appwrite, so the app itself is stateless and runs on any Node host: Vercel (`vercel.json` pins functions to Frankfurt, next to Appwrite), Railway,
+Render, Fly.io, a VPS, or Docker.
+
+```bash
+docker build -t wealthora-web --build-arg NEXT_PUBLIC_SITE_URL=https://your-domain.com .
+docker run -d -p 3000:3000 --env-file .env.production --name wealthora wealthora-web
+docker exec -e ADMIN_PASSWORD='a-long-password' wealthora node scripts/create-admin.ts you@company.com "Your Name"
+```
+
+**Before going public, remove the demo accounts** (their password is published in this README): run `npm run db:reset -- --yes --empty`, then create your own admin with `create-admin`.
+
+Production checklist: set the `APPWRITE_*` variables as host secrets, run `npm run db:setup` once, create your first
+admin with `create-admin` (do **not** run `db:seed` in production), set `NEXT_PUBLIC_SITE_URL`, and rotate any API
+key that has ever been pasted into chat or committed.
+
+## Known limits
+
+- **Audit log immutability**: Appwrite has no database triggers, so the log is append-only by convention (the app never
+  edits it). Anyone holding the Appwrite console login or the API key could change it. Protect both, and use a
+  dedicated key with the minimum scopes.
+- **Locks**: read-check-write steps (balance check, KYC resubmission, decisions) use a two-layer lock: an in-process queue plus an Appwrite row lock (unique row id, 20 s expiry), so they hold across many serverless instances. Tested with 3 separate processes: 15 of 15 updates vs 6 without the lock. A holder that crashes frees the lock after 20 s.
+- **Aggregates are computed in code** (Appwrite has no SUM/JOIN) and `count` is capped near 5,000. Fine for thousands of
+  users; for much larger scale, maintain running totals in a counters table.
+- **Page speed**: each page makes several calls to Appwrite (about 1 to 1.5 s in testing from here). Authenticated nav links
+  don't prefetch, and sidebar badges / health are cached for a few seconds.
+
+## Still needed before taking real money
+
+- **Payment providers**: deposits are disabled until Paystack/Flutterwave (and a crypto provider) are integrated with
+  signed, idempotent webhooks. Approved withdrawals are marked for payout; the actual bank/crypto transfer needs the
+  provider integration.
+- **Email** (verification, password reset, notifications) and **2FA** are not built yet.
+- **Real KYC checks** need a verification partner (document + liveness). The current flow is the review workflow.
+- **Legal text** in `src/lib/data/legal.ts` is a draft. Have it reviewed by a lawyer.
+- **Logo and property photos**: set `image_url` on properties and `NEXT_PUBLIC_MEDIA_HOST` to show real photography.
+- Admin sections without a design (Users, Properties, Payments, etc.) show a placeholder page, gated by permission.

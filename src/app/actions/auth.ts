@@ -1,0 +1,104 @@
+"use server";
+
+import { randomInt } from "node:crypto";
+import { redirect } from "next/navigation";
+import { isConflict, first, newId, nowIso, op, Q, transact } from "@/server/appwrite";
+import { audit, auditOp } from "@/server/audit";
+import { clientIp, createSession, destroySession, findUserByEmail, isRateLimited, recordLoginAttempt } from "@/server/auth";
+import { passwordProblem } from "@/lib/password";
+import { hashPassword, UNUSABLE_HASH, verifyPassword } from "@/server/password";
+import { isAdminRole } from "@/server/rbac";
+
+export type AuthState = { error?: string; fields?: Record<string, string> } | undefined;
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Only allow same-site relative redirects. */
+function safeNext(next: FormDataEntryValue | null): string | null {
+  const s = typeof next === "string" ? next : "";
+  return s.startsWith("/") && !s.startsWith("//") && !s.startsWith("/\\") ? s : null;
+}
+
+export async function signIn(_prev: AuthState, form: FormData): Promise<AuthState> {
+  const email = String(form.get("email") ?? "").trim().toLowerCase();
+  const password = String(form.get("password") ?? "");
+  const fields = { email };
+  if (!EMAIL_RE.test(email) || !password) return { error: "Enter your email and password.", fields };
+
+  const ip = await clientIp();
+  if (await isRateLimited(email, ip)) return { error: "Too many failed attempts. Please wait 15 minutes and try again.", fields };
+
+  const user = await findUserByEmail(email);
+  // Always run a hash comparison so response time doesn't reveal whether the email exists.
+  const ok = verifyPassword(password, user?.password_hash ?? UNUSABLE_HASH) && !!user && !user.disabled;
+  await recordLoginAttempt(email, ip, ok);
+  if (!ok || !user) return { error: "Email or password is incorrect.", fields };
+
+  await createSession(user.$id);
+  if (isAdminRole(user.role)) await audit({ actor: { id: user.$id, name: user.name, role: user.role }, action: "signed in to Admin Centre", ip });
+  redirect(safeNext(form.get("next")) ?? (isAdminRole(user.role) ? "/admin" : "/dashboard"));
+}
+
+async function newReferralCode(name: string): Promise<string> {
+  const stem = name.replace(/[^a-z]/gi, "").slice(0, 3).toUpperCase().padEnd(3, "X");
+  for (;;) {
+    const code = `WEALTH-${stem}${randomInt(10, 100)}`;
+    if (!(await first("users", [Q.equal("referral_code", code)]))) return code;
+  }
+}
+
+export async function signUp(_prev: AuthState, form: FormData): Promise<AuthState> {
+  const name = String(form.get("name") ?? "").trim().replace(/\s+/g, " ");
+  const email = String(form.get("email") ?? "").trim().toLowerCase();
+  const password = String(form.get("password") ?? "");
+  const referral = String(form.get("referral") ?? "").trim().toUpperCase();
+  const fields = { name, email, referral };
+
+  if (name.length < 2 || name.length > 100) return { error: "Enter your full name as shown on your ID.", fields };
+  if (!EMAIL_RE.test(email) || email.length > 254) return { error: "Enter a valid email address.", fields };
+  const problem = passwordProblem(password, { email, name });
+  if (problem) return { error: problem, fields };
+  if (form.get("terms") !== "on") return { error: "Please accept the Terms, Privacy policy and risk disclosure.", fields };
+  const exists = "An account with this email already exists. Try signing in.";
+  if (await findUserByEmail(email)) return { error: exists, fields };
+
+  let referredBy: string | null = null;
+  if (referral) {
+    const r = await first("users", [Q.equal("referral_code", referral)]);
+    if (!r) return { error: "That referral code isn't valid. Check it or leave it blank.", fields };
+    referredBy = r.$id;
+  }
+
+  const ip = await clientIp();
+  const id = newId();
+  const now = nowIso();
+  try {
+    // Account, welcome notification and audit entry commit together. The unique email index rejects duplicates.
+    await transact([
+      op.create("users", id, {
+        email,
+        name,
+        password_hash: hashPassword(password),
+        role: "user",
+        referral_code: await newReferralCode(name),
+        referred_by: referredBy,
+        currency: "NGN",
+        disabled: false,
+        created_at: now,
+      }),
+      op.create("notifications", newId(), { user_id: id, title: "Welcome to Wealthora", body: "Verify your identity to unlock investing and withdrawals.", read_at: null, created_at: now }),
+      auditOp({ actor: null, action: `account created${referredBy ? " via referral" : ""}`, target: id, ip }),
+    ]);
+  } catch (e) {
+    if (isConflict(e)) return { error: exists, fields };
+    throw e;
+  }
+
+  await createSession(id);
+  redirect("/dashboard");
+}
+
+export async function signOut() {
+  await destroySession();
+  redirect("/");
+}

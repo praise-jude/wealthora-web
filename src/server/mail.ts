@@ -1,0 +1,62 @@
+import "server-only";
+import nodemailer, { type Transporter } from "nodemailer";
+
+/**
+ * Outgoing email over SMTP. Works with any provider (Gmail App Password, Resend SMTP, SendGrid, Mailgun, Zoho, …).
+ *   SMTP_HOST, SMTP_PORT (465 = TLS, 587 = STARTTLS), SMTP_USER, SMTP_PASS, MAIL_FROM
+ * When not configured, sending is skipped (and reported), never faked.
+ */
+export function mailConfigured(): boolean {
+  return Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+}
+
+let transporter: Transporter | null = null;
+function getTransporter(): Transporter {
+  if (!transporter) {
+    const port = Number(process.env.SMTP_PORT ?? 465);
+    transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port,
+      secure: port === 465,
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 15_000,
+    });
+  }
+  return transporter;
+}
+
+export type Mail = { to: string; subject: string; text: string; html: string };
+
+/** Returns true if the provider accepted the message. Never throws (callers must not leak failures to the visitor). */
+export async function sendMail(mail: Mail): Promise<boolean> {
+  if (!mailConfigured()) return false;
+  try {
+    await getTransporter().sendMail({ from: process.env.MAIL_FROM || `Wealthora <${process.env.SMTP_USER}>`, ...mail });
+    return true;
+  } catch (e) {
+    console.error("[mail] send failed:", e instanceof Error ? e.message : e);
+    return false;
+  }
+}
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+export function resetEmail(name: string, link: string, minutes: number, support: string): Omit<Mail, "to"> {
+  const first = name.split(" ")[0] || "there";
+  return {
+    subject: "Reset your Wealthora password",
+    text: `Hi ${first},\n\nSomeone asked to reset the password for your Wealthora account. To choose a new password, open this link (valid for ${minutes} minutes, one use only):\n\n${link}\n\nIf you didn't ask for this, ignore this email: your password stays the same. Never share this link with anyone, including Wealthora staff.\n\nNeed help? ${support}\n`,
+    html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1f2937;line-height:1.6">
+  <div style="background:#000;padding:18px 24px;border-radius:8px 8px 0 0"><span style="display:inline-block;background:#ff9300;color:#fff;font-weight:800;border-radius:6px;padding:4px 10px">W</span> <span style="color:#fff;font-weight:800;letter-spacing:.12em;margin-left:8px">WEALTHORA</span></div>
+  <div style="border:1px solid #e5e7eb;border-top:none;border-radius:0 0 8px 8px;padding:24px">
+    <p>Hi ${esc(first)},</p>
+    <p>Someone asked to reset the password for your Wealthora account. The link below is valid for <strong>${minutes} minutes</strong> and works once.</p>
+    <p style="margin:26px 0"><a href="${esc(link)}" style="background:#ff9300;color:#fff;text-decoration:none;font-weight:700;border-radius:999px;padding:12px 26px;display:inline-block">Choose a new password</a></p>
+    <p style="font-size:13px;color:#4b5563">Or paste this into your browser:<br><span style="word-break:break-all">${esc(link)}</span></p>
+    <p style="font-size:13px;color:#4b5563">If you didn't ask for this, ignore this email: your password stays the same. Never share this link with anyone, including Wealthora staff.</p>
+    <p style="font-size:13px;color:#6b7280">Need help? ${esc(support)}</p>
+  </div></div>`,
+  };
+}

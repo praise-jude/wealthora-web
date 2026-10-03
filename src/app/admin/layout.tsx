@@ -1,0 +1,36 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { AdminShell } from "@/components/admin/AdminShell";
+import { formatTime, initials } from "@/lib/format";
+import { requireAdmin } from "@/server/auth";
+import { adminBadges, systemHealth } from "@/server/queries/admin";
+import { can, roleLabel, sectionPermission } from "@/server/rbac";
+
+export const metadata: Metadata = {
+  title: { default: "Admin Centre", template: "%s · Admin · Wealthora" },
+  robots: { index: false, follow: false },
+};
+
+export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
+  const admin = await requireAdmin();
+  const allowed = Object.entries(sectionPermission)
+    .filter(([, perm]) => can(admin.role, perm))
+    .map(([slug]) => slug);
+  const [badges, health] = await Promise.all([adminBadges(), systemHealth()]);
+  const healthIssues = health.filter((h) => h.state !== "ok").length;
+
+  return (
+    <Suspense>
+      <AdminShell
+        admin={{ name: admin.name, email: admin.email, initials: initials(admin.name), roleLabel: roleLabel[admin.role] }}
+        allowed={allowed}
+        badges={badges}
+        healthIssues={healthIssues}
+        canExport={can(admin.role, "reports.export")}
+        refreshedAt={formatTime(new Date().toISOString())}
+      >
+        {children}
+      </AdminShell>
+    </Suspense>
+  );
+}

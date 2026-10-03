@@ -1,0 +1,93 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { FaCreditCard, FaIdCard, FaMoneyBillTransfer, FaShieldHalved, FaUserCheck } from "react-icons/fa6";
+import { MoneyFlowChart } from "@/components/admin/MoneyFlowChart";
+import { SystemHealthGrid } from "@/components/admin/SystemHealthGrid";
+import { WithdrawalsTable } from "@/components/admin/WithdrawalsTable";
+import { Card, CardTitle } from "@/components/ui/Card";
+import { cn } from "@/components/ui/cn";
+import type { QueueKind } from "@/lib/types";
+import { requireAdmin } from "@/server/auth";
+import { getAdminOverview, SECOND_APPROVER_THRESHOLD } from "@/server/queries/admin";
+import { can } from "@/server/rbac";
+
+const queueStyle: Record<QueueKind, { icon: ReactNode; className: string }> = {
+  kyc: { icon: <FaIdCard />, className: "bg-blue-tint text-blue dark:text-series-actual" },
+  withdrawals: { icon: <FaMoneyBillTransfer />, className: "bg-orange-tint text-orange" },
+  fraud: { icon: <FaShieldHalved />, className: "bg-danger-tint text-danger" },
+  payments: { icon: <FaCreditCard />, className: "bg-page text-body" },
+  approvals: { icon: <FaUserCheck />, className: "bg-success-tint text-success" },
+};
+
+export default async function AdminOverviewPage({ searchParams }: PageProps<"/admin">) {
+  const admin = await requireAdmin();
+  const { days: daysParam } = await searchParams;
+  const days = [7, 30, 90].includes(Number(daysParam)) ? Number(daysParam) : 30;
+  const o = await getAdminOverview(admin, days);
+
+  return (
+    <>
+      <section aria-label="Key metrics" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,170px),1fr))] gap-3">
+        {o.metrics.map((m) => (
+          <Card key={m.label} className="flex flex-col gap-1.5 p-4">
+            <span className="text-xs text-muted">{m.label}</span>
+            <span className="text-[22px] font-extrabold">{m.value}</span>
+            <span className={cn("text-xs font-semibold", m.negative ? "text-danger" : "text-success")}>{m.delta}</span>
+          </Card>
+        ))}
+      </section>
+
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,420px),1fr))] gap-4">
+        <Card className="p-5">
+          <MoneyFlowChart data={o.moneyFlow} />
+        </Card>
+        <Card className="flex flex-col gap-3 p-5">
+          <CardTitle>Action queue</CardTitle>
+          <ul className="m-0 flex list-none flex-col gap-3 p-0">
+            {o.queue.map((q) => (
+              <li key={q.kind}>
+                <Link prefetch={false} href={q.href} className="flex items-center gap-3 rounded-lg border border-line-soft px-3 py-2.5 text-ink hover:border-orange hover:text-ink">
+                  <div className={cn("grid size-[34px] flex-none place-items-center rounded-lg", queueStyle[q.kind].className)} aria-hidden>
+                    {queueStyle[q.kind].icon}
+                  </div>
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <span className="text-sm font-semibold">{q.label}</span>
+                    <span className="truncate text-xs text-muted">{q.sub}</span>
+                  </div>
+                  <span className="font-extrabold">{q.count}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </div>
+
+      <WithdrawalsTable rows={o.withdrawals} threshold={SECOND_APPROVER_THRESHOLD} canDecide={can(admin.role, "withdrawals.review")} />
+
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,420px),1fr))] gap-4">
+        <Card className="flex flex-col gap-2.5 p-5">
+          <div className="flex justify-between">
+            <CardTitle>Audit log</CardTitle>
+            <Link prefetch={false} href="/admin/audit-logs" className="text-[13px] font-semibold">
+              See all
+            </Link>
+          </div>
+          <ul className="m-0 list-none p-0">
+            {o.audit.map((a) => (
+              <li key={a.id} className="flex gap-3 border-t border-line-soft py-2 text-[13px]">
+                <time className="w-11 flex-none font-mono text-muted">{a.time}</time>
+                <span className="flex-1 leading-normal">
+                  <strong>{a.actor}</strong> {a.action}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+        <Card className="flex flex-col gap-2.5 p-5">
+          <CardTitle>System health</CardTitle>
+          <SystemHealthGrid items={o.health} />
+        </Card>
+      </div>
+    </>
+  );
+}

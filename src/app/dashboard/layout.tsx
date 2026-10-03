@@ -1,0 +1,55 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { FaRegBell } from "react-icons/fa6";
+import { DashboardMobileNav, DashboardSidebar } from "@/components/dashboard/DashboardNav";
+import { Greeting } from "@/components/dashboard/Greeting";
+import { AccountMenu } from "@/components/ui/AccountMenu";
+import { initials } from "@/lib/format";
+import { requireUser } from "@/server/auth";
+import { getHasUnread } from "@/server/queries/dashboard";
+import { isAdminRole } from "@/server/rbac";
+
+export const metadata: Metadata = {
+  title: { default: "Dashboard", template: "%s · Wealthora" },
+  robots: { index: false, follow: false },
+};
+
+export default async function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
+  const user = await requireUser();
+  const unread = await getHasUnread(user.id);
+
+  return (
+    <div className="flex min-h-dvh bg-page">
+      <DashboardSidebar />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex items-center justify-between gap-3 border-b border-line bg-card px-[clamp(16px,3vw,32px)] py-3.5">
+          <div className="flex min-w-0 flex-col">
+            <Greeting />
+            <span className="truncate text-lg font-bold">{user.name}</span>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <Link
+              prefetch={false}
+              href="/dashboard/notifications"
+              aria-label={unread ? "Notifications (unread)" : "Notifications"}
+              className="relative grid size-10 place-items-center rounded-full border border-line bg-card text-ink hover:text-orange"
+            >
+              <FaRegBell aria-hidden />
+              {unread && <span className="absolute right-[9px] top-2 size-2 rounded-full bg-orange" aria-hidden />}
+            </Link>
+            <AccountMenu
+              initials={initials(user.name)}
+              name={user.name}
+              email={user.email}
+              profileHref="/dashboard/profile"
+              settingsHref="/dashboard/settings"
+              adminHref={isAdminRole(user.role) ? "/admin" : undefined}
+            />
+            <DashboardMobileNav />
+          </div>
+        </header>
+        <main className="flex w-full max-w-[1280px] flex-col gap-6 p-[clamp(16px,3vw,32px)] pb-24 lg:pb-8">{children}</main>
+      </div>
+    </div>
+  );
+}

@@ -1,26 +1,124 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* ============================================================
+   WEALTHORA DESIGN TOKENS
+   Source: Royalman design system (design_handoff_wealthora/tokens).
+   Brand colors are fixed. Surface/text tokens are semantic so they
+   can be re-pointed for dark mode below.
+   ============================================================ */
+@theme {
+  --font-sans: var(--font-poppins), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Brand */
+  --color-orange: #ff9300;
+  --color-orange-600: #e07e00;
+  --color-blue: #000f9a;
+  --color-blue-800: #000c7a;
+  --color-peach: #ffd8a3;
+
+  /* Fixed neutrals (used on always-dark bands: hero, sidebars, footer) */
+  --color-gray-50: #f9fafb;
+  --color-gray-100: #f3f4f6;
+  --color-gray-200: #e5e7eb;
+  --color-gray-300: #d1d5db;
+  --color-gray-400: #9ca3af;
+  --color-gray-500: #6b7280;
+  --color-gray-600: #4b5563;
+  --color-gray-700: #374151;
+  --color-gray-800: #1f2937;
+  --color-gray-950: #030712;
+
+  /* Status */
+  --color-success: #16a34a;
+  --color-warning: #b45309;
+  --color-warning-dot: #eab308;
+  --color-danger: #dc2626;
+
+  /* Semantic, theme-aware */
+  --color-page: #f3f4f6;      /* app background / alternate bands */
+  --color-card: #ffffff;      /* cards, top bars */
+  --color-field: #f9fafb;     /* search field, table header */
+  --color-line: #e5e7eb;      /* borders */
+  --color-line-soft: #f3f4f6; /* row dividers */
+  --color-ink: #1f2937;       /* headings, default text */
+  --color-body: #4b5563;      /* body copy */
+  --color-muted: #6b7280;     /* secondary text */
+  --color-orange-tint: #fff4e5;
+  --color-blue-tint: #eef0ff;
+  --color-success-tint: #ecfdf3;
+  --color-danger-tint: #fef2f2;
+  --color-series-actual: #000f9a;
+
+  /* Radii */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+
+  /* Shadows */
+  --shadow-card: 0 10px 15px -3px rgb(0 0 0 / 0.08);
+  --shadow-float: 0 20px 25px -5px rgb(0 0 0 / 0.3);
+
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
+/* Dark mode: derived from the neutrals (not part of the drawn design). */
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --color-page: #030712;
+    --color-card: #111827;
+    --color-field: #1f2937;
+    --color-line: #1f2937;
+    --color-line-soft: #1a2230;
+    --color-ink: #f3f4f6;
+    --color-body: #d1d5db;
+    --color-muted: #9ca3af;
+    --color-orange-tint: rgb(255 147 0 / 0.12);
+    --color-blue-tint: rgb(99 112 255 / 0.16);
+    --color-success-tint: rgb(22 163 74 / 0.16);
+    --color-danger-tint: rgb(220 38 38 / 0.16);
+    --color-series-actual: #6370ff;
+    color-scheme: dark;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+  body {
+    background: var(--color-card);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  a {
+    color: var(--color-orange);
+    text-decoration: none;
+    transition: color 300ms var(--ease-standard);
+  }
+  a:hover {
+    color: var(--color-blue);
+  }
+  button {
+    cursor: pointer;
+  }
+  /* Focus rings: orange 2px outline with offset */
+  :focus-visible {
+    outline: 2px solid var(--color-orange);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
