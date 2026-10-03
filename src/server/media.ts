@@ -5,7 +5,8 @@ import { AppwriteError, call, newId } from "./appwrite";
  * Admin-uploaded photos live in an Appwrite Storage bucket and are served through /media/<id>, so the bucket itself
  * never has to be public and the API key never leaves the server.
  */
-const BUCKET = () => `${process.env.APPWRITE_TABLE_PREFIX ?? ""}media`;
+// One bucket for everything: the Appwrite plan allows a single bucket, so test runs share it and delete their own files.
+const BUCKET = () => "media";
 const MAX_BYTES = 4 * 1024 * 1024;
 
 function sniff(b: Uint8Array): { ext: string; mime: string } | null {
