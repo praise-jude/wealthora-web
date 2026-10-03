@@ -104,7 +104,7 @@ export function SupportBanner() {
   return (
     <section className={`${section} bg-card`} aria-labelledby="support-banner-title">
       <div className="mx-auto grid max-w-[1200px] grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] items-center gap-[clamp(28px,5vw,64px)]">
-        <Photo name="support.jpg" alt="A smiling support specialist wearing a headset" className="aspect-[4/3] rounded-2xl shadow-card" />
+        <Photo name="support.webp" alt="A friendly advisory team meeting beside a Dubai skyline window" className="aspect-[4/5] max-h-[560px] w-full rounded-2xl shadow-card" />
         <div className="flex flex-col gap-5">
           <span className="text-[13px] font-semibold tracking-[.2em] text-orange">WE&apos;RE HERE FOR YOU</span>
           <h2 id="support-banner-title" className="m-0 text-[clamp(28px,3.5vw,40px)] font-extrabold leading-tight text-balance">

@@ -7,6 +7,6 @@ Site pictures (served from /images/...). Replace any file with one of the same n
   uk-us-hotels.webp     wide strip under the Opportunities cards
   students-hotel.webp   'Your next chapter' banner
   showcase-wide.webp    full original wide collage (spare)
-  support.jpg           (optional) photo for the support banner; a soft panel shows until you add it
+  support.webp          photo for the support banner
 
 Only use pictures you made, own or are licensed to use. Do not copy images from other companies' websites.
