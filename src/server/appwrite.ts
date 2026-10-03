@@ -5,7 +5,6 @@
  * Never import this from a client component: it reads APPWRITE_API_KEY, which must stay on the server.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { emitAudit } from "./events";
 
 export type Row<T = Record<string, unknown>> = T & { $id: string; $sequence: string; $createdAt: string; $updatedAt: string };
 export type Query = Record<string, unknown>;
@@ -180,6 +179,12 @@ export async function bulkCreate(table: string, rows: ({ $id?: string } & Record
  * Apply all operations atomically (all succeed or none do). A duplicate row id or unique value makes the
  * commit fail with a 409, which callers treat as "already done / concurrent change".
  */
+/** Set by the web app (audit.ts) so committed audit rows can be mirrored elsewhere. Scripts never set it. */
+let auditEmitter: ((data: Record<string, unknown>) => void) | null = null;
+export const setAuditEmitter = (fn: (data: Record<string, unknown>) => void) => {
+  auditEmitter = fn;
+};
+
 export async function transact(ops: Op[]): Promise<void> {
   if (ops.length === 0) return;
   const t = await call<{ $id: string }>("POST", "/tablesdb/transactions", {});
@@ -190,7 +195,7 @@ export async function transact(ops: Op[]): Promise<void> {
       });
     }
     await call("PATCH", `/tablesdb/transactions/${t.$id}`, { commit: true });
-    for (const o of ops) if (o.table === "audit_log" && o.action === "create") emitAudit(o.data ?? {});
+    for (const o of ops) if (o.table === "audit_log" && o.action === "create") auditEmitter?.(o.data ?? {});
   } catch (e) {
     await call("PATCH", `/tablesdb/transactions/${t.$id}`, { rollback: true }).catch(() => {});
     throw e;
