@@ -72,11 +72,12 @@ async function main() {
       id_last4: String(1000 + Math.floor(rand() * 9000)), reviewed_by: reviewer, reviewed_at: status === "pending" ? null : created, created_at: created,
     });
   }
+  const IMG: Record<string, string> = { "maitama-residences": "/images/property-london.webp", "lekki-waterfront-suites": "/images/property-dubai.webp", "canary-wharf-offices": "/images/property-ankara.webp" };
   function prop(slug: string, name: string, loc: string, type: string, status: string, total: number, sold: number, unitPrice: number, min: number, cur: string, months: number, bps: number, featured: boolean, created: string) {
     const $id = newId();
     props.push({
       $id, slug, name, location: loc, type, status, total_units: total, units_sold: sold, unit_price: unitPrice * K, minimum: min * K, currency: cur,
-      period_months: months, target_annual_bps: bps, image_url: null, featured, created_at: created,
+      period_months: months, target_annual_bps: bps, image_url: IMG[slug] ?? null, featured, created_at: created,
     });
     return $id;
   }
@@ -95,9 +96,9 @@ async function main() {
   user("support@wealthora.test", "Sade Bello", "support_admin", "WEALTH-ADM05", ago(360), adminPw);
 
   // ---------- Properties ----------
-  const maitama = prop("maitama-residences", "Maitama Residences", "Abuja", "Residential", "funding", 1288, 876, 25_000, 250_000, "NGN", 24, 1200, true, ago(420));
-  const lekki = prop("lekki-waterfront-suites", "Lekki Waterfront Suites", "Lagos", "Short-let", "funding", 2000, 820, 10_000, 100_000, "NGN", 36, 1500, true, ago(200));
-  prop("canary-wharf-offices", "Canary Wharf Offices", "London", "Commercial", "opening_soon", 2000, 0, 500, 500, "USD", 60, 800, true, ago(30));
+  const maitama = prop("maitama-residences", "Marylebone Residences", "Marylebone, London, UK", "Residential", "funding", 1288, 876, 25_000, 250_000, "NGN", 24, 1200, true, ago(420));
+  const lekki = prop("lekki-waterfront-suites", "Business Bay Waterfront Villas", "Business Bay, Dubai, UAE", "Short-let", "funding", 2000, 820, 10_000, 100_000, "NGN", 36, 1500, true, ago(200));
+  prop("canary-wharf-offices", "Çankaya Business Quarter", "Çankaya, Ankara, Türkiye", "Commercial", "opening_soon", 2000, 0, 500, 500, "USD", 60, 800, true, ago(30));
   const gwarinpa = prop("gwarinpa-terraces", "Gwarinpa Terraces", "Abuja", "Residential", "funding", 1500, 640, 10_000, 100_000, "NGN", 24, 1100, false, ago(60));
 
   // ---------- Primary demo user (design: Adaeze Okafor) ----------

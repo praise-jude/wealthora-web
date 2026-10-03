@@ -19,7 +19,7 @@ export function PropertyImage({ src, alt, className, priority }: { src?: string;
       role="img"
       aria-label={alt}
       className={cn(
-        "grid place-items-center overflow-hidden bg-[linear-gradient(135deg,#1f2937_0%,#000f9a_60%,#ff9300_140%)] text-white/30",
+        "grid place-items-center overflow-hidden bg-[linear-gradient(135deg,#dbe4ff_0%,#bcc9f5_60%,#ffd9a8_140%)] text-blue/40",
         className,
       )}
     >
