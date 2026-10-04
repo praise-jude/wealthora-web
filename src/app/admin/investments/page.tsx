@@ -26,6 +26,12 @@ export default async function AdminInvestmentsPage({ searchParams }: PageProps<"
 
   return (
     <>
+      <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+        <span className="text-sm text-body">Want to see how a percentage builds up over days, months or a year?</span>
+        <Link prefetch={false} href="/admin/investments/simulator" className="rounded-lg bg-orange px-4 py-2 text-sm font-bold text-white hover:bg-blue hover:text-white">
+          Open the percentage simulator
+        </Link>
+      </Card>
       <section aria-label="Summary" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,190px),1fr))] gap-3">
         {[
           ["Active holdings", totals.holdings.toLocaleString("en-US")],
