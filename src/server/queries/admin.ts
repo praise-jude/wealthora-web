@@ -5,6 +5,8 @@ import { call, count, DB, getMany, list, listAll, Q, ttl } from "../appwrite";
 import type { SessionUser } from "../auth";
 import { can } from "../rbac";
 import { mailConfigured } from "../mail";
+import { paystackEnabled } from "../paystack";
+import { telegramWebhookInfo } from "../telegram";
 
 const K = 100;
 
@@ -96,16 +98,23 @@ async function probeHealth(): Promise<AdminOverview["health"]> {
   const configured = (key: string) => Boolean(process.env[key]);
   const provider = (name: string, key: string, recentFailures = 0): { name: string; value: string; state: HealthState } =>
     !configured(key) ? { name, value: "Not configured", state: "degraded" } : recentFailures > 0 ? { name, value: "Degraded", state: "degraded" } : { name, value: "OK", state: "ok" };
-  const fwFailures = await count("ledger_entries", [Q.equal("provider", "flutterwave"), Q.equal("status", "failed"), Q.gt("created_at", sinceIso(1))]).catch(() => 0);
+  // Webhooks are the real ones this site receives: Telegram (registered with Telegram) and Paystack (needs its secret key).
+  const tg = await telegramWebhookInfo().catch(() => null);
+  const tgOk = Boolean(tg?.url) && !tg?.lastError;
+  const psOk = paystackEnabled();
+  const webhooks: { name: string; value: string; state: HealthState } = {
+    name: "Webhooks",
+    value: `Telegram ${tg?.url ? (tg.lastError ? "error" : "active") : "off"} · Paystack ${psOk ? "ready" : "off"}`,
+    state: tgOk || psOk ? (tg?.url && tg.lastError ? "degraded" : "ok") : "degraded",
+  };
   return [
     { name: "API", value: "OK", state: "ok" },
     { name: "Database", value: dbState === "down" ? "Unreachable" : `${Math.max(1, Math.round(dbMs))}ms`, state: dbState === "ok" && dbMs > 1500 ? "degraded" : dbState },
     provider("Paystack", "PAYSTACK_SECRET_KEY"),
-    provider("Flutterwave", "FLUTTERWAVE_SECRET_KEY", fwFailures),
     await cryptoWalletsRow(),
     mailConfigured() ? { name: "Email", value: "OK", state: "ok" } : { name: "Email", value: "Not configured", state: "degraded" },
     { name: "Queue", value: "Inline", state: "ok" },
-    configured("WEBHOOK_SIGNING_SECRET") ? { name: "Webhooks", value: "OK", state: "ok" } : { name: "Webhooks", value: "Not configured", state: "degraded" },
+    webhooks,
   ];
 }
 
