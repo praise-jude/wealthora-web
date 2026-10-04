@@ -10,7 +10,8 @@ const clean = (s: unknown, max: number) => String(s ?? "").replace(/[\u0000-\u00
 export async function POST(request: Request) {
   try {
     const body = (await request.json().catch(() => ({}))) as { path?: string; referrer?: string };
-    const user = await getCurrentUser().catch(() => null);
+    const hasSession = (request.headers.get("cookie") ?? "").includes("wh_session=");
+    const user = hasSession ? await getCurrentUser().catch(() => null) : null;
     if (!(user && isAdminRole(user.role))) {
       let referrer = "";
       try {

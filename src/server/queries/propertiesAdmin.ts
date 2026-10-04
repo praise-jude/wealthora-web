@@ -1,6 +1,6 @@
 import "server-only";
 import { count, get, list, Q } from "@/server/appwrite";
-import type { CurrencyCode } from "@/lib/format";
+import { formatDateTime, type CurrencyCode } from "@/lib/format";
 import type { PropertyAdminRow } from "@/lib/properties";
 
 const K = 100;
@@ -30,6 +30,17 @@ const toAdminRow = (p: Row): PropertyAdminRow => ({
 export async function listPropertiesAdmin(): Promise<PropertyAdminRow[]> {
   const { rows } = await list<Row>("properties", [Q.asc("$sequence"), Q.limit(100)]);
   return rows.map(toAdminRow);
+}
+
+export type ValuationHistory = { id: string; when: string; pct: number; reason: string; holdings: number; before: number; after: number; status: string };
+
+export async function listValuations(propertyId: string): Promise<ValuationHistory[]> {
+  const { rows } = await list<{ bps: number; reason: string; holdings: number; total_before: number; total_after: number | null; status: string; created_at: string }>("valuations", [
+    Q.equal("property_id", propertyId), Q.desc("created_at"), Q.limit(20),
+  ]);
+  return rows.map((r) => ({
+    id: r.$id, when: formatDateTime(r.created_at), pct: r.bps / 100, reason: r.reason, holdings: r.holdings, before: r.total_before / K, after: (r.total_after ?? 0) / K, status: r.status,
+  }));
 }
 
 export async function getPropertyAdmin(id: string): Promise<(PropertyAdminRow & { investors: number }) | null> {

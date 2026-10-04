@@ -4,15 +4,18 @@ import { notFound } from "next/navigation";
 import { PropertyForm } from "@/components/admin/PropertyForm";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { requireAdmin } from "@/server/auth";
-import { getPropertyAdmin } from "@/server/queries/propertiesAdmin";
+import { getPropertyAdmin, listValuations } from "@/server/queries/propertiesAdmin";
+import { can } from "@/server/rbac";
+import { ValuationPanel } from "@/components/admin/ValuationPanel";
 
 export const metadata: Metadata = { title: "Edit property" };
 
 export default async function EditPropertyPage({ params }: PageProps<"/admin/properties/[id]">) {
-  await requireAdmin("properties.manage");
+  const admin = await requireAdmin("properties.manage");
   const { id } = await params;
-  const p = await getPropertyAdmin(id);
+  const [p, history] = await Promise.all([getPropertyAdmin(id), listValuations(id)]);
   if (!p) notFound();
+  const canRevalue = can(admin.role, "investments.manage");
 
   return (
     <>
@@ -26,6 +29,12 @@ export default async function EditPropertyPage({ params }: PageProps<"/admin/pro
         </p>
         <PropertyForm property={p} />
       </Card>
+      {canRevalue && (
+        <Card className="flex flex-col gap-4 p-5">
+          <CardTitle>Revalue holdings</CardTitle>
+          <ValuationPanel propertyId={p.id} history={history} />
+        </Card>
+      )}
     </>
   );
 }

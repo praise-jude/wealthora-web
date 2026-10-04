@@ -37,8 +37,13 @@ export const tables: Record<string, TableDef> = {
     indexes: [u("slug"), k("featured"), k("status")],
   },
   investments: {
-    columns: [s("user_id", 40, true), s("property_id", 40, true), i("units", true), i("amount", true), i("current_value", true), s("status", 20, true), d("created_at", true)],
-    indexes: [k("user_id"), k("status")],
+    columns: [s("user_id", 40, true), s("property_id", 40, true), i("units", true), i("amount", true), i("current_value", true), s("status", 20, true), s("valuation_id", 40), d("created_at", true)],
+    indexes: [k("user_id"), k("status"), k("property_id")],
+  },
+  // Revaluations an admin applied to every holding of a property (basis points: 250 = +2.50%).
+  valuations: {
+    columns: [s("property_id", 40, true), i("bps", true), s("reason", 300, true), s("applied_by", 40, true), s("status", 10, true), i("holdings", true), i("total_before", true), i("total_after"), d("created_at", true)],
+    indexes: [k("property_id"), k("status")],
   },
   // Actual (valuation-backed) portfolio value per user per day.
   portfolio_snapshots: { columns: [s("user_id", 40, true), s("date", 10, true), i("value", true)], indexes: [k("user_id")] },

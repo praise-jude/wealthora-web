@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { count, create, first, get, list, newId, nowIso, op, Q, remove } from "./appwrite";
+import { count, create, first, forget, get, list, newId, nowIso, op, Q, remove, ttl } from "./appwrite";
 import { can, isAdminRole, type Permission, type Role } from "./rbac";
 
 export const SESSION_COOKIE = "wh_session";
@@ -80,7 +80,10 @@ export async function revokeSessionOps(userId: string, exceptId?: string | null)
 export async function destroySession() {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
-  if (token) await remove("sessions", hashToken(token)).catch(() => {});
+  if (token) {
+    await remove("sessions", hashToken(token)).catch(() => {});
+    forget(`cu:${hashToken(token)}`);
+  }
   jar.delete(SESSION_COOKIE);
 }
 
@@ -92,6 +95,11 @@ export async function findUserByEmail(email: string) {
 export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
+  // Short memory (20s) so each click is not two database reads. Signing out clears it straight away.
+  return ttl(`cu:${hashToken(token)}`, 20_000, () => loadUser(token));
+});
+
+async function loadUser(token: string): Promise<SessionUser | null> {
   const session = await get<{ user_id: string; expires_at: string }>("sessions", hashToken(token));
   if (!session || new Date(session.expires_at).getTime() <= Date.now()) return null;
   const user = await get<UserRow>("users", session.user_id);
@@ -106,7 +114,7 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
     currency: user.currency ?? "NGN",
     phone: user.phone ?? null,
   };
-});
+}
 
 export async function requireUser(): Promise<SessionUser> {
   const user = await getCurrentUser();

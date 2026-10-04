@@ -53,7 +53,7 @@ const section = "px-[clamp(20px,4vw,80px)] py-[clamp(56px,8vw,96px)]";
 const h2 = "m-0 text-[clamp(28px,3.5vw,40px)] font-extrabold leading-tight";
 
 export default async function LandingPage() {
-  const properties = await getFeaturedProperties();
+  const properties = await getFeaturedProperties().catch(() => []);
 
   return (
     <>
