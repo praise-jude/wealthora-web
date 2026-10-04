@@ -104,8 +104,18 @@ export const tables: Record<string, TableDef> = {
   // One row per member per article. Row id = ar + hash(userId:articleId), so a member can earn from an article only once.
   article_reads: { columns: [s("user_id", 40, true), s("article_id", 40, true), d("started_at", true), b("rewarded"), i("points"), d("completed_at")], indexes: [k("user_id"), k("article_id"), k("completed_at")] },
   // Admin-editable platform rules (row id = setting key). Falls back to environment defaults when a key has no row.
-  settings: { columns: [s("value", 40, true), s("updated_by", 40), d("updated_at", true)], indexes: [] },
+  settings: { columns: [s("value", 500, true), s("updated_by", 40), d("updated_at", true)], indexes: [] },
   // Distributed locks (row id = hash of the lock name). A row exists only while the lock is held; stale rows expire.
+  // Units a member offers to other members. "units" is what is still for sale; prices are naira in kobo per unit.
+  listings: {
+    columns: [s("seller_id", 40, true), s("investment_id", 40, true), s("property_id", 40, true), i("units", true), i("initial_units", true), i("unit_price", true), s("status", 10, true), s("cancel_reason", 300), d("created_at", true)],
+    indexes: [k("status"), k("seller_id"), k("investment_id"), k("property_id")],
+  },
+  // One row per completed sale between members.
+  market_trades: {
+    columns: [s("listing_id", 40, true), s("buyer_id", 40, true), s("seller_id", 40, true), s("property_id", 40, true), i("units", true), i("unit_price", true), i("gross", true), i("fee", true), s("ref", 40, true), d("created_at", true)],
+    indexes: [k("buyer_id"), k("seller_id"), k("created_at"), { key: "u_ref", type: "unique", columns: ["ref"] }],
+  },
   // Admin-uploaded photos. Small (4 MB max each) and few, so they live in the database and are served at /media/<id>.
   media: { columns: [s("name", 200, true), s("mime", 40, true), i("size", true), by("data", true), d("created_at", true)], indexes: [k("created_at")] },
   locks: { columns: [s("owner", 40, true), d("expires_at", true)], indexes: [k("expires_at")] },

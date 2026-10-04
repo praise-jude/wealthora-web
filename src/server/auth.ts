@@ -1,4 +1,5 @@
 import "server-only";
+import { getSettings } from "./settings";
 import { createHash, randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -125,6 +126,8 @@ export async function refreshCurrentUser() {
 export async function requireUser(): Promise<SessionUser> {
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in");
+  // Maintenance mode: members are held on the "back soon" page; admins carry on.
+  if (user.role === "user" && (await getSettings().catch(() => null))?.maintenanceMode) redirect("/maintenance");
   return user;
 }
 

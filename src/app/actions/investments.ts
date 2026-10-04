@@ -3,7 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { formatMoney } from "@/lib/format";
-import { get, newId, nowIso, op, transact, withLock } from "@/server/appwrite";
+import { count, get, newId, nowIso, op, Q, transact, withLock } from "@/server/appwrite";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireAdmin } from "@/server/auth";
 import { portfolioTotal, snapshotOp } from "@/server/portfolio";
@@ -61,6 +61,7 @@ export async function settleInvestment(id: string, _prev: InvestmentAdminState, 
     const inv = await get<Inv>("investments", id).catch(() => null);
     if (!inv) return { error: "That holding no longer exists." };
     if (inv.status !== "active") return { error: "This holding is already settled." };
+    if ((await count("listings", [Q.equal("investment_id", id), Q.equal("status", "open")])) > 0) return { error: "This holding has units listed for sale on the Market. Take the listing down first." };
     if (kobo > inv.amount * 20) return { error: "That is more than 20 times what the member paid. Check the amount." };
     const prop = await get<{ name: string }>("properties", inv.property_id).catch(() => null);
     const now = nowIso();

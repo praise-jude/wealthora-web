@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getSettings } from "@/server/settings";
 import { LivePulse } from "@/components/LivePulse";
 import { Suspense } from "react";
 import { AdminShell } from "@/components/admin/AdminShell";
@@ -17,7 +18,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const allowed = Object.entries(sectionPermission)
     .filter(([, perm]) => can(admin.role, perm))
     .map(([slug]) => slug);
-  const [badges, health] = await Promise.all([adminBadges(), systemHealth()]);
+  const [badges, health, settings] = await Promise.all([adminBadges(), systemHealth(), getSettings().catch(() => null)]);
   const healthIssues = health.filter((h) => h.state !== "ok").length;
 
   return (
@@ -31,6 +32,11 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
         refreshedAt={formatTime(new Date().toISOString())}
       >
         <LivePulse />
+        {settings?.maintenanceMode && (
+          <div role="alert" className="rounded-lg bg-danger px-4 py-3 text-sm font-semibold text-white">
+            Maintenance mode is ON: members are locked out. Switch it off in Settings when you are ready.
+          </div>
+        )}
         {children}
       </AdminShell>
     </Suspense>

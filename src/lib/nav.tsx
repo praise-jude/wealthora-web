@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import {
+  FaArrowRightArrowLeft,
   FaBell,
   FaBitcoin,
   FaBookOpen,
@@ -36,6 +37,7 @@ export const userNav: NavItem[] = [
   { slug: "", label: "Dashboard", icon: <FaHouse /> },
   { slug: "explore", label: "Explore", icon: <FaCompass /> },
   { slug: "investments", label: "Investments", icon: <FaBuilding /> },
+  { slug: "market", label: "Market", icon: <FaArrowRightArrowLeft /> },
   { slug: "wallet", label: "Wallet", icon: <FaWallet /> },
   { slug: "rewards", label: "Rewards", icon: <FaGift /> },
   { slug: "referrals", label: "Referrals", icon: <FaUserPlus /> },
@@ -65,6 +67,7 @@ export const adminNav: NavItem[] = [
   { slug: "kyc", label: "KYC", icon: <FaIdCard />, badge: 37 },
   { slug: "properties", label: "Properties", icon: <FaBuilding /> },
   { slug: "investments", label: "Investments", icon: <FaChartPie /> },
+  { slug: "market", label: "Market", icon: <FaArrowRightArrowLeft /> },
   { slug: "payments", label: "Payments", icon: <FaCreditCard />, badge: 4 },
   { slug: "crypto", label: "Crypto", icon: <FaBitcoin /> },
   { slug: "wallets", label: "Wallets", icon: <FaWallet /> },

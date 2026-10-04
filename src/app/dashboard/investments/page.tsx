@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getSettings } from "@/server/settings";
 import { Approx } from "@/components/Approx";
 import Link from "next/link";
 import { ButtonLink } from "@/components/ui/Button";
@@ -12,7 +13,7 @@ export const metadata: Metadata = { title: "Investments" };
 
 export default async function InvestmentsPage() {
   const user = await requireUser();
-  const rows = await myInvestments(user.id);
+  const [rows, cfg] = await Promise.all([myInvestments(user.id), getSettings()]);
   const paid = rows.reduce((s, r) => s + r.amount, 0);
   const open = rows.filter((r) => r.status !== "closed");
   const value = open.reduce((s, r) => s + r.value, 0);
@@ -67,6 +68,11 @@ export default async function InvestmentsPage() {
                   </span>
                   {r.status !== "closed" && r.amount > 0 && <span className={`text-xs font-semibold ${r.value < r.amount ? "text-danger" : "text-success"}`}>{pct(((r.value - r.amount) / r.amount) * 100)}</span>}
                 </div>
+                {cfg.marketEnabled && r.status === "active" && r.units > 0 && (
+                  <Link prefetch={false} href={`/dashboard/market/sell/${r.id}`} className="text-xs font-semibold">
+                    Sell units
+                  </Link>
+                )}
                 <StatusBadge tone={r.status === "active" ? "success" : r.status === "matured" ? "info" : "neutral"}>
                   {r.status === "active" ? "Active" : r.status === "matured" ? "Matured" : "Closed"}
                 </StatusBadge>

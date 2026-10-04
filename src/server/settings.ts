@@ -25,6 +25,14 @@ export function defaultSettings(): Settings {
     readDailyLimit: env("READ_DAILY_LIMIT", 10),
     signupsOpen: true,
     cryptoTwoApprovers: false,
+    marketEnabled: true,
+    maintenanceMode: false,
+    maintenanceMessage: "",
+    bannerText: "",
+    bannerLevel: "info",
+    marketFeePct: 1,
+    marketBandPct: 30,
+    marketMinHoldDays: 0,
   };
 }
 
@@ -42,6 +50,12 @@ async function load(): Promise<Settings> {
   if (signups !== undefined) s.signupsOpen = signups !== "false";
   const two = byKey.get("cryptoTwoApprovers");
   if (two !== undefined) s.cryptoTwoApprovers = two === "true";
+  const flag = (k: string) => byKey.get(k) === "true";
+  if (byKey.has("marketEnabled")) s.marketEnabled = byKey.get("marketEnabled") !== "false";
+  s.maintenanceMode = flag("maintenanceMode");
+  s.maintenanceMessage = byKey.get("maintenanceMessage") ?? "";
+  s.bannerText = byKey.get("bannerText") ?? "";
+  s.bannerLevel = byKey.get("bannerLevel") === "warning" ? "warning" : "info";
   return s;
 }
 

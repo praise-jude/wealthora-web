@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { SiteBanner } from "@/components/SiteBanner";
 import { VisitBeacon } from "@/components/VisitBeacon";
 import { Poppins } from "next/font/google";
 import { site } from "@/lib/site";
@@ -42,6 +43,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={poppins.variable}>
       <body className="min-h-dvh">
+        <SiteBanner />
         {children}
         <VisitBeacon />
       </body>

@@ -63,6 +63,7 @@ export async function signUp(_prev: AuthState, form: FormData): Promise<AuthStat
   const fields = { name, email, referral, phone: phoneRaw };
 
   const cfg = await getSettings();
+  if (cfg.maintenanceMode) return { error: cfg.maintenanceMessage || "Wealthora is being updated right now. Please try again shortly.", fields };
   if (!cfg.signupsOpen) return { error: "New registrations are paused for a short while. Please check back soon, or contact support.", fields };
   if (name.length < 2 || name.length > 100) return { error: "Enter your full name as shown on your ID.", fields };
   if (!EMAIL_RE.test(email) || email.length > 254) return { error: "Enter a valid email address.", fields };

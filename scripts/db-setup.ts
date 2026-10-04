@@ -29,6 +29,13 @@ export async function setup() {
     );
     // Columns added after the table was first created (nullable, so existing rows are fine).
     for (const c of def.columns) await driver.query(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS ${q(c.key)} ${SQL_TYPE[c.type](c)}`);
+    // A text column that now needs more room (never narrower, so no data can be cut off).
+    for (const c of def.columns) {
+      if (c.type !== "string" || !c.size) continue;
+      const cur = await driver.query<{ n: number | null }>(`SELECT character_maximum_length AS n FROM information_schema.columns WHERE table_name = $1 AND column_name = $2`, [prefix + name, c.key]);
+      const have = cur.rows[0]?.n;
+      if (have && have < c.size) await driver.query(`ALTER TABLE ${t} ALTER COLUMN ${q(c.key)} TYPE varchar(${c.size})`);
+    }
     await driver.query(`CREATE INDEX IF NOT EXISTS ${q(`${prefix}${name}_seq`)} ON ${t} (seq)`);
     for (const ix of def.indexes) {
       if (ix.type === "fulltext") continue;

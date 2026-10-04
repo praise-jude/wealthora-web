@@ -60,6 +60,7 @@ export const sectionPermission: Record<string, Permission> = {
   kyc: "kyc.review",
   properties: "properties.manage",
   investments: "investments.read",
+  market: "investments.read",
   payments: "deposits.review",
   crypto: "deposits.review",
   wallets: "payments.read",

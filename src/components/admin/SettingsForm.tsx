@@ -7,7 +7,7 @@ import { SETTING_DEFS, type Settings } from "@/lib/settings";
 import { useFormAction } from "@/lib/useFormAction";
 
 const input = "h-10 w-full rounded-lg border border-line bg-field px-3 text-sm text-ink focus:border-orange focus:outline-none";
-const groups = ["Money rules", "Rewards", "Read & Earn"] as const;
+const groups = ["Money rules", "Rewards", "Read & Earn", "Secondary market"] as const;
 
 /** Edit the platform rules. Only a super admin reaches this screen; the server re-checks everything on save. */
 export function SettingsForm({ values }: { values: Settings }) {
@@ -64,6 +64,43 @@ export function SettingsForm({ values }: { values: Settings }) {
             <strong>Require a second approver for large crypto credits.</strong>
             <span className="block text-xs text-muted">Off: one admin can verify and credit any crypto deposit. On: credits above the second-approver threshold need two different admins. Withdrawals always follow the threshold.</span>
           </span>
+        </label>
+      </fieldset>
+
+      <fieldset className="m-0 flex min-w-0 flex-col gap-3 rounded-lg border border-line p-5">
+        <legend className="px-2 text-sm font-bold">Secondary market</legend>
+        <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="marketEnabled" defaultChecked={values.marketEnabled} className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong>Let members sell units to other members.</strong>
+            <span className="block text-xs text-muted">Off: the Market page closes. Existing listings stay saved but can&apos;t be bought until you switch it back on.</span>
+          </span>
+        </label>
+      </fieldset>
+
+      <fieldset className="m-0 flex min-w-0 flex-col gap-4 rounded-lg border border-line p-5">
+        <legend className="px-2 text-sm font-bold">Site notices</legend>
+        <label className="flex flex-col gap-1.5 text-sm font-semibold">
+          Notice bar across the site (leave empty for none)
+          <input name="bannerText" defaultValue={values.bannerText} maxLength={300} className={input} placeholder="e.g. New property opens for funding on Friday" autoComplete="off" />
+        </label>
+        <label className="flex flex-col gap-1.5 text-sm font-semibold">
+          Notice style
+          <select name="bannerLevel" defaultValue={values.bannerLevel} className={input}>
+            <option value="info">Information (blue)</option>
+            <option value="warning">Warning (orange)</option>
+          </select>
+        </label>
+        <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="maintenanceMode" defaultChecked={values.maintenanceMode} className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong>Maintenance mode.</strong>
+            <span className="block text-xs text-muted">Members see a &quot;back soon&quot; page and can&apos;t sign up or move money. Admins keep working, and payments already on their way are still recorded.</span>
+          </span>
+        </label>
+        <label className="flex flex-col gap-1.5 text-sm font-semibold">
+          Message members see during maintenance
+          <textarea name="maintenanceMessage" defaultValue={values.maintenanceMessage} maxLength={300} rows={2} className={`${input} h-auto py-2`} placeholder="We are making improvements and will be back shortly." />
         </label>
       </fieldset>
 
