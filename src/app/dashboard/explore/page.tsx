@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Approx } from "@/components/Approx";
 import Link from "next/link";
 import { FaLocationDot } from "react-icons/fa6";
 import { Card } from "@/components/ui/Card";
@@ -60,7 +61,10 @@ export default async function ExplorePage() {
                     <dl className="m-0 grid grid-cols-3 gap-2 border-t border-line pt-3 text-sm">
                       <div>
                         <dt className="text-xs text-muted">From</dt>
-                        <dd className="m-0 font-bold">{formatMoney(p.minimum, p.currency)}</dd>
+                        <dd className="m-0 font-bold">
+                          {formatMoney(p.minimum, p.currency)}
+                          <Approx amount={p.minimum} from={p.currency} className="block text-[11px] font-normal text-muted" />
+                        </dd>
                       </div>
                       <div>
                         <dt className="text-xs text-muted">Period</dt>

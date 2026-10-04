@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { formatAny } from "@/lib/countries";
 import { useRouter } from "next/navigation";
 import { buyUnits, type InvestState } from "@/app/actions/invest";
 import { formatMoney, type CurrencyCode } from "@/lib/format";
@@ -10,8 +11,8 @@ const input = "h-11 w-full rounded-lg border border-line bg-field px-3 text-sm t
 
 /** Pick a number of units, see the cost in your own wallet currency, confirm the risks, buy. The server re-checks everything. */
 export function BuyUnitsForm({
-  slug, currency, unitPrice, minimum, unitsLeft, rate, balance, targetPct, periodMonths,
-}: { targetPct: number; periodMonths: number; slug: string; currency: CurrencyCode; unitPrice: number; minimum: number; unitsLeft: number; rate: number; balance: number }) {
+  slug, currency, unitPrice, minimum, unitsLeft, rate, balance, targetPct, periodMonths, local,
+}: { local: { code: string; perUnit: number } | null; targetPct: number; periodMonths: number; slug: string; currency: CurrencyCode; unitPrice: number; minimum: number; unitsLeft: number; rate: number; balance: number }) {
   const [state, onSubmit, pending] = useFormAction<InvestState>(buyUnits.bind(null, slug));
   const router = useRouter();
   const minUnits = Math.max(1, Math.ceil(minimum / unitPrice));
@@ -46,7 +47,10 @@ export function BuyUnitsForm({
       <dl className="m-0 grid grid-cols-2 gap-3 rounded-lg bg-field p-4 text-sm">
         <div className="flex flex-col gap-0.5">
           <dt className="text-xs text-muted">Cost</dt>
-          <dd className="m-0 font-extrabold" data-testid="cost">{valid ? formatMoney(cost, currency) : "—"}</dd>
+          <dd className="m-0 font-extrabold" data-testid="cost">
+            {valid ? formatMoney(cost, currency) : "—"}
+            {valid && local && <span className="block text-[11px] font-normal text-muted" data-testid="cost-local">≈ {formatAny(cost * local.perUnit, local.code)}</span>}
+          </dd>
         </div>
         <div className="flex flex-col gap-0.5">
           <dt className="text-xs text-muted">Taken from your Funding wallet</dt>

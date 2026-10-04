@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Approx } from "@/components/Approx";
 import Link from "next/link";
 import { ButtonLink } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -56,8 +57,14 @@ export default async function InvestmentsPage() {
                   </span>
                 </div>
                 <div className="flex flex-col text-right text-sm">
-                  <span className="font-bold">{formatMoney(r.value)}</span>
-                  <span className="text-xs text-muted">paid {formatMoney(r.amount)}</span>
+                  <span className="font-bold">
+                    {formatMoney(r.value)}
+                    <Approx amount={r.value} from="NGN" className="block text-[11px] font-normal text-muted" />
+                  </span>
+                  <span className="text-xs text-muted">
+                    paid {formatMoney(r.amount)}
+                    <Approx amount={r.amount} from="NGN" />
+                  </span>
                   {r.status !== "closed" && r.amount > 0 && <span className={`text-xs font-semibold ${r.value < r.amount ? "text-danger" : "text-success"}`}>{pct(((r.value - r.amount) / r.amount) * 100)}</span>}
                 </div>
                 <StatusBadge tone={r.status === "active" ? "success" : r.status === "matured" ? "info" : "neutral"}>

@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { Approx } from "@/components/Approx";
+import { displayCurrency } from "@/server/displayCurrency";
+import { convertAmount } from "@/server/fx";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FaLocationDot } from "react-icons/fa6";
@@ -20,6 +23,9 @@ export default async function PropertyPage({ params }: PageProps<"/dashboard/exp
   const p = await getMarketProperty(slug);
   if (!p) notFound();
   const [kyc, balance, settings] = await Promise.all([kycOf(user.id), fundingBalance(user.id), getSettings()]);
+  const to = await displayCurrency();
+  const perUnit = to && to !== p.currency ? await convertAmount(1, p.currency, to) : null;
+  const local = to && perUnit ? { code: to, perUnit } : null;
   const open = p.status === "funding" && p.unitsLeft > 0;
   const rate = fxRate(p.currency, settings);
 
@@ -52,14 +58,17 @@ export default async function PropertyPage({ params }: PageProps<"/dashboard/exp
             </div>
             <dl className="m-0 grid grid-cols-2 gap-4 border-t border-line pt-4 sm:grid-cols-4">
               {[
-                ["Price per unit", formatMoney(p.unitPrice, p.currency)],
-                ["Minimum", formatMoney(p.minimum, p.currency)],
-                ["Period", `${p.periodMonths} months`],
-                ["Target return", `${p.targetPct}% a year`],
-              ].map(([k, v]) => (
+                ["Price per unit", formatMoney(p.unitPrice, p.currency), p.unitPrice],
+                ["Minimum", formatMoney(p.minimum, p.currency), p.minimum],
+                ["Period", `${p.periodMonths} months`, 0],
+                ["Target return", `${p.targetPct}% a year`, 0],
+              ].map(([k, v, amt]) => (
                 <div key={k} className="flex flex-col gap-0.5">
                   <dt className="text-xs text-muted">{k}</dt>
-                  <dd className="m-0 font-bold">{v}</dd>
+                  <dd className="m-0 font-bold">
+                    {v}
+                    {Number(amt) > 0 && <Approx amount={Number(amt)} from={p.currency} className="block text-[11px] font-normal text-muted" />}
+                  </dd>
                 </div>
               ))}
             </dl>
@@ -78,7 +87,7 @@ export default async function PropertyPage({ params }: PageProps<"/dashboard/exp
               Investing unlocks once your identity is verified. <Link href="/dashboard/profile">Verify now →</Link>
             </p>
           ) : (
-            <BuyUnitsForm slug={p.slug} currency={p.currency} unitPrice={p.unitPrice} minimum={p.minimum} unitsLeft={p.unitsLeft} rate={rate} balance={balance / 100} targetPct={p.targetPct} periodMonths={p.periodMonths} />
+            <BuyUnitsForm slug={p.slug} currency={p.currency} unitPrice={p.unitPrice} minimum={p.minimum} unitsLeft={p.unitsLeft} rate={rate} local={local} balance={balance / 100} targetPct={p.targetPct} periodMonths={p.periodMonths} />
           )}
           {open && kyc.status === "verified" && balance < 100 * p.minimum * rate && (
             <p className="m-0 text-xs text-muted">

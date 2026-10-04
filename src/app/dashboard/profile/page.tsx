@@ -1,4 +1,8 @@
 import type { Metadata } from "next";
+import { cookies, headers } from "next/headers";
+import { DisplayCurrencyForm } from "@/components/dashboard/DisplayCurrencyForm";
+import { COUNTRY_CURRENCY, isDisplayCurrency } from "@/lib/countries";
+import { DISPLAY_COOKIE } from "@/server/displayCurrency";
 import { FaIdCard } from "react-icons/fa6";
 import { signOut } from "@/app/actions/auth";
 import { PhoneForm } from "@/components/dashboard/PhoneForm";
@@ -25,6 +29,10 @@ const kycBadge: Record<KycStatus, [Tone, string]> = {
 export default async function ProfilePage() {
   const user = await requireUser();
   const kyc = await kycOf(user.id);
+  const jar = await cookies();
+  const hdrs = await headers();
+  const chosen = jar.get(DISPLAY_COOKIE)?.value && isDisplayCurrency(jar.get(DISPLAY_COOKIE)!.value) ? jar.get(DISPLAY_COOKIE)!.value : "auto";
+  const detected = COUNTRY_CURRENCY[(hdrs.get("x-vercel-ip-country") ?? "").toUpperCase()] ?? null;
   const [tone, label] = kycBadge[kyc.status];
 
   return (
@@ -46,6 +54,7 @@ export default async function ProfilePage() {
             <dd className="m-0 font-semibold">{roleLabel[user.role]}</dd>
           </dl>
           <PhoneForm current={user.phone ? displayPhone(user.phone) : ""} />
+          <DisplayCurrencyForm current={chosen} detected={detected} />
           <form action={signOut}>
             <Button type="submit" variant="outline" size="sm" className="hover:scale-100">
               Sign out

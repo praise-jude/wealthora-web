@@ -32,10 +32,12 @@ export function DepositTabs({
   returnRef?: string;
 }) {
   const methods = [
-    ...(cardEnabled ? [{ id: "CARD", label: "Pay online", kind: "card" as const }] : []),
+    // Always listed, so members know card payment is coming; it stays switched off until Paystack is activated.
+    { id: "CARD", label: "Pay online", kind: "card" as const },
     ...currencies.map((c) => ({ id: c, label: isBankCurrency(c) ? `${currencyName[c]} (${c})` : c, kind: "bank" as const })), ...(assets.length ? [{ id: "CRYPTO", label: "Crypto", kind: "crypto" as const }] : []),
   ];
-  const [selected, setSelected] = useState(returnRef && cardEnabled ? "CARD" : (methods[0]?.id ?? ""));
+  const firstUsable = methods.find((m) => m.id !== "CARD" || cardEnabled)?.id ?? "";
+  const [selected, setSelected] = useState(returnRef && cardEnabled ? "CARD" : firstUsable);
   const current = methods.find((m) => m.id === selected) ?? methods[0];
 
   if (!current) return <p className="m-0 rounded-lg border border-peach bg-orange-tint px-4 py-3 text-sm text-body">Deposits are temporarily unavailable. Please contact support.</p>;
@@ -58,14 +60,21 @@ export function DepositTabs({
             {m.kind === "bank" ? <FaBuildingColumns aria-hidden /> : m.kind === "card" ? <FaCreditCard aria-hidden /> : <FaCoins aria-hidden />}
             {m.label}
             {m.kind === "bank" && <span className="font-normal text-muted">· bank transfer</span>}
-            {m.kind === "card" && <span className="font-normal text-muted">· card, transfer, USSD</span>}
+            {m.kind === "card" && <span className="font-normal text-muted">{cardEnabled ? "· card, transfer, USSD" : "· not available yet"}</span>}
           </button>
         ))}
       </div>
       {current.kind === "bank" ? (
         <BankDeposit key={current.id} currency={current.id} deposits={bankDeposits} />
       ) : current.kind === "card" ? (
-        <CardDeposit payments={cardPayments} returnRef={returnRef} />
+        cardEnabled ? (
+          <CardDeposit payments={cardPayments} returnRef={returnRef} />
+        ) : (
+          <div role="status" className="flex flex-col gap-2 rounded-lg border border-peach bg-orange-tint px-5 py-4 text-sm text-body" data-testid="card-unavailable">
+            <strong className="text-ink">Online card payment is not available yet</strong>
+            <span>It is pending activation and will switch on here as soon as it is ready. Until then, you can pay by bank transfer or crypto using the options above.</span>
+          </div>
+        )
       ) : (
         <CryptoDeposit assets={assets} deposits={cryptoDeposits} memo={memo} />
       )}

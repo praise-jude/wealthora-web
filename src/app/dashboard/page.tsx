@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Approx } from "@/components/Approx";
 import type { ReactNode } from "react";
 import { FaArrowDown, FaArrowRotateLeft, FaArrowUp, FaBitcoin, FaBookOpen, FaBuilding, FaGift, FaPlus, FaReceipt, FaUserPlus, FaWallet } from "react-icons/fa6";
 import { InviteCard } from "@/components/dashboard/InviteCard";
@@ -113,6 +114,7 @@ export default async function DashboardPage() {
                   </div>
                   <div className="flex flex-col items-end">
                     <span className="text-sm font-bold">{formatMoney(i.value, cur)}</span>
+                    <Approx amount={i.value} from={cur} className="text-[11px] font-normal text-muted" />
                     <span className={`text-xs font-semibold ${i.returnPct < 0 ? "text-danger" : "text-success"}`}>{i.returnPct >= 0 ? "+" : ""}{i.returnPct.toFixed(2)}%</span>
                   </div>
                 </li>
