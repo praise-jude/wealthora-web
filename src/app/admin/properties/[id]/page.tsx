@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Edit property" };
 export default async function EditPropertyPage({ params }: PageProps<"/admin/properties/[id]">) {
   const admin = await requireAdmin("properties.manage");
   const { id } = await params;
-  const [p, history] = await Promise.all([getPropertyAdmin(id), listValuations(id)]);
+  const [p, history] = await Promise.all([getPropertyAdmin(id), listValuations(id).catch(() => [])]);
   if (!p) notFound();
   const canRevalue = can(admin.role, "investments.manage");
 
