@@ -33,6 +33,7 @@ const nextConfig: NextConfig = {
   // Self-contained server bundle for Docker / any Node host (see Dockerfile).
   output: "standalone",
   poweredByHeader: false,
+  serverExternalPackages: ["pg"],
   reactStrictMode: true,
   compress: true,
 

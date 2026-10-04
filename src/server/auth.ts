@@ -116,6 +116,12 @@ async function loadUser(token: string): Promise<SessionUser | null> {
   };
 }
 
+/** Call after a member changes their own details so the next page shows them straight away. */
+export async function refreshCurrentUser() {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (token) forget(`cu:${hashToken(token)}`);
+}
+
 export async function requireUser(): Promise<SessionUser> {
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in");

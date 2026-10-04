@@ -3,7 +3,7 @@
  * Timestamps are datetime columns. Foreign keys are string row ids ($id).
  * `npm run db:setup` creates anything missing (safe to re-run).
  */
-export type Col = { key: string; type: "string" | "mediumtext" | "integer" | "boolean" | "datetime"; size?: number; required?: boolean };
+export type Col = { key: string; type: "string" | "mediumtext" | "integer" | "boolean" | "datetime" | "bytea"; size?: number; required?: boolean };
 export type Idx = { key: string; type: "key" | "unique" | "fulltext"; columns: string[] };
 export type TableDef = { columns: Col[]; indexes: Idx[] };
 
@@ -12,6 +12,7 @@ const t = (key: string, required = false): Col => ({ key, type: "mediumtext", re
 const i = (key: string, required = false): Col => ({ key, type: "integer", required });
 const b = (key: string): Col => ({ key, type: "boolean" });
 const d = (key: string, required = false): Col => ({ key, type: "datetime", required });
+const by = (key: string, required = false): Col => ({ key, type: "bytea", required });
 const k = (column: string): Idx => ({ key: `k_${column}`, type: "key", columns: [column] });
 const u = (column: string): Idx => ({ key: `u_${column}`, type: "unique", columns: [column] });
 
@@ -105,6 +106,8 @@ export const tables: Record<string, TableDef> = {
   // Admin-editable platform rules (row id = setting key). Falls back to environment defaults when a key has no row.
   settings: { columns: [s("value", 40, true), s("updated_by", 40), d("updated_at", true)], indexes: [] },
   // Distributed locks (row id = hash of the lock name). A row exists only while the lock is held; stale rows expire.
+  // Admin-uploaded photos. Small (4 MB max each) and few, so they live in the database and are served at /media/<id>.
+  media: { columns: [s("name", 200, true), s("mime", 40, true), i("size", true), by("data", true), d("created_at", true)], indexes: [k("created_at")] },
   locks: { columns: [s("owner", 40, true), d("expires_at", true)], indexes: [k("expires_at")] },
   // Append-only by convention: the app has no update/delete path for this table.
   audit_log: { columns: [s("actor_id", 40), s("actor_label", 200, true), s("action", 1000, true), s("target", 100), s("reason", 500), s("ip", 64), d("created_at", true)], indexes: [k("created_at")] },

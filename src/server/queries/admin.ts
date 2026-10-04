@@ -1,7 +1,7 @@
 import "server-only";
 import { formatCompactMoney, formatDateTime, formatMoney, formatTime, timeAgo } from "@/lib/format";
 import type { AdminOverview, HealthState, Risk, Withdrawal, WithdrawalStatus } from "@/lib/types";
-import { call, count, DB, getMany, list, listAll, Q, ttl } from "../appwrite";
+import { count, getMany, list, listAll, ping, Q, ttl } from "../appwrite";
 import type { SessionUser } from "../auth";
 import { can } from "../rbac";
 import { mailConfigured } from "../mail";
@@ -90,7 +90,7 @@ async function probeHealth(): Promise<AdminOverview["health"]> {
   const t0 = performance.now();
   let dbState: HealthState = "ok";
   try {
-    await call("GET", `/tablesdb/${DB()}`);
+    await ping();
   } catch {
     dbState = "down";
   }

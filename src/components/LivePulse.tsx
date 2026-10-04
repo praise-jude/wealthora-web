@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
  * Keeps the page current without a manual reload. Every few seconds (only while the tab is visible) it asks the server for a
  * small fingerprint; when that changes, the page's data is refreshed in place. Typed form input is not lost.
  */
-export function LivePulse({ every = 60000 }: { every?: number }) {
+export function LivePulse({ every = 10000 }: { every?: number }) {
   const router = useRouter();
   const seen = useRef<string | null>(null);
 

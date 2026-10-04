@@ -1,6 +1,6 @@
 # Wealthora Web
 
-Next.js 16 (App Router) + TypeScript + Tailwind CSS v4, backed by **Appwrite** (database), with server actions,
+Next.js 16 (App Router) + TypeScript + Tailwind CSS v4, backed by **Postgres** (Neon in production), with server actions,
 sessions, role-based access, an audit log and atomic transactions. Implements the design handoff in
 `../Wealthora Design System implementation/design_handoff_wealthora`.
 
@@ -8,13 +8,13 @@ sessions, role-based access, an audit log and atomic transactions. Implements th
 
 ```bash
 npm install
-cp .env.example .env.local     # then fill in APPWRITE_PROJECT_ID and APPWRITE_API_KEY
-npm run db:setup               # creates the Appwrite database, tables, columns and indexes (about 2 min, safe to re-run)
+cp .env.example .env.local     # then set DATABASE_URL (a free Neon database, or `npm run dev:postgres` for one on your own computer)
+npm run db:setup               # creates the tables, columns and indexes (seconds, safe to re-run)
 npm run db:seed                # loads demo data that reproduces the design's figures
 npm run dev                    # http://localhost:3000
 ```
 
-Requires **Node 22.13+** (Node 24 recommended). The Appwrite API key needs Databases scopes
+Requires **Node 22.13+** (Node 24 recommended). The Postgres user needs rights to create tables
 (`databases`, `tables`, `columns`, `indexes`, `rows` read + write). Keep it only in `.env.local` or your host's secret store.
 
 ### Demo accounts (password `Wealthora!2026`, change via `SEED_*_PASSWORD`)
@@ -33,9 +33,9 @@ Requires **Node 22.13+** (Node 24 recommended). The Appwrite API key needs Datab
 | Script | What it does |
 | --- | --- |
 | `npm run dev` / `build` / `start` | Develop / production build / serve |
-| `npm run db:setup` | Create missing Appwrite tables, columns, indexes (idempotent) |
+| `npm run db:setup` | Create missing tables, columns, indexes (idempotent) |
 | `npm run db:seed` | Load demo data (refuses if users already exist) |
-| `npm run db:reset -- --yes` | **Deletes the whole Appwrite database**, recreates it and reseeds. Add `--empty` to skip demo data (do this before going live) |
+| `npm run db:reset -- --yes` | **Deletes all Wealthora tables**, recreates them and reseeds. Add `--empty` to skip demo data (do this before going live) |
 | `ADMIN_PASSWORD=… npm run create-admin -- email "Name" [role]` | Create or promote an admin. Use this in production instead of demo data |
 | `npm run lint` · `typecheck` · `check` | ESLint · TypeScript · both + build (CI) |
 
