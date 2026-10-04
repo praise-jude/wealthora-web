@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FaArrowUpRightFromSquare, FaCheck, FaCircleExclamation, FaCopy } from "react-icons/fa6";
+import { FaArrowUpRightFromSquare, FaCheck, FaCopy } from "react-icons/fa6";
 import { getMyCryptoWallet, submitCryptoDeposit, type DepositClaimState } from "@/app/actions/deposits";
 import { coinOf, useRates } from "@/lib/useRates";
 import { fieldClass } from "@/components/landing/AuthForm";
@@ -132,10 +132,6 @@ export function CryptoDeposit({ assets, deposits, memo }: { assets: CryptoAssetM
                 Add this memo / comment to your transfer so we can match it to you: <strong className="font-mono text-ink">{memo}</strong>
               </p>
             )}
-            <p className="m-0 flex items-start gap-2 rounded-md bg-orange-tint px-3 py-2 text-xs leading-relaxed text-warning">
-              <FaCircleExclamation className="mt-0.5 flex-none" aria-hidden />
-              {asset.warning}
-            </p>
           </div>
         </div>
       ) : null}
