@@ -181,7 +181,9 @@ export const legalDocs: Record<string, LegalDoc> = {
       {
         heading: "4. Taking a break or closing your account",
         body: [
-          "Contact support at any time and ask us to pause your account for a period you choose, or to close it for good. We will act on the request promptly, and we will not send you marketing while your account is paused or closed.",
+          "You can do this yourself, at any time, under Safer Gambling in your dashboard. Set limits on how much you deposit, stake or lose. A lower limit applies at once; raising or removing a limit only takes effect after 24 hours.",
+          "You can also take a time-out of 24 hours, 7 days or 30 days, or exclude yourself for 6 months, 1 year or 5 years. While a time-out or self-exclusion runs you cannot bet or deposit, and it cannot be shortened or cancelled by you or by us. You can still withdraw your money.",
+          "You can also contact support and ask us to close your account for good.",
         ],
       },
       {
@@ -207,7 +209,8 @@ export const legalDocs: Record<string, LegalDoc> = {
       {
         heading: "2. What we ask for",
         body: [
-          "A valid government-issued ID. We store the type of ID and the last four characters of its number, not the full number.",
+          "Your date of birth and a valid government-issued ID. We store the type of ID and the last four characters of its number, not the full number.",
+          "So that one ID cannot be used to open several accounts, we may also keep a scrambled fingerprint of the ID number. The fingerprint cannot be turned back into the number.",
           "We may ask for more information for larger deposits or withdrawals, or if something about the account looks unusual.",
         ],
       },

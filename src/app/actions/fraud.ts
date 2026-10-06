@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { get, newId, nowIso, op, Q, transact, listAll, bulkCreate } from "@/server/appwrite";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireAdmin } from "@/server/auth";
+import { bettingSignals } from "@/server/fraudchecks";
 
 export type FraudState = { error?: string; success?: string } | undefined;
 
@@ -25,8 +26,10 @@ export async function reviewFlag(id: string, outcome: "confirmed" | "dismissed",
 }
 
 /**
- * Looks for accounts that share a sign-in address (3 or more accounts) and for a referrer and the person they referred
- * signing in from the same address. These are signals to review, not proof (family, offices and mobile networks share addresses).
+ * Looks for accounts that share a sign-in address (3 or more accounts), for a referrer and the person they referred signing in
+ * from the same address, and for betting patterns worth a look (very high win rates, winning live bets, money deposited and
+ * withdrawn with little betting). These are signals to review, not proof (family, offices and mobile networks share addresses;
+ * some members are simply good).
  */
 export async function runFraudChecks(): Promise<FraudState> {
   const admin = await requireAdmin("fraud.review");
@@ -53,6 +56,13 @@ export async function runFraudChecks(): Promise<FraudState> {
     if (existing.has(detail)) continue;
     existing.add(detail);
     found.push({ $id: newId(), user_id: u.$id, kind: "self_referral", detail, status: "open", created_at: now });
+  }
+
+  // Betting and money patterns (real money). One open alert per member per kind, so re-running doesn't pile up copies.
+  const openNow = new Set((await listAll<{ user_id: string | null; kind: string }>("fraud_flags", [Q.equal("status", "open"), Q.select(["user_id", "kind"])])).map((f) => `${f.user_id}:${f.kind}`));
+  for (const s of await bettingSignals()) {
+    if (openNow.has(`${s.userId}:${s.kind}`)) continue;
+    found.push({ $id: newId(), user_id: s.userId, kind: s.kind, detail: s.detail.slice(0, 300), status: "open", created_at: now });
   }
 
   if (found.length) await bulkCreate("fraud_flags", found);

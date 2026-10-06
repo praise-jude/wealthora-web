@@ -20,6 +20,8 @@ export type SessionUser = {
   referralCode: string;
   currency: "NGN";
   phone: string | null;
+  /** Two-step login (authenticator app) is switched on for this account. */
+  twoStep: boolean;
 };
 
 type UserRow = {
@@ -33,6 +35,7 @@ type UserRow = {
   currency: "NGN" | null;
   disabled: boolean | null;
   created_at: string;
+  totp_on?: boolean | null;
 };
 
 // 128 bits of the SHA-256 (Appwrite row ids max 36 chars). The raw token is never stored.
@@ -64,6 +67,43 @@ export async function createSession(userId: string) {
   list("sessions", [Q.lt("expires_at", nowIso()), Q.limit(25), Q.select([])])
     .then(({ rows }) => Promise.all(rows.map((r) => remove("sessions", r.$id).catch(() => {}))))
     .catch(() => {});
+}
+
+// ---------- Two-step login ----------
+// After the password is right, an account with two-step login gets a short-lived "waiting for the code" cookie instead of a
+// session. Only when the code is right does it become a session. The row id is the hash of the cookie, like sessions.
+export const CHALLENGE_COOKIE = "wh_2fa";
+const CHALLENGE_MINUTES = 10;
+export const MAX_CODE_ATTEMPTS = 5;
+
+export async function createChallenge(userId: string) {
+  const token = randomBytes(32).toString("base64url");
+  const expires = new Date(Date.now() + CHALLENGE_MINUTES * 60_000);
+  await create("login_challenges", hashToken(token), { user_id: userId, expires_at: expires.toISOString(), attempts: 0, ip: await clientIp() });
+  (await cookies()).set(CHALLENGE_COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production" && process.env.INSECURE_COOKIES !== "true",
+    sameSite: "lax",
+    path: "/",
+    expires,
+  });
+  list("login_challenges", [Q.lt("expires_at", nowIso()), Q.limit(25), Q.select([])])
+    .then(({ rows }) => Promise.all(rows.map((r) => remove("login_challenges", r.$id).catch(() => {}))))
+    .catch(() => {});
+}
+
+/** The sign-in that is waiting for its code on this browser, or null (none, expired, or too many wrong codes). */
+export async function readChallenge(): Promise<{ id: string; userId: string; attempts: number } | null> {
+  const token = (await cookies()).get(CHALLENGE_COOKIE)?.value;
+  if (!token) return null;
+  const row = await get<{ user_id: string; expires_at: string; attempts: number | null }>("login_challenges", hashToken(token));
+  if (!row || new Date(row.expires_at).getTime() <= Date.now() || (row.attempts ?? 0) >= MAX_CODE_ATTEMPTS) return null;
+  return { id: row.$id, userId: row.user_id, attempts: row.attempts ?? 0 };
+}
+
+export async function clearChallenge(id?: string) {
+  if (id) await remove("login_challenges", id).catch(() => {});
+  (await cookies()).delete(CHALLENGE_COOKIE);
 }
 
 /** Row id of this request's session (to keep it when signing out other devices). */
@@ -114,6 +154,7 @@ async function loadUser(token: string): Promise<SessionUser | null> {
     referralCode: user.referral_code,
     currency: user.currency ?? "NGN",
     phone: user.phone ?? null,
+    twoStep: Boolean(user.totp_on),
   };
 }
 
@@ -135,6 +176,8 @@ export async function requireUser(): Promise<SessionUser> {
 export async function requireAdmin(permission: Permission = "admin.access"): Promise<SessionUser> {
   const user = await requireUser();
   if (!isAdminRole(user.role)) redirect("/dashboard");
+  // When the platform requires it, an admin without two-step login is sent to set it up first.
+  if (!user.twoStep && (await getSettings().catch(() => null))?.adminTwoStep) redirect("/dashboard/settings?twostep=required#two-step");
   if (!can(user.role, permission)) redirect("/admin");
   return user;
 }

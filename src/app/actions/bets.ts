@@ -5,10 +5,16 @@ import { formatMoney } from "@/lib/format";
 import { K } from "@/lib/betting";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireUser } from "@/server/auth";
-import { placeBet, type Pick } from "@/server/betting";
-import { getSettings } from "@/server/settings";
+import { cashOut, createBooking, loadBooking, placeBet, type Pick } from "@/server/betting";
+import { betLimits, getSettings } from "@/server/settings";
 
 export type BetState = { error?: string; success?: string; oddsChanged?: boolean } | undefined;
+
+const refresh = () => {
+  revalidatePath("/dashboard/sports");
+  revalidatePath("/dashboard/bets");
+  revalidatePath("/dashboard", "layout");
+};
 
 /**
  * Place the bet slip from the Funding wallet (or the demo balance while real-money betting is switched off). The browser only says WHICH picks and the odds it was shown;
@@ -30,17 +36,63 @@ export async function placeBetAction(_prev: BetState, form: FormData): Promise<B
     return { error: "Your bet slip couldn't be read. Refresh the page and try again." };
   }
 
-  const text = String(form.get("stake") ?? "").replace(/,/g, "").trim();
-  if (!/^\d{1,9}(\.\d{1,2})?$/.test(text)) return { error: "Enter your stake as an amount, for example 500." };
-  const stake = Math.round(Number(text) * K);
+  const freeBetId = String(form.get("freeBet") ?? "");
+  if (freeBetId && !/^[a-zA-Z0-9]{1,40}$/.test(freeBetId)) return { error: "That free bet isn't available any more." };
+  let stake = 0;
+  if (!freeBetId) {
+    const text = String(form.get("stake") ?? "").replace(/,/g, "").trim();
+    if (!/^\d{1,9}(\.\d{1,2})?$/.test(text)) return { error: "Enter your stake as an amount, for example 500." };
+    stake = Math.round(Number(text) * K);
+  }
 
   const ip = await clientIp();
-  const real = (await getSettings()).realBetting;
-  const r = await placeBet(user.id, picks, stake, (action, target) => auditOp({ actor: user, action, target, ip }), real ? "real" : "demo");
+  const cfg = await getSettings();
+  const real = cfg.realBetting;
+  const r = await placeBet(user.id, picks, stake, (action, target) => auditOp({ actor: user, action, target, ip }), real ? "real" : "demo", {
+    limits: betLimits(cfg),
+    freeBetId: freeBetId || null,
+    boost: cfg.accaBoost,
+    liabilityCap: cfg.maxPickLiability * K,
+  });
   if (!r.ok) return { error: r.error, oddsChanged: r.oddsChanged };
 
-  revalidatePath("/dashboard/sports");
-  revalidatePath("/dashboard/bets");
-  revalidatePath("/dashboard", "layout");
-  return { success: `Bet placed. Reference ${r.ref}. If it wins it pays ${formatMoney(r.potential / K, "NGN", 2)}${real ? "" : " (demo)"}.` };
+  refresh();
+  const pays = formatMoney(r.potential / K, "NGN", 2);
+  return { success: `Bet placed. Reference ${r.ref}. If it wins it pays ${pays}${r.boostBps ? ` (includes a ${r.boostBps / 100}% accumulator boost)` : ""}${freeBetId ? " in winnings" : ""}${real ? "" : " (demo)"}.` };
+}
+
+export type CashOutState = { error?: string; success?: string; value?: number } | undefined;
+
+/** Settle an open bet early. `expected` is the offer the member saw (kobo); a lower offer now is returned for them to confirm, never paid silently. */
+export async function cashOutAction(betId: string, expected: number): Promise<CashOutState> {
+  const user = await requireUser();
+  if (typeof betId !== "string" || !/^[a-zA-Z0-9]{1,40}$/.test(betId) || typeof expected !== "number") return { error: "That bet wasn't found." };
+  const cfg = await getSettings();
+  if (!cfg.cashOut) return { error: "Cash out is switched off at the moment." };
+  const ip = await clientIp();
+  const r = await cashOut(user.id, betId, expected, cfg.cashOutMargin, (action, target) => auditOp({ actor: user, action, target, ip }));
+  if (!r.ok) return { error: r.error, value: r.value };
+  refresh();
+  return { success: `Cashed out ${r.ref} for ${formatMoney(r.value / K, "NGN", 2)}.` };
+}
+
+export type BookingState = { error?: string; code?: string } | undefined;
+
+/** Turn the picks on a slip into a short code that anyone can load into their own slip. */
+export async function createBookingAction(selectionIds: string[]): Promise<BookingState> {
+  const user = await requireUser();
+  if (!Array.isArray(selectionIds) || selectionIds.length > 50 || selectionIds.some((s) => typeof s !== "string" || s.length > 80)) return { error: "Your bet slip couldn't be read. Refresh the page and try again." };
+  const r = await createBooking(user.id, selectionIds);
+  return r.ok ? { code: r.code } : { error: r.error };
+}
+
+export type LoadBookingState = { error?: string; picks?: Record<string, string>; dropped?: number } | undefined;
+
+/** The picks behind a booking code, ready to drop into the slip. */
+export async function loadBookingAction(code: string): Promise<LoadBookingState> {
+  await requireUser();
+  const r = typeof code === "string" ? await loadBooking(code.slice(0, 20)) : null;
+  if (!r) return { error: "That booking code wasn't found. Check it and try again." };
+  if (Object.keys(r.picks).length === 0) return { error: "Betting has closed on every pick in that booking code." };
+  return r;
 }

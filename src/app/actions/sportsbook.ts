@@ -4,12 +4,13 @@ import { revalidatePath } from "next/cache";
 import { MARKETS, parseOdds, SPORTS } from "@/lib/betting";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireAdmin, type SessionUser } from "@/server/auth";
-import { createFixture, finishSettlement, setBetting, settleFixture, updateOdds, voidFixture, type AdminResult, type AuditFn } from "@/server/betting";
+import { createFixture, finishSettlement, setBetting, setInPlay, setLiveScore, settleFixture, updateOdds, voidFixture, type AdminResult, type AuditFn } from "@/server/betting";
 
 export type SportsbookState = { error?: string; success?: string } | undefined;
 
 const refresh = () => {
   revalidatePath("/admin/sportsbook");
+  revalidatePath("/admin/risk");
   revalidatePath("/dashboard/sports");
   revalidatePath("/dashboard/bets");
 };
@@ -79,9 +80,23 @@ export async function settleFixtureAction(id: string, _prev: SportsbookState, fo
   return done(await settleFixture(id, home, away, auditAs(admin, await clientIp())));
 }
 
-export async function fixtureCommand(id: string, command: "close" | "open" | "void" | "finish"): Promise<SportsbookState> {
+/** The score during a live match (not the result). A new score pauses betting until the odds are updated and betting is resumed. */
+export async function liveScoreAction(id: string, _prev: SportsbookState, form: FormData): Promise<SportsbookState> {
+  const admin = await requireAdmin("sportsbook.manage");
+  const read = (name: string) => {
+    const t = String(form.get(name) ?? "").trim();
+    return /^\d{1,3}$/.test(t) ? Number(t) : NaN;
+  };
+  const [home, away] = [read("home"), read("away")];
+  if (Number.isNaN(home) || Number.isNaN(away)) return { error: "Enter the current score as two whole numbers." };
+  const note = String(form.get("note") ?? "").trim().replace(/\s+/g, " ").slice(0, 40);
+  return done(await setLiveScore(id, home, away, note, auditAs(admin, await clientIp())));
+}
+
+export async function fixtureCommand(id: string, command: "close" | "open" | "void" | "finish" | "live_on" | "live_off"): Promise<SportsbookState> {
   const admin = await requireAdmin("sportsbook.manage");
   const audit = auditAs(admin, await clientIp());
   if (command === "finish") return done(await finishSettlement(id));
+  if (command === "live_on" || command === "live_off") return done(await setInPlay(id, command === "live_on", audit));
   return done(command === "void" ? await voidFixture(id, audit) : await setBetting(id, command === "open", audit));
 }

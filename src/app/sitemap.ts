@@ -6,6 +6,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const pages = [
     { path: "", priority: 1, changeFrequency: "weekly" as const },
     { path: "/sign-up", priority: 0.8, changeFrequency: "monthly" as const },
+    { path: "/help", priority: 0.6, changeFrequency: "monthly" as const },
     { path: "/sign-in", priority: 0.5, changeFrequency: "monthly" as const },
     { path: "/forgot-password", priority: 0.2, changeFrequency: "yearly" as const },
     ...["terms", "privacy", "responsible-gambling", "risk-disclosure", "kyc-policy"].map((s) => ({ path: `/legal/${s}`, priority: 0.3, changeFrequency: "yearly" as const })),

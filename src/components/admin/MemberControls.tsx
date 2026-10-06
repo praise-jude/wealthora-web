@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { changeRole, reactivateMember, renameMember, signOutMember, suspendMember, type MemberActionState } from "@/app/actions/members";
+import { changeRole, reactivateMember, renameMember, resetTwoStep, signOutMember, suspendMember, type MemberActionState } from "@/app/actions/members";
 import { useFormAction } from "@/lib/useFormAction";
 
 const input = "h-10 w-full rounded-lg border border-line bg-field px-3 text-sm text-ink placeholder:text-muted focus:border-orange focus:outline-none";
@@ -11,7 +11,7 @@ const roles = [
   ["super_admin", "Super Admin"],
   ["finance_admin", "Finance Admin"],
   ["kyc_admin", "KYC Admin"],
-  ["investment_admin", "Investment Admin"],
+  ["investment_admin", "Sportsbook Admin"],
   ["support_admin", "Support Admin"],
 ] as const;
 
@@ -119,6 +119,31 @@ function Suspend({ id, suspended, isSelf }: { id: string; suspended: boolean; is
   );
 }
 
+function TwoStep({ id, on, isSelf }: { id: string; on: boolean; isSelf: boolean }) {
+  const [state, onSubmit, pending] = useFormAction<MemberActionState>(resetTwoStep);
+  const ref = useDone(state, true);
+  return (
+    <Section
+      title={on ? "Two-step login is on" : "Two-step login is off"}
+      hint={on ? "If they lost their phone and their recovery codes, you can turn it off so they can sign in with their password and set it up again. Check who they are first." : "They sign in with their password only."}
+    >
+      <Msg state={state} />
+      {on &&
+        (isSelf ? (
+          <p className="m-0 text-xs text-muted">Manage your own two-step login in your Settings.</p>
+        ) : (
+          <form ref={ref} onSubmit={onSubmit} className="flex flex-col gap-2.5">
+            <input type="hidden" name="id" value={id} />
+            <input name="reason" required minLength={5} maxLength={300} className={input} placeholder="How you checked it is really them (audit log)" aria-label="Reason" />
+            <button type="submit" disabled={pending} className="h-10 w-fit rounded-lg border border-line bg-card px-4 text-sm font-semibold text-ink hover:border-danger hover:text-danger disabled:opacity-60">
+              {pending ? "Saving…" : "Reset two-step login"}
+            </button>
+          </form>
+        ))}
+    </Section>
+  );
+}
+
 function Role({ id, role, isSelf }: { id: string; role: string; isSelf: boolean }) {
   const [state, onSubmit, pending] = useFormAction<MemberActionState>(changeRole);
   const ref = useDone(state);
@@ -155,6 +180,7 @@ export function MemberControls({
   role,
   suspended,
   sessions,
+  twoStep,
   isSelf,
   canManage,
   canChangeRole,
@@ -164,6 +190,7 @@ export function MemberControls({
   role: string;
   suspended: boolean;
   sessions: number;
+  twoStep: boolean;
   isSelf: boolean;
   canManage: boolean;
   canChangeRole: boolean;
@@ -174,6 +201,7 @@ export function MemberControls({
         <>
           <Rename id={id} name={name} />
           <SignOut id={id} sessions={sessions} />
+          <TwoStep id={id} on={twoStep} isSelf={isSelf} />
           <Suspend id={id} suspended={suspended} isSelf={isSelf} />
         </>
       ) : (

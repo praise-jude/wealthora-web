@@ -70,8 +70,8 @@ Requires **Node 22.13+** (Node 24 recommended). The Postgres user needs rights t
 
 - **Fixtures and odds**: admins add fixtures in **Admin → Sportsbook** with decimal odds for match result (1X2), over/under 2.5 goals and
   both teams to score. Betting closes by itself at kick-off. `npm run db:seed-fixtures` loads made-up demo fixtures.
-- **Bets**: singles and accumulators (up to 10 picks, one per fixture). Odds are locked when the bet is confirmed. Stake ₦100–₦5,000,
-  maximum payout ₦1,000,000 per bet (`src/lib/betting.ts`).
+- **Bets**: singles and accumulators (up to 10 picks, one per fixture). Odds are locked when the bet is confirmed. Stake and payout limits
+  are set in **Admin → Settings → Betting limits** (they start at ₦100–₦5,000 a stake and ₦1,000,000 a bet).
 - **Settlement**: an admin enters the final score (twice) after kick-off; winning bets are paid at once. A fixture can be cancelled instead,
   which voids its picks (singles refunded, accumulators continue). Payouts use a fixed ledger row id, so a bet can never be paid twice,
   and "Finish settling" safely resumes a settlement that was interrupted.
@@ -81,6 +81,49 @@ Requires **Node 22.13+** (Node 24 recommended). The Postgres user needs rights t
 - **On Vercel**, every deploy first runs `scripts/predeploy.ts`: it creates missing tables/columns and loads demo fixtures if there are none.
 - The engine is `src/server/betting.ts`. The old property tables (`properties`, `investments`, …) are still defined in the schema so no
   data is dropped, but no screen uses them. `npm run db:seed` still loads the old demo data into them.
+
+## Betting features
+
+- **Live (in-play) betting**: off by default. In **Admin → Sportsbook** press *Allow live betting* on a fixture and bets are taken during the
+  match, for up to 150 minutes after kick-off. There is no odds feed: an admin must watch the match. *Live score* records a goal and pauses
+  betting on that fixture at once; change the odds, then *Resume betting*. Every live bet waits 5 seconds and is re-checked, so a bet placed just
+  before a goal is refused. Never switch live betting on for a match nobody is watching.
+- **Cash out**: members can settle an open bet early for the amount offered on **My Bets** (fair value from the current odds, less the cash-out
+  margin). Only while betting on every remaining match is open. A cash-out uses the same fixed payout id as a win, so a bet is paid once.
+- **Accumulator boost**: 5 picks +5%, 6 +8%, 7 +10%, 8 +15%, 9 +20%, 10 +25% on winnings; only picks at 1.20 or more count.
+- **Booking codes**: a 6-character code that saves a slip's picks. Anyone can load it (`/dashboard/sports?code=XXXXXX`). No odds are locked.
+- **Free bets**: give one from **Admin → Rewards**, or set a welcome free bet in Settings → Promotions (given once, after the first qualifying
+  deposit). Winnings are paid, the stake is not; each has minimum total odds and an expiry; no cash out.
+- **Leaderboard**: members furthest ahead on bets settled in the last 7 days (first name and initial only).
+- **Risk** (Admin → Risk): what open bets could cost you by match and by pick, the largest open bets, and the limits in force. Set
+  *Most you accept to owe on one pick* in Settings to refuse new real-money bets on an outcome once it reaches that amount.
+- **Agents** (Admin → Agents): a member can be made an agent with a commission rate. They earn that share of net revenue (real stakes less
+  payouts, on bets settled in the month) from members who joined with their referral link. Pay each closed month once from the same page.
+
+Same-match "bet builder" combinations are **not** offered: pricing two outcomes of the same match together needs correlated odds from a
+data provider, and getting it wrong loses money. The engine keeps the one-pick-per-match rule.
+
+## Safer gambling, age checks and fraud
+
+- **Safer Gambling** (member dashboard): deposit limits (day/week/month), a daily stake limit and a weekly loss limit; time-outs (24 hours,
+  7 or 30 days) and self-exclusion (6 months, 1 or 5 years). Lower limits apply at once; raising or removing one waits 24 hours. A break
+  blocks betting and deposits (not withdrawals or cash-out) and nobody, including admins, can shorten it. `src/server/rg.ts`.
+- **Age and identity**: KYC asks for date of birth (under 18 is refused) and an ID number. With `SECRETS_KEY` set, a keyed fingerprint of the
+  ID refuses the same ID on a second account and raises a fraud alert. Real-time BVN/NIN lookup is **not** connected: it needs an account with
+  a verification provider (for example Dojah, Smile ID or Prembly), so a KYC admin still approves each submission.
+- **Fraud checks** (Admin → Fraud → Run checks): shared sign-in addresses, self-referral, very high win rates, winning live bets, and money
+  deposited then withdrawn with little betting. They are signals for a person to review.
+
+## Two-step login and alerts
+
+- **Two-step login** (authenticator app, RFC 6238): members turn it on in Settings. Sign-in then needs the 6-digit code, and so does every
+  withdrawal request. Eight one-time recovery codes are shown at set-up. An admin can reset it for a member (with a reason, audited).
+  **Admin → Settings → Admin security** can require it for every admin. Set `SECRETS_KEY` so the secrets are stored encrypted.
+- **Alerts**: every notification is also sent as a **push** alert to browsers the member switched on in Settings (no third-party service; the
+  site's push keys are created on first use), by **email** if they ticked it and SMTP is set, and by **SMS** if they ticked it and Termii is
+  set (`TERMII_*`). Termii's `whatsapp` channel can be used instead of SMS once you have a WhatsApp sender approved with them.
+- **Live chat and help centre**: the chat bubble on every dashboard page opens a conversation that the team answers from Admin → Support
+  (both sides refresh every few seconds). `/help` is a public, searchable help centre (`src/lib/data/help.ts`).
 
 ## Payments: how members pay
 

@@ -11,6 +11,8 @@ import { clientIp, findUserByEmail, requireAdmin, requireUser } from "@/server/a
 import { getSettings } from "@/server/settings";
 import { countOpenBankDeposits, getOrAssignAccount, pairingId, type AccountRow } from "@/server/queries/bank";
 import { countOpenDeposits } from "@/server/queries/deposits";
+import { grantWelcomeFreeBet } from "@/server/promos";
+import { rgDepositBlock } from "@/server/rg";
 
 const K = 100;
 
@@ -48,6 +50,9 @@ export async function submitBankDeposit(_prev: BankClaimState, form: FormData): 
     const [bank, crypto] = await Promise.all([countOpenBankDeposits(user.id), countOpenDeposits(user.id)]);
     const maxOpen = (await getSettings()).maxOpenDeposits;
     if (bank + crypto >= maxOpen) return { error: `You already have ${maxOpen} deposits waiting for review. Please wait for them to be processed.` };
+    // Limits and breaks the member set for themselves. A foreign-currency amount has no naira value yet, so it is only stopped once a limit is already reached.
+    const blocked = await rgDepositBlock(user.id, currency === "NGN" ? Math.round(Number(amountText) * K) : null);
+    if (blocked) return { error: blocked };
     const details = await getOrAssignAccount(user, currency);
     if (!details) return { error: `Bank transfers in ${currency} aren't available right now.` };
     if (details.pairingPending) return { error: "Please accept your assigned deposit account first (see the prompt on your dashboard)." };
@@ -152,7 +157,11 @@ export async function decideBankDeposit(form: FormData): Promise<BankDecision> {
       console.error(e);
       return { ok: false, error: "Couldn't save the decision. Nothing was changed. Please try again." };
     }
-    if (result.ok && result.status === "credited") await rewardReferrerIfEligible(d.user_id);
+    if (result.ok && result.status === "credited") {
+      await rewardReferrerIfEligible(d.user_id);
+      const cfg = await getSettings();
+      await grantWelcomeFreeBet(d.user_id, { amount: cfg.welcomeFreeBet * K, minOdds: cfg.freeBetMinOdds, days: cfg.freeBetDays, minDeposit: cfg.cardMin * K });
+    }
     revalidatePath("/admin", "layout");
     revalidatePath("/dashboard", "layout");
     return result;

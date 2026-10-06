@@ -113,6 +113,9 @@ async function probeHealth(): Promise<AdminOverview["health"]> {
     provider("Paystack", "PAYSTACK_SECRET_KEY"),
     await cryptoWalletsRow(),
     mailConfigured() ? { name: "Email", value: "OK", state: "ok" } : { name: "Email", value: "Not configured", state: "degraded" },
+    // Optional extras: shown so you can see what is switched on, but they never count as a problem.
+    { name: "SMS alerts", value: process.env.TERMII_API_KEY && process.env.TERMII_SENDER_ID ? "OK" : "Off (optional)", state: "ok" },
+    { name: "Secrets key", value: process.env.SECRETS_KEY ? "Set" : "Not set (optional)", state: "ok" },
     { name: "Queue", value: "Inline", state: "ok" },
     webhooks,
   ];
@@ -159,7 +162,7 @@ export async function getAdminOverview(viewer: SessionUser, days: number): Promi
 
   // Real-money betting only (demo bets never touch the ledger).
   const stakes = ledger.filter((r) => r.kind === "bet_stake");
-  const wins = ledger.filter((r) => r.kind === "bet_win");
+  const wins = ledger.filter((r) => r.kind === "bet_win" || r.kind === "bet_cashout");
 
   const depTotal = sum(deposits);
   const wdTotal = sum(wdApproved);
@@ -172,7 +175,7 @@ export async function getAdminOverview(viewer: SessionUser, days: number): Promi
     { label: "Total deposits", value: formatCompactMoney(depTotal), delta: delta(sum(inPeriod(deposits)), depTotal) },
     { label: "Total withdrawals", value: formatCompactMoney(wdTotal), delta: delta(sum(wdApproved.filter((w) => w.decided_at > since)), wdTotal) },
     { label: "Total staked", value: formatCompactMoney(stakeTotal), delta: delta(sum(inPeriod(stakes)), stakeTotal) },
-    { label: "Winnings paid", value: formatCompactMoney(winTotal), delta: delta(sum(inPeriod(wins)), winTotal) },
+    { label: "Winnings and cash-outs paid", value: formatCompactMoney(winTotal), delta: delta(sum(inPeriod(wins)), winTotal) },
     { label: "Rewards paid", value: formatCompactMoney(rewTotal), delta: delta(sum(inPeriod(rewards)), rewTotal) },
     { label: "Fraud alerts", value: String(fraudOpen), delta: `+${fraudToday} today`, negative: true },
   ];
@@ -218,7 +221,7 @@ export async function getAdminOverview(viewer: SessionUser, days: number): Promi
 }
 
 export async function pendingKyc() {
-  const { rows } = await list<{ user_id: string; id_type: string; id_last4: string; level: number | null; created_at: string }>("kyc_submissions", [Q.equal("status", "pending"), Q.asc("created_at"), Q.limit(200)]);
+  const { rows } = await list<{ user_id: string; id_type: string; id_last4: string; level: number | null; created_at: string; dob?: string | null }>("kyc_submissions", [Q.equal("status", "pending"), Q.asc("created_at"), Q.limit(200)]);
   const users = await getMany<{ name: string; email: string; }>("users", rows.map((r) => r.user_id));
   return rows.map((k) => ({
     id: k.$id,
@@ -229,6 +232,7 @@ export async function pendingKyc() {
     email: users.get(k.user_id)?.email ?? "",
     id_type: k.id_type,
     id_last4: k.id_last4,
+    dob: k.dob ?? null,
     submitted: timeAgo(k.created_at),
   }));
 }

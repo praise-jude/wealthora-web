@@ -21,8 +21,8 @@ export default async function SupportPage() {
     <>
       <h1 className="m-0 text-2xl font-extrabold">Support</h1>
       <p className="m-0 max-w-2xl text-sm leading-relaxed text-body">
-        Questions about deposits, verification, withdrawals or rewards? Reach our team on WhatsApp for the fastest reply, or email us. Never share your password or a
-        one-time code with anyone, including us.
+        Questions about deposits, verification, withdrawals or rewards? Many answers are in the <Link href="/help">Help centre</Link>. To talk to us, tap the chat bubble at the bottom of any page, message us on WhatsApp, or email us. Never
+        share your password or a one-time code with anyone, including us.
       </p>
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-4">

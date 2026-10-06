@@ -8,7 +8,7 @@ import { isAdminRole } from "@/server/rbac";
 export const metadata: Metadata = { title: "Sign in", robots: { index: false } };
 
 export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {
-  const { next, reset } = await searchParams;
+  const { next, reset, expired } = await searchParams;
   const user = await getCurrentUser();
   if (user) redirect(isAdminRole(user.role) ? "/admin" : "/dashboard");
 
@@ -21,7 +21,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
           <h1 className="m-0 text-2xl font-extrabold">Welcome back</h1>
           <p className="m-0 text-sm text-body">Sign in to place bets and manage your wallet.</p>
         </div>
-        <AuthForm mode="sign-in" next={typeof next === "string" ? next : undefined} notice={reset === "1" ? "Password updated. Sign in with your new password." : undefined} />
+        <AuthForm mode="sign-in" next={typeof next === "string" ? next : undefined} notice={reset === "1" ? "Password updated. Sign in with your new password." : expired === "1" ? "For your security that sign-in was stopped. Please sign in again." : undefined} />
       </div>
       </div>
     </section>

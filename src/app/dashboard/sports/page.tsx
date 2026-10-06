@@ -1,19 +1,25 @@
 import type { Metadata } from "next";
 import { FaFutbol } from "react-icons/fa6";
+import { RgNotice } from "@/components/dashboard/RgNotice";
 import { Sportsbook } from "@/components/dashboard/Sportsbook";
 import { ButtonLink } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatDayLabel } from "@/lib/format";
 import { requireUser } from "@/server/auth";
-import { betBalance, listOpenFixtures } from "@/server/betting";
-import { getSettings } from "@/server/settings";
+import { betBalance, BOOKING_RE, listOpenFixtures } from "@/server/betting";
+import { listFreeBets } from "@/server/promos";
+import { getRg } from "@/server/rg";
+import { betLimits, getSettings } from "@/server/settings";
 
 export const metadata: Metadata = { title: "Sports" };
 
-export default async function SportsPage() {
+export default async function SportsPage({ searchParams }: PageProps<"/dashboard/sports">) {
   const user = await requireUser();
-  const real = (await getSettings()).realBetting;
-  const [fixtures, balance] = await Promise.all([listOpenFixtures(), betBalance(user.id, real ? "real" : "demo")]);
+  const { code } = await searchParams;
+  const cfg = await getSettings();
+  const real = cfg.realBetting;
+  const [fixtures, balance, freeBets, rg] = await Promise.all([listOpenFixtures(), betBalance(user.id, real ? "real" : "demo"), listFreeBets(user.id), getRg(user.id)]);
+  const initialCode = typeof code === "string" && BOOKING_RE.test(code.toUpperCase()) ? code.toUpperCase() : undefined;
 
   return (
     <>
@@ -22,17 +28,31 @@ export default async function SportsPage() {
           <h1 className="m-0 text-2xl font-extrabold">Sports</h1>
           <p className="m-0 max-w-2xl text-sm leading-relaxed text-body">Pick an outcome, set your stake and place the bet. Odds are locked in when your bet is placed. Kick-off times are Nigeria time. 18+ only.</p>
         </div>
-        <ButtonLink href="/dashboard/bets" size="sm" variant="outline" shape="lg">
-          My bets
-        </ButtonLink>
+        <div className="flex flex-wrap gap-2">
+          <ButtonLink href="/dashboard/leaderboard" size="sm" variant="outline" shape="lg">
+            Leaderboard
+          </ButtonLink>
+          <ButtonLink href="/dashboard/bets" size="sm" variant="outline" shape="lg">
+            My bets
+          </ButtonLink>
+        </div>
       </div>
+      <RgNotice until={rg.excludeUntil} kind={rg.excludeKind} />
       {fixtures.length === 0 ? (
         <EmptyState icon={<FaFutbol />} title="No matches open right now" body="New fixtures are added regularly. Check back soon." />
       ) : (
         <Sportsbook
           balance={balance}
           real={real}
-          fixtures={fixtures.map((f) => ({ id: f.id, sport: f.sport, league: f.league, home: f.home, away: f.away, kickoff: formatDateTime(f.startsAt), prices: f.prices }))}
+          limits={betLimits(cfg)}
+          boost={cfg.accaBoost}
+          initialCode={initialCode}
+          freeBets={freeBets.filter((b) => b.status === "available").map((b) => ({ id: b.id, amount: b.amount, minOdds: b.minOdds, expires: formatDayLabel(b.expiresAt) }))}
+          fixtures={fixtures.map((f) => ({
+            id: f.id, sport: f.sport, league: f.league, home: f.home, away: f.away, kickoff: formatDateTime(f.startsAt), live: f.live,
+            score: f.live && f.liveHome !== null && f.liveAway !== null ? `${f.liveHome}–${f.liveAway}${f.liveNote ? ` · ${f.liveNote}` : ""}` : null,
+            prices: f.prices,
+          }))}
         />
       )}
     </>

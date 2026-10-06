@@ -28,6 +28,11 @@ export function KycForm() {
         </p>
       )}
       <label className="flex flex-col gap-1.5 text-sm font-semibold">
+        Date of birth
+        <input name="dob" type="date" required autoComplete="bday" className={fieldClass} />
+        <span className="text-xs font-normal text-muted">You must be 18 or older. It must match your ID.</span>
+      </label>
+      <label className="flex flex-col gap-1.5 text-sm font-semibold">
         ID type
         <select name="idType" required className={fieldClass} defaultValue="NIN">
           <option>NIN</option>
@@ -39,7 +44,7 @@ export function KycForm() {
       <label className="flex flex-col gap-1.5 text-sm font-semibold">
         ID number
         <input name="idNumber" required minLength={6} maxLength={20} autoComplete="off" className={fieldClass} />
-        <span className="text-xs font-normal text-muted">We store only the last 4 characters. Full checks run with our verification partner.</span>
+        <span className="text-xs font-normal text-muted">We keep only the last 4 characters, plus a scrambled fingerprint that stops one ID being used on two accounts. Each person can have one account.</span>
       </label>
       <label className="flex items-start gap-2.5 text-[13px] leading-relaxed text-body">
         <input type="checkbox" name="consent" required className="mt-1 size-4 accent-orange" />

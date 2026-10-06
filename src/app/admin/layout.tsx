@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { getSettings } from "@/server/settings";
 import { LivePulse } from "@/components/LivePulse";
 import { Suspense } from "react";
@@ -35,6 +36,14 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
         {settings?.maintenanceMode && (
           <div role="alert" className="rounded-lg bg-danger px-4 py-3 text-sm font-semibold text-white">
             Maintenance mode is ON: members are locked out. Switch it off in Settings when you are ready.
+          </div>
+        )}
+        {!admin.twoStep && (
+          <div role="status" className="rounded-lg border border-peach bg-orange-tint px-4 py-3 text-sm text-body">
+            <strong>Your admin account has no two-step login.</strong> Anyone who learns your password could approve withdrawals.{" "}
+            <Link href="/dashboard/settings#two-step" className="font-semibold">
+              Set it up now →
+            </Link>
           </div>
         )}
         {children}

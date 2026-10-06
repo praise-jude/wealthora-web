@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { FaTicket } from "react-icons/fa6";
+import { FaBolt, FaGift, FaTicket } from "react-icons/fa6";
+import { BetActions } from "@/components/dashboard/BetActions";
 import { ButtonLink } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -7,7 +8,7 @@ import { StatusBadge, type Tone } from "@/components/ui/StatusBadge";
 import { formatOdds, K } from "@/lib/betting";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { requireUser } from "@/server/auth";
-import { betBalance, listBets } from "@/server/betting";
+import { betBalance, cashOutQuotes, listBets } from "@/server/betting";
 import { getSettings } from "@/server/settings";
 
 export const metadata: Metadata = { title: "My Bets" };
@@ -17,13 +18,15 @@ const badge: Record<string, [Tone, string]> = {
   won: ["success", "Won"],
   lost: ["danger", "Lost"],
   void: ["neutral", "Cancelled"],
+  cashed: ["success", "Cashed out"],
 };
 const money = (kobo: number) => formatMoney(kobo / K, "NGN", 2);
 
 export default async function BetsPage() {
   const user = await requireUser();
-  const real = (await getSettings()).realBetting;
-  const [bets, balance] = await Promise.all([listBets(user.id), betBalance(user.id, real ? "real" : "demo")]);
+  const cfg = await getSettings();
+  const real = cfg.realBetting;
+  const [bets, balance, offers] = await Promise.all([listBets(user.id), betBalance(user.id, real ? "real" : "demo"), cfg.cashOut ? cashOutQuotes(user.id, cfg.cashOutMargin) : Promise.resolve({} as Record<string, number>)]);
   const open = bets.filter((b) => b.status === "open");
 
   return (
@@ -65,6 +68,16 @@ export default async function BetsPage() {
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
+                      {b.freeBet && (
+                        <StatusBadge tone="success">
+                          <FaGift aria-hidden /> Free bet
+                        </StatusBadge>
+                      )}
+                      {b.boostBps > 0 && (
+                        <StatusBadge tone="info">
+                          <FaBolt aria-hidden /> Boost
+                        </StatusBadge>
+                      )}
                       {b.mode === "demo" && <StatusBadge tone="neutral">Demo</StatusBadge>}
                       <StatusBadge tone={tone}>{text}</StatusBadge>
                     </div>
@@ -74,7 +87,8 @@ export default async function BetsPage() {
                       <li key={i} className="flex items-baseline justify-between gap-3">
                         <span className="min-w-0">
                           {l.label}
-                          {l.status !== "open" && <span className="ml-2 text-xs text-muted">({l.status === "void" ? "cancelled" : l.status})</span>}
+                          {l.live && <span className="ml-2 text-[10px] font-bold text-danger">LIVE</span>}
+                          {l.status !== "open" && <span className="ml-2 text-xs text-muted">({l.status === "void" ? "cancelled" : l.status === "cashed" ? "cashed out" : l.status})</span>}
                         </span>
                         <span className="font-semibold tabular-nums">{formatOdds(l.odds)}</span>
                       </li>
@@ -82,7 +96,7 @@ export default async function BetsPage() {
                   </ul>
                   <dl className="m-0 grid grid-cols-3 gap-2 border-t border-line pt-3 text-sm">
                     <div>
-                      <dt className="text-xs text-muted">Stake</dt>
+                      <dt className="text-xs text-muted">{b.freeBet ? "Free bet" : "Stake"}</dt>
                       <dd className="m-0 font-bold tabular-nums">{money(b.stake)}</dd>
                     </div>
                     <div>
@@ -90,10 +104,11 @@ export default async function BetsPage() {
                       <dd className="m-0 font-bold tabular-nums">{formatOdds(b.odds)}</dd>
                     </div>
                     <div>
-                      <dt className="text-xs text-muted">{b.status === "open" ? "Pays if it wins" : b.status === "void" ? "Returned" : "Paid"}</dt>
+                      <dt className="text-xs text-muted">{b.status === "open" ? (b.freeBet ? "Winnings if it wins" : "Pays if it wins") : b.status === "void" ? "Returned" : b.status === "cashed" ? "Cashed out for" : "Paid"}</dt>
                       <dd className="m-0 font-bold tabular-nums">{money(b.status === "open" ? b.potential : (b.payout ?? 0))}</dd>
                     </div>
                   </dl>
+                  {b.status === "open" && <BetActions key={`${b.id}:${offers[b.id] ?? "none"}`} betId={b.id} offer={offers[b.id] ?? null} demo={b.mode === "demo"} selectionIds={b.legs.filter((l) => l.status === "open").map((l) => l.selectionId)} />}
                 </Card>
               </li>
             );

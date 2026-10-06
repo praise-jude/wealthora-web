@@ -1,31 +1,57 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FaXmark } from "react-icons/fa6";
-import { placeBetAction, type BetState } from "@/app/actions/bets";
+import { FaBolt, FaGift, FaXmark } from "react-icons/fa6";
+import { createBookingAction, loadBookingAction, placeBetAction, type BetState } from "@/app/actions/bets";
 import { cn } from "@/components/ui/cn";
-import { combinedOdds, formatOdds, K, MARKETS, MAX_LEGS, MAX_PAYOUT, MAX_STAKE, MIN_STAKE, payoutFor, pickLabel } from "@/lib/betting";
+import { BOOST_MIN_ODDS, BOOST_TABLE, boostBps, combinedOdds, formatOdds, K, MARKETS, MAX_LEGS, pickLabel, potentialFor, type BetLimits } from "@/lib/betting";
 import { formatMoney } from "@/lib/format";
 
 export type SportsFixture = {
   id: string; sport: string; league: string; home: string; away: string; kickoff: string;
+  /** The match is being played and live betting is on. */
+  live: boolean;
+  /** "1–0 · 63'" while live, when the score has been entered. */
+  score: string | null;
   prices: Record<string, { id: string; odds: number; status: string }>;
 };
+export type SlipFreeBet = { id: string; amount: number; minOdds: number; expires: string };
 
 const QUICK = [200, 500, 1000, 2000];
+const money = (kobo: number) => formatMoney(kobo / K, "NGN", 2);
+const small = "h-8 rounded-md border border-line px-3 text-xs font-semibold text-ink hover:border-orange hover:text-orange disabled:opacity-60";
 
 /**
  * Fixtures with odds buttons and a bet slip. The slip only remembers WHICH outcome was picked per match; the odds shown
  * always come from the latest data, so after an odds change the slip shows (and sends) the new price. The server decides.
  */
-export function Sportsbook({ fixtures, balance, real }: { fixtures: SportsFixture[]; balance: number; real: boolean }) {
+export function Sportsbook({
+  fixtures, balance, real, limits, boost, freeBets, initialCode,
+}: {
+  fixtures: SportsFixture[]; balance: number; real: boolean; limits: BetLimits; boost: boolean; freeBets: SlipFreeBet[]; initialCode?: string;
+}) {
   const router = useRouter();
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [stake, setStake] = useState("500");
+  const [freeBetId, setFreeBetId] = useState("");
   const [result, setResult] = useState<BetState>(undefined);
   const [pending, start] = useTransition();
+  const [code, setCode] = useState(initialCode ?? "");
+  const [booking, setBooking] = useState<{ error?: string; note?: string; made?: string } | null>(null);
+  const [bookingBusy, setBookingBusy] = useState(false);
+  const loadedInitial = useRef(false);
+
+  const anyLive = fixtures.some((f) => f.live);
+  // Live odds move during a match: keep the page fresh while a live match is listed and the tab is in view.
+  useEffect(() => {
+    if (!anyLive) return;
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") router.refresh();
+    }, 15_000);
+    return () => clearInterval(t);
+  }, [anyLive, router]);
 
   const legs = useMemo(
     () =>
@@ -34,20 +60,27 @@ export function Sportsbook({ fixtures, balance, real }: { fixtures: SportsFixtur
         const price = key ? f.prices[key] : undefined;
         if (!key || !price || price.status !== "open") return [];
         const [market, outcome] = key.split(":") as [string, string];
-        return [{ fixtureId: f.id, selectionId: price.id, odds: price.odds, match: `${f.home} v ${f.away}`, label: pickLabel(market, outcome, f.home, f.away) }];
+        return [{ fixtureId: f.id, selectionId: price.id, odds: price.odds, live: f.live, match: `${f.home} v ${f.away}`, label: pickLabel(market, outcome, f.home, f.away) }];
       }),
     [fixtures, picked],
   );
 
+  const freeBet = freeBets.find((b) => b.id === freeBetId) ?? null;
   const stakeNum = Number(stake.replace(/,/g, ""));
-  const stakeKobo = Number.isFinite(stakeNum) ? Math.round(stakeNum * K) : 0;
-  const stakeOk = stakeKobo >= MIN_STAKE && stakeKobo <= MAX_STAKE && stakeKobo <= balance;
+  const stakeKobo = freeBet ? freeBet.amount : Number.isFinite(stakeNum) ? Math.round(stakeNum * K) : 0;
+  const stakeOk = freeBet ? true : stakeKobo >= limits.minStake && stakeKobo <= limits.maxStake && stakeKobo <= balance;
   const odds = legs.map((l) => l.odds);
-  const potential = legs.length && stakeKobo > 0 ? payoutFor(stakeKobo, odds) : 0;
-  const tooBig = potential >= MAX_PAYOUT;
+  const total = combinedOdds(odds);
+  const bps = boost && !freeBet ? boostBps(odds) : 0;
+  const potential = legs.length && stakeKobo > 0 ? potentialFor(stakeKobo, odds, { free: Boolean(freeBet), boosted: bps > 0 }) : 0;
+  const tooBig = potential > limits.maxPayout;
+  const freeOddsShort = Boolean(freeBet) && legs.length > 0 && total < freeBet!.minOdds;
+  const qualifying = odds.filter((o) => o >= BOOST_MIN_ODDS).length;
+  const nextBoost = boost && !freeBet ? BOOST_TABLE.find(([n]) => n > qualifying) : undefined;
 
   function toggle(fixtureId: string, key: string) {
     setResult(undefined);
+    setBooking(null);
     setPicked((p) => {
       const next = { ...p };
       if (next[fixtureId] === key) delete next[fixtureId];
@@ -60,15 +93,49 @@ export function Sportsbook({ fixtures, balance, real }: { fixtures: SportsFixtur
     const form = new FormData();
     form.set("picks", JSON.stringify(legs.map((l) => ({ selectionId: l.selectionId, odds: l.odds }))));
     form.set("stake", stake);
+    if (freeBet) form.set("freeBet", freeBet.id);
     start(async () => {
       const r = await placeBetAction(undefined, form);
       setResult(r);
-      if (r?.success) setPicked({});
+      if (r?.success) {
+        setPicked({});
+        setFreeBetId("");
+        setBooking(null);
+      }
       router.refresh();
     });
   }
 
+  async function loadCode(value: string) {
+    const c = value.trim().toUpperCase();
+    if (!c) return;
+    setBookingBusy(true);
+    const r = await loadBookingAction(c);
+    setBookingBusy(false);
+    if (r?.picks) {
+      setPicked(r.picks);
+      setResult(undefined);
+      setBooking({ note: r.dropped ? `Loaded. ${r.dropped} pick${r.dropped === 1 ? " has" : "s have"} closed and ${r.dropped === 1 ? "was" : "were"} left out.` : "Loaded. Check the picks and odds, then set your stake." });
+    } else setBooking({ error: r?.error ?? "That booking code wasn't found." });
+  }
+
+  // A link like /dashboard/sports?code=ABC234 fills the slip once, when the page opens.
+  useEffect(() => {
+    if (loadedInitial.current || !initialCode) return;
+    loadedInitial.current = true;
+    void loadCode(initialCode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialCode]);
+
+  async function makeCode() {
+    setBookingBusy(true);
+    const r = await createBookingAction(legs.map((l) => l.selectionId));
+    setBookingBusy(false);
+    setBooking(r?.code ? { made: r.code } : { error: r?.error ?? "Couldn't make a booking code. Try again." });
+  }
+
   const leagues = [...new Set(fixtures.map((f) => `${f.sport} · ${f.league}`))];
+  const shareLink = booking?.made && typeof window !== "undefined" ? `${window.location.origin}/dashboard/sports?code=${booking.made}` : "";
 
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -85,7 +152,17 @@ export function Sportsbook({ fixtures, balance, real }: { fixtures: SportsFixtur
                       <span className="text-[15px] font-bold">
                         {f.home} <span className="font-normal text-muted">v</span> {f.away}
                       </span>
-                      <span className="text-xs text-muted">{f.kickoff}</span>
+                      {f.live ? (
+                        <span className="flex items-center gap-2 text-xs font-bold text-danger">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-danger-tint px-2 py-0.5">
+                            <span className="size-1.5 rounded-full bg-danger" aria-hidden />
+                            LIVE
+                          </span>
+                          {f.score && <span className="tabular-nums text-ink">{f.score}</span>}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-muted">{f.kickoff}</span>
+                      )}
                     </div>
                     <div className="flex flex-wrap gap-x-6 gap-y-3">
                       {MARKETS.filter((m) => m.outcomes.every((o) => f.prices[`${m.key}:${o.key}`])).map((m) => (
@@ -128,9 +205,7 @@ export function Sportsbook({ fixtures, balance, real }: { fixtures: SportsFixtur
       <aside aria-label="Bet slip" className="flex flex-col gap-4 rounded-lg border border-line bg-card p-5 lg:sticky lg:top-4">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="m-0 text-base font-bold">Bet slip</h2>
-          <span className="text-xs text-muted">
-            {legs.length === 0 ? "Empty" : legs.length === 1 ? "Single" : `Accumulator · ${legs.length} picks`}
-          </span>
+          <span className="text-xs text-muted">{legs.length === 0 ? "Empty" : legs.length === 1 ? "Single" : `Accumulator · ${legs.length} picks`}</span>
         </div>
 
         {result?.error && (
@@ -153,7 +228,10 @@ export function Sportsbook({ fixtures, balance, real }: { fixtures: SportsFixtur
                 <li key={l.fixtureId} className="flex items-start gap-3 rounded-md bg-field p-3">
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="text-sm font-semibold">{l.label}</span>
-                    <span className="truncate text-xs text-muted">{l.match}</span>
+                    <span className="truncate text-xs text-muted">
+                      {l.match}
+                      {l.live && <span className="ml-1.5 font-bold text-danger">LIVE</span>}
+                    </span>
                   </div>
                   <span className="text-sm font-bold tabular-nums">{formatOdds(l.odds)}</span>
                   <button type="button" aria-label={`Remove ${l.label}`} onClick={() => toggle(l.fixtureId, picked[l.fixtureId]!)} className="grid size-6 place-items-center rounded text-muted hover:text-danger">
@@ -163,64 +241,158 @@ export function Sportsbook({ fixtures, balance, real }: { fixtures: SportsFixtur
               ))}
             </ul>
 
-            <label className="flex flex-col gap-1.5 text-sm font-semibold">
-              {real ? "Stake (₦)" : "Stake (demo ₦)"}
-              <input
-                inputMode="decimal"
-                value={stake}
-                onChange={(e) => setStake(e.target.value)}
-                className="h-11 w-full rounded-lg border border-line bg-field px-3 text-sm text-ink focus:border-orange focus:outline-none"
-              />
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              {QUICK.map((q) => (
-                <button key={q} type="button" onClick={() => setStake(String(q))} className="h-8 rounded-md border border-line px-3 text-xs font-semibold text-ink hover:border-orange hover:text-orange">
-                  {formatMoney(q)}
-                </button>
-              ))}
-            </div>
+            {freeBets.length > 0 && (
+              <label className="flex flex-col gap-1.5 text-sm font-semibold">
+                <span className="flex items-center gap-1.5">
+                  <FaGift className="text-success" aria-hidden /> Pay with
+                </span>
+                <select value={freeBetId} onChange={(e) => setFreeBetId(e.target.value)} className="h-11 w-full rounded-lg border border-line bg-field px-3 text-sm font-normal text-ink focus:border-orange focus:outline-none">
+                  <option value="">{real ? "My wallet" : "My demo balance"}</option>
+                  {freeBets.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      Free bet {money(b.amount)} · odds {formatOdds(b.minOdds)}+ · until {b.expires}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            {freeBet ? (
+              <p className="m-0 rounded-md bg-success-tint px-3 py-2 text-xs leading-relaxed text-success">
+                Free bet of {money(freeBet.amount)}. If it wins you keep the winnings; the free bet itself is not paid back. Needs total odds of {formatOdds(freeBet.minOdds)} or more.
+              </p>
+            ) : (
+              <>
+                <label className="flex flex-col gap-1.5 text-sm font-semibold">
+                  {real ? "Stake (₦)" : "Stake (demo ₦)"}
+                  <input inputMode="decimal" value={stake} onChange={(e) => setStake(e.target.value)} className="h-11 w-full rounded-lg border border-line bg-field px-3 text-sm text-ink focus:border-orange focus:outline-none" />
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK.filter((q) => q * K >= limits.minStake && q * K <= limits.maxStake).map((q) => (
+                    <button key={q} type="button" onClick={() => setStake(String(q))} className={small}>
+                      {formatMoney(q)}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
 
             <dl className="m-0 flex flex-col gap-2 border-t border-line pt-3 text-sm">
               <div className="flex justify-between gap-3">
                 <dt className="text-muted">Total odds</dt>
-                <dd className="m-0 font-bold tabular-nums">{formatOdds(combinedOdds(odds))}</dd>
+                <dd className="m-0 font-bold tabular-nums">{formatOdds(total)}</dd>
               </div>
+              {bps > 0 && (
+                <div className="flex justify-between gap-3 text-success">
+                  <dt className="flex items-center gap-1.5 font-semibold">
+                    <FaBolt aria-hidden /> Accumulator boost
+                  </dt>
+                  <dd className="m-0 font-bold tabular-nums">+{bps / 100}% winnings</dd>
+                </div>
+              )}
               <div className="flex justify-between gap-3">
-                <dt className="text-muted">Pays if it wins</dt>
-                <dd className="m-0 font-extrabold tabular-nums">{potential ? formatMoney(potential / K, "NGN", 2) : "—"}</dd>
+                <dt className="text-muted">{freeBet ? "Winnings if it wins" : "Pays if it wins"}</dt>
+                <dd className="m-0 font-extrabold tabular-nums">{potential ? money(potential) : "—"}</dd>
               </div>
             </dl>
 
+            {nextBoost && legs.length >= 3 && (
+              <p className="m-0 text-xs leading-relaxed text-muted">
+                {nextBoost[0] - qualifying} more pick{nextBoost[0] - qualifying === 1 ? "" : "s"} at odds of {formatOdds(BOOST_MIN_ODDS)} or more gets a {nextBoost[1] / 100}% boost on your winnings.
+              </p>
+            )}
+            {legs.some((l) => l.live) && <p className="m-0 text-xs leading-relaxed text-muted">Live bets take about 5 seconds to confirm. If the odds change or betting pauses in that time, the bet is not placed.</p>}
             {legs.length > MAX_LEGS && <p className="m-0 text-xs text-danger">A bet can have at most {MAX_LEGS} picks.</p>}
-            {tooBig && <p className="m-0 text-xs text-danger">This would pay more than the {formatMoney(MAX_PAYOUT / K)} limit. Lower your stake or remove a pick.</p>}
+            {tooBig && <p className="m-0 text-xs text-danger">This would pay more than the {formatMoney(limits.maxPayout / K)} limit. {freeBet ? "Remove a pick." : "Lower your stake or remove a pick."}</p>}
+            {freeOddsShort && <p className="m-0 text-xs text-danger">This free bet needs total odds of {formatOdds(freeBet!.minOdds)} or more. Add a pick or choose longer odds.</p>}
             {!stakeOk && stakeKobo > balance && <p className="m-0 text-xs text-danger">{real ? "That is more than your wallet balance." : "That is more than your demo balance."}</p>}
             {!stakeOk && stakeKobo <= balance && (
               <p className="m-0 text-xs text-muted">
-                Stake between {formatMoney(MIN_STAKE / K)} and {formatMoney(MAX_STAKE / K)}.
+                Stake between {formatMoney(limits.minStake / K)} and {formatMoney(limits.maxStake / K)}.
               </p>
             )}
 
-            <button
-              type="button"
-              disabled={pending || !stakeOk || tooBig || legs.length > MAX_LEGS}
-              onClick={submit}
-              className="h-11 rounded-lg bg-orange px-6 text-sm font-bold text-white hover:bg-blue disabled:opacity-60"
-            >
-              {pending ? "Placing…" : "Place bet"}
+            <button type="button" disabled={pending || !stakeOk || tooBig || freeOddsShort || legs.length > MAX_LEGS} onClick={submit} className="h-11 rounded-lg bg-orange px-6 text-sm font-bold text-white hover:bg-blue disabled:opacity-60">
+              {pending ? "Placing…" : freeBet ? "Place free bet" : "Place bet"}
             </button>
           </>
         )}
+
+        <div className="flex flex-col gap-2.5 border-t border-line pt-3">
+          <span className="text-xs font-semibold">Booking code</span>
+          {booking?.error && (
+            <p role="alert" className="m-0 rounded-md bg-danger-tint px-3 py-2 text-xs text-danger">
+              {booking.error}
+            </p>
+          )}
+          {booking?.note && (
+            <p role="status" className="m-0 rounded-md bg-success-tint px-3 py-2 text-xs text-success">
+              {booking.note}
+            </p>
+          )}
+          {booking?.made ? (
+            <div className="flex flex-col gap-2 rounded-md bg-field p-3">
+              <span className="text-xs text-muted">Share this code. Anyone can load these picks into their own slip.</span>
+              <span className="font-mono text-xl font-extrabold tracking-[0.2em]">{booking.made}</span>
+              <div className="flex flex-wrap gap-1.5">
+                <button type="button" className={small} onClick={() => navigator.clipboard?.writeText(booking.made!)}>
+                  Copy code
+                </button>
+                <button type="button" className={small} onClick={() => navigator.clipboard?.writeText(shareLink)}>
+                  Copy link
+                </button>
+                <a className={cn(small, "inline-flex items-center")} href={`https://wa.me/?text=${encodeURIComponent(`My Wealthora Bet picks. Booking code ${booking.made}: ${shareLink}`)}`} target="_blank" rel="noopener noreferrer">
+                  WhatsApp
+                </a>
+              </div>
+              <span className="text-[11px] leading-relaxed text-muted">A code saves the picks only. Odds are set when each person places their own bet.</span>
+            </div>
+          ) : (
+            <>
+              <form
+                className="flex gap-1.5"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void loadCode(code);
+                }}
+              >
+                <input
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.toUpperCase())}
+                  maxLength={6}
+                  placeholder="e.g. K7M2QX"
+                  aria-label="Booking code"
+                  autoComplete="off"
+                  className="h-9 min-w-0 flex-1 rounded-md border border-line bg-field px-3 font-mono text-sm uppercase tracking-widest text-ink placeholder:tracking-normal placeholder:text-muted focus:border-orange focus:outline-none"
+                />
+                <button type="submit" disabled={bookingBusy || code.trim().length !== 6} className={cn(small, "h-9")}>
+                  Load
+                </button>
+              </form>
+              {legs.length > 0 && legs.length <= MAX_LEGS && (
+                <button type="button" disabled={bookingBusy} onClick={makeCode} className={cn(small, "h-9 w-fit")}>
+                  {bookingBusy ? "Working…" : "Get a code for these picks"}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+
         {real ? (
           <p className="m-0 border-t border-line pt-3 text-xs leading-relaxed text-muted">
-            Wallet balance: <strong className="text-ink">{formatMoney(balance / K, "NGN", 2)}</strong>.{" "}
+            Wallet balance: <strong className="text-ink">{money(balance)}</strong>.{" "}
             <Link prefetch={false} href="/dashboard/wallet#deposit" className="font-semibold">
               Add funds
             </Link>
-            . Stakes are real money. 18+ only. Bet only what you can afford to lose.
+            . Stakes are real money. 18+ only. Bet only what you can afford to lose.{" "}
+            <Link prefetch={false} href="/dashboard/limits" className="font-semibold">
+              Set your limits
+            </Link>
+            .
           </p>
         ) : (
           <p className="m-0 border-t border-line pt-3 text-xs leading-relaxed text-muted">
-            Demo balance: <strong className="text-ink">{formatMoney(balance / K, "NGN", 2)}</strong>. This is play money for practice. It can&apos;t be deposited, withdrawn or exchanged for real money.
+            Demo balance: <strong className="text-ink">{money(balance)}</strong>. This is play money for practice. It can&apos;t be deposited, withdrawn or exchanged for real money.
           </p>
         )}
       </aside>

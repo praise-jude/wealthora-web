@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ReplyForm } from "@/components/SupportForms";
+import { AutoRefresh } from "@/components/AutoRefresh";
 import { Thread } from "@/components/Thread";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -22,6 +23,7 @@ export default async function SupportThreadPage({ params }: PageProps<"/dashboar
       <Link prefetch={false} href="/dashboard/support" className="w-fit text-sm font-semibold">
         ← Support
       </Link>
+      {ticket.status !== "closed" && <AutoRefresh every={8000} />}
       <Card className="flex flex-col gap-4 p-5">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="m-0 min-w-0 flex-1 basis-60 text-xl font-extrabold">{ticket.subject}</h1>

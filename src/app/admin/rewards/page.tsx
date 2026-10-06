@@ -1,18 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CancelFreeBetButton, GiveFreeBetForm } from "@/components/admin/FreeBetAdmin";
 import { Card, CardTitle } from "@/components/ui/Card";
+import { StatusBadge, type Tone } from "@/components/ui/StatusBadge";
 import { formatMoney, formatSigned } from "@/lib/format";
 import { requireAdmin } from "@/server/auth";
-import { rewardsOverview } from "@/server/queries/adminMisc";
+import { freeBetsOverview, rewardsOverview } from "@/server/queries/adminMisc";
 import { getSettings } from "@/server/settings";
 
 export const metadata: Metadata = { title: "Rewards" };
 
 const kindLabel: Record<string, string> = { read: "Read & Earn", referral: "Referrals", promo: "Promotions" };
+const fbTone: Record<string, Tone> = { available: "success", used: "info", expired: "neutral", cancelled: "danger" };
 
 export default async function AdminRewardsPage() {
   await requireAdmin("rewards.manage");
-  const [r, cfg] = await Promise.all([rewardsOverview(), getSettings()]);
+  const [r, cfg, freeBets] = await Promise.all([rewardsOverview(), getSettings(), freeBetsOverview()]);
 
   return (
     <>
@@ -41,6 +44,38 @@ export default async function AdminRewardsPage() {
         <p className="m-0 text-xs text-muted">
           Change these in <Link href="/admin/settings">Settings</Link> and post articles under <Link href="/admin/read-and-earn">Read &amp; Earn</Link>.
         </p>
+      </Card>
+
+      <Card className="flex flex-col gap-4 p-5">
+        <div className="flex flex-col gap-1">
+          <CardTitle>Free bets</CardTitle>
+          <p className="m-0 max-w-3xl text-sm leading-relaxed text-body">
+            A free bet is a stake you pay for. If it wins the member keeps the winnings (not the stake); if it loses it costs you nothing. It can only be used on a bet with at least the minimum total odds, before it expires, and it can&apos;t be cashed out.{" "}
+            {cfg.welcomeFreeBet > 0
+              ? `New members get a ${formatMoney(cfg.welcomeFreeBet)} welcome free bet after their first deposit of ${formatMoney(cfg.cardMin)} or more.`
+              : "The welcome free bet is switched off (set an amount in Settings → Promotions to turn it on)."}
+          </p>
+        </div>
+        <GiveFreeBetForm defaultOdds={(cfg.freeBetMinOdds / 100).toFixed(2)} defaultDays={cfg.freeBetDays} />
+        {freeBets.length > 0 && (
+          <ul className="m-0 list-none border-t border-line p-0 pt-1">
+            {freeBets.map((f) => (
+              <li key={f.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line-soft py-2.5 text-[13px] first:border-t-0">
+                <div className="flex min-w-0 flex-1 basis-56 flex-col">
+                  <span className="truncate font-semibold">
+                    {f.member} · {formatMoney(f.amount)}
+                  </span>
+                  <span className="truncate text-xs text-muted">
+                    {f.email} · odds {f.minOdds}+ · {f.source} · given {f.when} · expires {f.expires}
+                    {f.note ? ` · ${f.note}` : ""}
+                  </span>
+                </div>
+                <StatusBadge tone={fbTone[f.status] ?? "neutral"}>{f.status}</StatusBadge>
+                {f.status === "available" && <CancelFreeBetButton id={f.id} />}
+              </li>
+            ))}
+          </ul>
+        )}
       </Card>
 
       <Card className="flex flex-col gap-1 p-5">

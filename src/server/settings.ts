@@ -1,4 +1,5 @@
 import "server-only";
+import type { BetLimits } from "@/lib/betting";
 import { SETTING_DEFS, type Settings } from "@/lib/settings";
 import { forget, listAll, ttl } from "./appwrite";
 
@@ -23,8 +24,20 @@ export function defaultSettings(): Settings {
     readPoints: env("READ_DEFAULT_POINTS", 8),
     readPointValue: env("READ_POINT_VALUE_NGN", 10),
     readDailyLimit: env("READ_DAILY_LIMIT", 10),
+    minStake: 100,
+    maxStake: 5_000,
+    maxPayout: 1_000_000,
+    maxPickLiability: 0,
+    cashOutMargin: 10,
+    welcomeFreeBet: 0,
+    freeBetMinOdds: 150,
+    freeBetDays: 7,
+    agentRate: 20,
     signupsOpen: true,
     realBetting: false,
+    cashOut: true,
+    accaBoost: true,
+    adminTwoStep: false,
     cryptoTwoApprovers: false,
     maintenanceMode: false,
     maintenanceMessage: "",
@@ -50,6 +63,10 @@ async function load(): Promise<Settings> {
   const flag = (k: string) => byKey.get(k) === "true";
   s.maintenanceMode = flag("maintenanceMode");
   s.realBetting = flag("realBetting");
+  s.adminTwoStep = flag("adminTwoStep");
+  // On unless an admin switched them off.
+  s.cashOut = byKey.get("cashOut") !== "false";
+  s.accaBoost = byKey.get("accaBoost") !== "false";
   s.maintenanceMessage = byKey.get("maintenanceMessage") ?? "";
   s.bannerText = byKey.get("bannerText") ?? "";
   s.bannerLevel = byKey.get("bannerLevel") === "warning" ? "warning" : "info";
@@ -59,3 +76,8 @@ async function load(): Promise<Settings> {
 /** The effective rules right now (cached for a few seconds, cleared whenever an admin saves). */
 export const getSettings = (): Promise<Settings> => ttl("settings", 5_000, load);
 export const clearSettingsCache = () => forget("settings");
+
+/** Stake and payout limits in kobo, in the shape the betting engine takes. */
+export function betLimits(s: Settings): BetLimits {
+  return { minStake: s.minStake * 100, maxStake: Math.max(s.minStake, s.maxStake) * 100, maxPayout: s.maxPayout * 100 };
+}

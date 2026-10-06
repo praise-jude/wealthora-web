@@ -36,7 +36,7 @@ export async function saveSettings(_prev: SettingsState, form: FormData): Promis
   const cryptoTwo = form.get("cryptoTwoApprovers") === "on";
   if (cryptoTwo !== current.cryptoTwoApprovers) changes.push({ key: "cryptoTwoApprovers", label: "Second approver for large crypto credits", from: current.cryptoTwoApprovers ? "required" : "not required", to: cryptoTwo ? "required" : "not required", value: String(cryptoTwo) });
 
-  const flagChange = (key: "realBetting" | "maintenanceMode", label: string, on: string, off: string) => {
+  const flagChange = (key: "realBetting" | "maintenanceMode" | "cashOut" | "accaBoost" | "adminTwoStep", label: string, on: string, off: string) => {
     const next = form.get(key) === "on";
     if (next !== current[key]) changes.push({ key, label, from: current[key] ? on : off, to: next ? on : off, value: String(next) });
   };
@@ -48,6 +48,12 @@ export async function saveSettings(_prev: SettingsState, form: FormData): Promis
   }
   flagChange("realBetting", "Real-money betting", "ON", "off");
   flagChange("maintenanceMode", "Maintenance mode", "ON", "off");
+  flagChange("cashOut", "Cash out", "on", "off");
+  flagChange("accaBoost", "Accumulator boost", "on", "off");
+  if (form.get("adminTwoStep") === "on" && !current.adminTwoStep && !admin.twoStep) {
+    return { error: "Set up two-step login on your own account first (Dashboard → Settings), or you would lock yourself out of the Admin Centre." };
+  }
+  flagChange("adminTwoStep", "Two-step login required for admins", "required", "optional");
   const textChange = (key: "maintenanceMessage" | "bannerText", label: string) => {
     const next = String(form.get(key) ?? "").trim().replace(/\s+/g, " ");
     if (next !== current[key]) changes.push({ key, label, from: current[key] ? "“" + current[key].slice(0, 60) + "”" : "none", to: next ? "“" + next.slice(0, 60) + "”" : "none", value: next });
@@ -62,6 +68,12 @@ export async function saveSettings(_prev: SettingsState, form: FormData): Promis
   const cardMin = changes.find((c) => c.key === "cardMin") ? Number(changes.find((c) => c.key === "cardMin")!.to) : current.cardMin;
   const cardMax = changes.find((c) => c.key === "cardMax") ? Number(changes.find((c) => c.key === "cardMax")!.to) : current.cardMax;
   if (cardMin > cardMax) return { error: "The online payment minimum can't be higher than the maximum." };
+  const next = (key: (typeof SETTING_DEFS)[number]["key"]) => {
+    const c = changes.find((x) => x.key === key);
+    return c ? Number(c.to) : current[key];
+  };
+  if (next("minStake") > next("maxStake")) return { error: "The minimum stake can't be higher than the maximum stake." };
+  if (next("maxPayout") < next("minStake")) return { error: "The maximum payout can't be lower than the minimum stake." };
 
   if (changes.length === 0) return { success: "Nothing changed." };
 

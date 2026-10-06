@@ -1,10 +1,11 @@
 import "server-only";
-import { emitAudit } from "./events";
-import { create, newId, nowIso, op, setAuditEmitter, type Op } from "./appwrite";
+import { emitAudit, emitNotifications } from "./events";
+import { create, newId, nowIso, op, setAuditEmitter, setNotifyEmitter, type Op } from "./appwrite";
 import type { SessionUser } from "./auth";
 import { roleLabel } from "./rbac";
 
 setAuditEmitter(emitAudit);
+setNotifyEmitter(emitNotifications);
 
 type Entry = { actor: Pick<SessionUser, "id" | "name" | "role"> | null; action: string; target?: string; reason?: string; ip?: string | null };
 

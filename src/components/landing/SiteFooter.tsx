@@ -3,6 +3,7 @@ import { FaEnvelope, FaWhatsapp } from "react-icons/fa6";
 import { formatPhone, site, whatsappUrl } from "@/lib/site";
 
 const links = [
+  { href: "/help", label: "Help centre" },
   { href: "/legal/terms", label: "Terms" },
   { href: "/legal/privacy", label: "Privacy" },
   { href: "/legal/responsible-gambling", label: "Responsible gambling" },

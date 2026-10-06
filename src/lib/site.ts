@@ -8,7 +8,7 @@ export const site = {
   /** Optional, shown in the support banner, e.g. "24/5" or "Mon–Fri, 8am–8pm". Leave empty to hide. Only state hours you can honour. */
   supportHours: process.env.NEXT_PUBLIC_SUPPORT_HOURS ?? "",
   /** WhatsApp support number, digits only with country code (used for wa.me links). */
-  supportWhatsapp: (process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP ?? "17302532916").replace(/D/g, ""),
+  supportWhatsapp: (process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP ?? "17302532916").replace(/\D/g, ""),
 } as const;
 
 /** "17302532916" → "+1 730 253 2916" (US/Canada format; other numbers fall back to +digits). */

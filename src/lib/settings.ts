@@ -12,12 +12,27 @@ export type NumberKey =
   | "signupBonus"
   | "readPoints"
   | "readPointValue"
-  | "readDailyLimit";
+  | "readDailyLimit"
+  | "minStake"
+  | "maxStake"
+  | "maxPayout"
+  | "maxPickLiability"
+  | "cashOutMargin"
+  | "welcomeFreeBet"
+  | "freeBetMinOdds"
+  | "freeBetDays"
+  | "agentRate";
 
 export type Settings = Record<NumberKey, number> & {
   signupsOpen: boolean;
   /** Members bet with their real Funding wallet. Off = demo (play) money only. */
   realBetting: boolean;
+  /** Members can settle an open bet early for the amount offered. */
+  cashOut: boolean;
+  /** Accumulators of 5 or more picks pay extra winnings. */
+  accaBoost: boolean;
+  /** Admins must set up two-step login before they can open the Admin Centre. */
+  adminTwoStep: boolean;
   cryptoTwoApprovers: boolean;
   /** Members see a "back soon" page; admins keep working. Payments still get recorded. */
   maintenanceMode: boolean;
@@ -29,10 +44,10 @@ export type Settings = Record<NumberKey, number> & {
 
 export type SettingDef = {
   key: NumberKey;
-  group: "Money rules" | "Rewards" | "Read & Earn";
+  group: "Money rules" | "Betting limits" | "Promotions" | "Rewards" | "Read & Earn";
   label: string;
   help: string;
-  unit: "₦" | "points" | "count";
+  unit: "₦" | "points" | "count" | "%" | "days" | "odds ×100";
   min: number;
   max: number;
 };
@@ -46,6 +61,15 @@ export const SETTING_DEFS: SettingDef[] = [
   { key: "fxUsd", group: "Money rules", label: "Exchange rate: ₦ per US dollar", help: "Used to show naira amounts in US dollars and to value dollar bank deposits.", unit: "₦", min: 100, max: 100_000 },
   { key: "fxGbp", group: "Money rules", label: "Exchange rate: ₦ per British pound", help: "Same, for British pounds.", unit: "₦", min: 100, max: 100_000 },
   { key: "fxEur", group: "Money rules", label: "Exchange rate: ₦ per euro", help: "Same, for euros.", unit: "₦", min: 100, max: 100_000 },
+  { key: "minStake", group: "Betting limits", label: "Minimum stake", help: "The smallest bet a member can place.", unit: "₦", min: 10, max: 100_000 },
+  { key: "maxStake", group: "Betting limits", label: "Maximum stake", help: "The largest stake on one bet.", unit: "₦", min: 100, max: 100_000_000 },
+  { key: "maxPayout", group: "Betting limits", label: "Maximum payout per bet", help: "A bet that could pay more than this is refused, so one bet can never cost you more.", unit: "₦", min: 1_000, max: 1_000_000_000 },
+  { key: "maxPickLiability", group: "Betting limits", label: "Most you accept to owe on one pick", help: "Real money only. When the open bets on one outcome could already pay this much, new bets on it are refused. 0 = no cap.", unit: "₦", min: 0, max: 10_000_000_000 },
+  { key: "cashOutMargin", group: "Betting limits", label: "Cash-out margin", help: "How much is kept back from the fair value when a member cashes out. 10 means they are offered 90% of what the bet is worth.", unit: "%", min: 0, max: 50 },
+  { key: "welcomeFreeBet", group: "Promotions", label: "Welcome free bet", help: "Given once, after a member's first deposit of at least the online payment minimum. If the free bet wins they keep the winnings, not the stake. 0 = off.", unit: "₦", min: 0, max: 1_000_000 },
+  { key: "freeBetMinOdds", group: "Promotions", label: "Free bet minimum odds", help: "Total odds a bet needs before a free bet can be used on it. Enter the odds times 100: 150 means 1.50.", unit: "odds ×100", min: 101, max: 10_000 },
+  { key: "freeBetDays", group: "Promotions", label: "Free bet lasts", help: "Days before an unused free bet expires.", unit: "days", min: 1, max: 365 },
+  { key: "agentRate", group: "Promotions", label: "Agent commission for new agents", help: "Share of net revenue (stakes less payouts) from the members an agent referred. You can set a different rate for each agent.", unit: "%", min: 0, max: 50 },
   { key: "referralReward", group: "Rewards", label: "Referral reward", help: "Shown to members as what they earn when a friend verifies and deposits.", unit: "₦", min: 0, max: 1_000_000 },
   { key: "signupBonus", group: "Rewards", label: "Welcome bonus for new members", help: "Paid into the Reward wallet once, when someone signs up. Set to 0 to switch it off.", unit: "₦", min: 0, max: 1_000_000 },
   { key: "readPoints", group: "Read & Earn", label: "Points per new article", help: "The default for new posts. You can still set a different number on each post.", unit: "points", min: 1, max: 100 },

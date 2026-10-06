@@ -39,13 +39,13 @@ const builders: Record<string, Builder> = {
     return { head: ["Reference", "Member", "Amount (NGN)", "Method", "Risk", "Status", "Reason", "Requested"], rows: w.map((r) => [r.ref, users.get(r.user_id)?.email ?? "", (r.amount / K).toFixed(2), r.method, r.risk, r.status, r.reason ?? "", r.created_at]) };
   },
   bets: async (since) => {
-    const b = await listAll<{ user_id: string; wallet: string | null; ref: string; stake: number; odds: number; legs: number; status: string; payout: number | null; created_at: string }>("bets", after(since));
+    const b = await listAll<{ user_id: string; wallet: string | null; ref: string; stake: number; odds: number; legs: number; status: string; payout: number | null; created_at: string; boost_bps?: number | null; free_bet_id?: string | null }>("bets", after(since));
     const users = await getMany<{ email: string }>("users", b.map((r) => r.user_id));
     return {
-      head: ["Reference", "Member", "Money", "Picks", "Stake (NGN)", "Odds", "Status", "Paid out (NGN)", "Placed"],
+      head: ["Reference", "Member", "Money", "Picks", "Stake (NGN)", "Odds", "Status", "Paid out (NGN)", "Placed", "Free bet", "Boost %"],
       rows: b
         .sort((x, y) => y.created_at.localeCompare(x.created_at))
-        .map((r) => [r.ref, users.get(r.user_id)?.email ?? "", r.wallet === "real" ? "real" : "demo", r.legs, (r.stake / K).toFixed(2), (r.odds / 100).toFixed(2), r.status, ((r.payout ?? 0) / K).toFixed(2), r.created_at]),
+        .map((r) => [r.ref, users.get(r.user_id)?.email ?? "", r.wallet === "real" ? "real" : "demo", r.legs, (r.stake / K).toFixed(2), (r.odds / 100).toFixed(2), r.status, ((r.payout ?? 0) / K).toFixed(2), r.created_at, r.free_bet_id ? "yes" : "no", ((r.boost_bps ?? 0) / 100).toString()]),
     };
   },
   support: async (since) => {

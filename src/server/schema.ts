@@ -18,15 +18,21 @@ const u = (column: string): Idx => ({ key: `u_${column}`, type: "unique", column
 
 export const tables: Record<string, TableDef> = {
   users: {
-    columns: [s("email", 254, true), s("name", 200, true), s("password_hash", 300, true), s("role", 30, true), s("referral_code", 40, true), s("referred_by", 40), s("currency", 3), s("phone", 20), b("disabled"), d("created_at", true)],
+    columns: [s("email", 254, true), s("name", 200, true), s("password_hash", 300, true), s("role", 30, true), s("referral_code", 40, true), s("referred_by", 40), s("currency", 3), s("phone", 20), b("disabled"), d("created_at", true),
+      // Two-step login (authenticator app). totp_secret is stored encrypted when SECRETS_KEY is set; totp_codes = hashed one-time recovery codes.
+      s("totp_secret", 200), b("totp_on"), i("totp_last"), s("totp_codes", 700),
+      // Agents earn a share (basis points) of the net revenue from the members they referred.
+      b("agent"), i("agent_bps"),
+      // Which alerts the member asked for besides the in-app ones.
+      b("notify_email"), b("notify_sms")],
     indexes: [u("email"), u("referral_code"), k("referred_by"), k("role"), k("phone"), k("created_at")],
   },
   // Row id = SHA-256 of the cookie token, so the raw token is never stored.
   sessions: { columns: [s("user_id", 40, true), d("expires_at", true), s("ip", 64), s("user_agent", 300)], indexes: [k("user_id"), k("expires_at")] },
   login_attempts: { columns: [s("email", 254, true), s("ip", 64), b("success"), d("created_at", true)], indexes: [k("email"), k("ip"), k("created_at")] },
   kyc_submissions: {
-    columns: [s("user_id", 40, true), s("status", 20, true), i("level"), s("id_type", 40), s("id_last4", 8), s("reason", 500), s("reviewed_by", 40), d("reviewed_at"), d("created_at", true)],
-    indexes: [k("user_id"), k("status"), k("created_at")],
+    columns: [s("user_id", 40, true), s("status", 20, true), i("level"), s("id_type", 40), s("id_last4", 8), s("id_hash", 64), s("dob", 10), s("reason", 500), s("reviewed_by", 40), d("reviewed_at"), d("created_at", true)],
+    indexes: [k("user_id"), k("status"), k("created_at"), k("id_hash")],
   },
   // Every money movement. Wallets are separate (funding / reward). Balances are always derived from here.
   ledger_entries: {
@@ -119,7 +125,9 @@ export const tables: Record<string, TableDef> = {
   // ---------- Betting ----------
   // A match members can bet on. status: open (taking bets) | closed (no new bets) | settled | void (postponed / cancelled).
   fixtures: {
-    columns: [s("sport", 30, true), s("league", 100, true), s("home", 100, true), s("away", 100, true), d("starts_at", true), s("status", 10, true), i("home_score"), i("away_score"), b("featured"), s("created_by", 40), d("settled_at"), d("created_at", true)],
+    columns: [s("sport", 30, true), s("league", 100, true), s("home", 100, true), s("away", 100, true), d("starts_at", true), s("status", 10, true), i("home_score"), i("away_score"), b("featured"), s("created_by", 40), d("settled_at"), d("created_at", true),
+      // Live (in-play) betting: bets are taken after kick-off while in_play is on. live_* is the score shown to members during the match.
+      b("in_play"), i("live_home"), i("live_away"), s("live_note", 40)],
     indexes: [k("status"), k("starts_at")],
   },
   // One price per outcome of a market. Row id = sel + fixtureId + market + outcome. Odds are decimal odds x100 (185 = 1.85).
@@ -129,18 +137,42 @@ export const tables: Record<string, TableDef> = {
   },
   // A bet slip. wallet = "real" (Funding wallet) or "demo" (play money). One leg = single, several = accumulator. Odds are the combined decimal odds x100, locked when the bet was placed.
   bets: {
-    columns: [s("wallet", 10), s("user_id", 40, true), s("ref", 40, true), i("stake", true), i("odds", true), i("potential", true), i("legs", true), s("status", 10, true), i("payout"), d("settled_at"), d("created_at", true)],
-    indexes: [u("ref"), k("user_id"), k("status"), k("created_at")],
+    columns: [s("wallet", 10), s("user_id", 40, true), s("ref", 40, true), i("stake", true), i("odds", true), i("potential", true), i("legs", true), s("status", 10, true), i("payout"), d("settled_at"), d("created_at", true),
+      // boost_bps > 0: an accumulator boost applies. free_bet_id: placed with a free bet (winnings only are paid). status also takes "cashed" (cashed out early).
+      i("boost_bps"), s("free_bet_id", 40)],
+    indexes: [u("ref"), k("user_id"), k("status"), k("created_at"), k("settled_at")],
   },
   bet_legs: {
-    columns: [s("bet_id", 40, true), s("user_id", 40, true), s("fixture_id", 40, true), s("selection_id", 80, true), s("market", 10, true), s("outcome", 10, true), s("label", 250, true), i("odds", true), s("status", 10, true), d("created_at", true)],
-    indexes: [k("bet_id"), k("fixture_id"), k("status"), k("user_id")],
+    columns: [s("bet_id", 40, true), s("user_id", 40, true), s("fixture_id", 40, true), s("selection_id", 80, true), s("market", 10, true), s("outcome", 10, true), s("label", 250, true), i("odds", true), s("status", 10, true), d("created_at", true), b("live")],
+    indexes: [k("bet_id"), k("fixture_id"), k("status"), k("user_id"), k("selection_id")],
   },
   // Demo (play-money) balance, kept apart from ledger_entries so it can never mix with real money. Balance = sum of amount.
   play_entries: {
     columns: [s("user_id", 40, true), i("amount", true), s("kind", 20, true), s("ref", 40, true), s("description", 300, true), d("created_at", true)],
     indexes: [k("user_id"), k("created_at")],
   },
+  // A free bet: a stake the house pays for. Winnings are paid, the stake is not. status: available | used | expired | cancelled.
+  free_bets: {
+    columns: [s("user_id", 40, true), i("amount", true), s("status", 10, true), i("min_odds", true), d("expires_at", true), s("source", 20, true), s("note", 200), s("bet_id", 40), s("granted_by", 40), d("created_at", true)],
+    indexes: [k("user_id"), k("status"), k("expires_at")],
+  },
+  // A shared bet slip. Row id = the booking code. picks = JSON list of selection ids. Anyone with the code can load the same picks.
+  bookings: { columns: [t("picks", true), s("created_by", 40), i("uses"), d("created_at", true)], indexes: [k("created_at")] },
+  // Safer-gambling settings a member chose for themselves. Row id = user id. Amounts are kobo; empty = no limit.
+  // pending = JSON of increases waiting out the 24-hour cooling-off. exclude_* = time-out or self-exclusion (no betting or deposits until then).
+  rg_limits: {
+    columns: [i("deposit_day"), i("deposit_week"), i("deposit_month"), i("stake_day"), i("loss_week"), t("pending"), d("exclude_until"), s("exclude_kind", 12), d("updated_at", true)],
+    indexes: [k("exclude_until")],
+  },
+  // Sign-in waiting for its two-step code. Row id = SHA-256 of the cookie token. Short-lived, limited attempts.
+  login_challenges: { columns: [s("user_id", 40, true), d("expires_at", true), i("attempts"), s("ip", 64)], indexes: [k("expires_at")] },
+  // Commission paid to an agent for one calendar month. Row id = ac + agent id + YYYYMM, so a month can only be paid once.
+  agent_payouts: {
+    columns: [s("agent_id", 40, true), s("period", 7, true), i("players", true), i("staked", true), i("paid_out", true), i("net", true), i("bps", true), i("amount", true), s("paid_by", 40), d("created_at", true)],
+    indexes: [k("agent_id"), k("period")],
+  },
+  // Browsers that asked for push alerts. Row id = hash of the endpoint.
+  push_subscriptions: { columns: [s("user_id", 40, true), t("endpoint", true), s("p256dh", 200, true), s("auth", 100, true), d("created_at", true)], indexes: [k("user_id")] },
   // Admin-uploaded photos. Small (4 MB max each) and few, so they live in the database and are served at /media/<id>.
   media: { columns: [s("name", 200, true), s("mime", 40, true), i("size", true), by("data", true), d("created_at", true)], indexes: [k("created_at")] },
   locks: { columns: [s("owner", 40, true), d("expires_at", true)], indexes: [k("expires_at")] },

@@ -8,6 +8,7 @@ import { requireUser } from "@/server/auth";
 import { initializeTransaction, paystackEnabled } from "@/server/paystack";
 import { settleCardPayment } from "@/server/payments";
 import { getSettings } from "@/server/settings";
+import { rgDepositBlock } from "@/server/rg";
 
 
 export type CardPayState = { error?: string } | undefined;
@@ -21,6 +22,10 @@ export async function startCardPayment(_prev: CardPayState, form: FormData): Pro
   const naira = Number(text);
   const cfg = await getSettings();
   if (naira < cfg.cardMin || naira > cfg.cardMax) return { error: `You can pay between ${cfg.cardMin.toLocaleString("en-NG")} and ${cfg.cardMax.toLocaleString("en-NG")} naira at a time.` };
+
+  // Limits and breaks the member set for themselves (Safer Gambling).
+  const blocked = await rgDepositBlock(user.id, Math.round(naira * 100));
+  if (blocked) return { error: blocked };
 
   const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
   if ((await count("card_payments", [Q.equal("user_id", user.id), Q.gt("created_at", hourAgo)])) >= 10) return { error: "Too many payment attempts. Please wait a little and try again." };

@@ -52,6 +52,9 @@ export default async function AdminMemberPage({ params }: PageProps<"/admin/user
         <div className="flex flex-wrap items-center gap-2">
           {m.role !== "user" && <StatusBadge tone="info">{roleLabel[m.role]}</StatusBadge>}
           <StatusBadge tone={tone}>KYC: {kycLabel}{m.kyc.status === "verified" ? ` · Level ${m.kyc.level}` : ""}</StatusBadge>
+          {m.agentBps !== null && <StatusBadge tone="info">Agent · {m.agentBps / 100}%</StatusBadge>}
+          {m.twoStep && <StatusBadge tone="success">Two-step login</StatusBadge>}
+          {m.onBreak && <StatusBadge tone="warning">{m.onBreak.kind === "exclusion" ? "Self-excluded" : "Time-out"} until {m.onBreak.until}</StatusBadge>}
           {m.suspended && <StatusBadge tone="danger">Suspended</StatusBadge>}
         </div>
       </Card>
@@ -79,6 +82,7 @@ export default async function AdminMemberPage({ params }: PageProps<"/admin/user
             role={m.role}
             suspended={m.suspended}
             sessions={m.activeSessions}
+            twoStep={m.twoStep}
             isSelf={m.id === admin.id}
             canManage={canManage}
             canChangeRole={can(admin.role, "roles.manage")}

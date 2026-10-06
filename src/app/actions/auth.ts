@@ -5,12 +5,13 @@ import { formatMoney } from "@/lib/format";
 import { alertAdmins } from "@/server/telegram";
 import { normalizePhone } from "@/lib/phone";
 import { redirect } from "next/navigation";
-import { isConflict, first, newId, nowIso, op, Q, transact } from "@/server/appwrite";
+import { isConflict, first, get, newId, nowIso, op, Q, transact, update } from "@/server/appwrite";
 import { audit, auditOp } from "@/server/audit";
-import { clientIp, createSession, destroySession, findUserByEmail, isRateLimited, recordLoginAttempt } from "@/server/auth";
+import { clientIp, clearChallenge, createChallenge, createSession, destroySession, findUserByEmail, isRateLimited, MAX_CODE_ATTEMPTS, readChallenge, recordLoginAttempt } from "@/server/auth";
+import { checkSecondFactor } from "@/server/twostep";
 import { passwordProblem } from "@/lib/password";
 import { hashPassword, UNUSABLE_HASH, verifyPassword } from "@/server/password";
-import { isAdminRole } from "@/server/rbac";
+import { isAdminRole, type Role } from "@/server/rbac";
 import { getSettings } from "@/server/settings";
 
 export type AuthState = { error?: string; fields?: Record<string, string> } | undefined;
@@ -40,6 +41,13 @@ export async function signIn(_prev: AuthState, form: FormData): Promise<AuthStat
   const ok = verifyPassword(password, user?.password_hash ?? UNUSABLE_HASH) && !!user && !user.disabled;
   await recordLoginAttempt(email, ip, ok);
   if (!ok || !user) return { error: "Email or password is incorrect.", fields };
+
+  // Two-step login: the password alone doesn't sign this account in. Ask for the code on the next screen.
+  if (user.totp_on) {
+    await createChallenge(user.$id);
+    const next = safeNext(form.get("next"));
+    redirect(next ? `/sign-in/verify?next=${encodeURIComponent(next)}` : "/sign-in/verify");
+  }
 
   await createSession(user.$id);
   await audit({ actor: { id: user.$id, name: user.name, role: user.role }, action: isAdminRole(user.role) ? "signed in to Admin Centre" : "signed in", ip });
@@ -125,6 +133,38 @@ export async function signUp(_prev: AuthState, form: FormData): Promise<AuthStat
 
   await createSession(id);
   redirect("/dashboard");
+}
+
+/** Second step of signing in: the 6-digit code from the authenticator app, or a recovery code. Five tries, then start again. */
+export async function verifySignInCode(_prev: AuthState, form: FormData): Promise<AuthState> {
+  const code = String(form.get("code") ?? "").trim();
+  const challenge = await readChallenge();
+  if (!challenge) {
+    await clearChallenge();
+    redirect("/sign-in?expired=1");
+  }
+  const user = await get<{ email: string; name: string; role: Role; disabled: boolean | null }>("users", challenge.userId);
+  if (!user || user.disabled) {
+    await clearChallenge(challenge.id);
+    redirect("/sign-in");
+  }
+  const ip = await clientIp();
+  const ok = code.length > 0 && (await checkSecondFactor(challenge.userId, code));
+  await recordLoginAttempt(user.email, ip, ok);
+  if (!ok) {
+    const attempts = challenge.attempts + 1;
+    await update("login_challenges", challenge.id, { attempts }).catch(() => {});
+    if (attempts >= MAX_CODE_ATTEMPTS) {
+      await clearChallenge(challenge.id);
+      alertAdmins("Sign-in blocked", `Too many wrong two-step codes for ${user.email}`);
+      redirect("/sign-in?expired=1");
+    }
+    return { error: `That code isn't right. Enter the newest 6-digit code from your authenticator app, or one of your recovery codes. ${MAX_CODE_ATTEMPTS - attempts} ${MAX_CODE_ATTEMPTS - attempts === 1 ? "try" : "tries"} left.` };
+  }
+  await clearChallenge(challenge.id);
+  await createSession(challenge.userId);
+  await audit({ actor: { id: challenge.userId, name: user.name, role: user.role }, action: isAdminRole(user.role) ? "signed in to Admin Centre (two-step)" : "signed in (two-step)", ip });
+  redirect(safeNext(form.get("next")) ?? (isAdminRole(user.role) ? "/admin" : "/dashboard"));
 }
 
 export async function signOut() {

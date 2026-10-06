@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { fieldClass } from "@/components/landing/AuthForm";
 import { useFormAction } from "@/lib/useFormAction";
 
-export function WithdrawForm({ disabledReason }: { disabledReason?: string }) {
+export function WithdrawForm({ disabledReason, twoStep }: { disabledReason?: string; twoStep?: boolean }) {
   const [state, onSubmit, pending] = useFormAction<WithdrawRequestState>(requestWithdrawal);
   const formRef = useRef<HTMLFormElement>(null);
   const [method, setMethod] = useState("Bank transfer");
@@ -70,6 +70,13 @@ export function WithdrawForm({ disabledReason }: { disabledReason?: string }) {
           Account name
           <input name="accountName" required maxLength={150} className={fieldClass} placeholder="As your bank shows it" autoComplete="off" />
           <span className="text-xs font-normal text-muted">Must be an account in your own name.</span>
+        </label>
+      )}
+      {twoStep && (
+        <label className="flex flex-col gap-1.5 text-sm font-semibold">
+          Code from your authenticator app
+          <input name="code" required autoComplete="one-time-code" maxLength={20} className={`${fieldClass} font-mono tracking-widest`} placeholder="123456" />
+          <span className="text-xs font-normal text-muted">Two-step login is on, so every withdrawal needs a fresh code.</span>
         </label>
       )}
       <Button type="submit" disabled={pending} className="hover:scale-100">

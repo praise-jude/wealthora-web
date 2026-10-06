@@ -8,7 +8,7 @@ const field = "h-9 rounded-md border border-line bg-field px-2 text-[13px] text-
 export function KycReviewRow({
   submission,
 }: {
-  submission: { id: string; seq: string; user_id: string; user_seq: string; name: string; email: string; id_type: string; id_last4: string; submitted: string };
+  submission: { id: string; seq: string; user_id: string; user_seq: string; name: string; email: string; id_type: string; id_last4: string; dob: string | null; submitted: string };
 }) {
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +38,7 @@ export function KycReviewRow({
           {s.name} <span className="font-mono text-xs font-normal text-muted">USR-{s.user_seq} · KYC-{s.seq}</span>
         </span>
         <span className="text-xs text-muted">
-          {s.email} · {s.id_type} ending {s.id_last4} · submitted {s.submitted}
+          {s.email} · {s.id_type} ending {s.id_last4} · {s.dob ? `born ${s.dob}` : "no date of birth given"} · submitted {s.submitted}
         </span>
       </div>
       {done ? (

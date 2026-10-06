@@ -4,6 +4,8 @@ import { formatMoney } from "@/lib/format";
 import { first, isConflict, newId, nowIso, op, Q, transact, withLock } from "./appwrite";
 import { auditOp } from "./audit";
 import { verifyTransaction } from "./paystack";
+import { grantWelcomeFreeBet } from "./promos";
+import { getSettings } from "./settings";
 
 const K = 100;
 
@@ -53,6 +55,8 @@ export async function settleCardPayment(reference: string): Promise<SettleOutcom
       throw e;
     }
     await rewardReferrerIfEligible(fresh.user_id);
+    const cfg = await getSettings().catch(() => null);
+    if (cfg) await grantWelcomeFreeBet(fresh.user_id, { amount: cfg.welcomeFreeBet * K, minOdds: cfg.freeBetMinOdds, days: cfg.freeBetDays, minDeposit: cfg.cardMin * K });
     return "credited";
   });
 }

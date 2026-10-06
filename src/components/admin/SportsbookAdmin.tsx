@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createFixtureAction, fixtureCommand, settleFixtureAction, updateOddsAction, type SportsbookState } from "@/app/actions/sportsbook";
+import { createFixtureAction, fixtureCommand, liveScoreAction, settleFixtureAction, updateOddsAction, type SportsbookState } from "@/app/actions/sportsbook";
 import { formatOdds, MARKETS, SPORTS } from "@/lib/betting";
 import { useFormAction } from "@/lib/useFormAction";
 
@@ -99,22 +99,35 @@ export function NewFixtureForm() {
   );
 }
 
-type Controls = { id: string; status: string; started: boolean; openLegs: number; prices: Record<string, { odds: number }> };
+type Controls = {
+  id: string; status: string; started: boolean; openLegs: number; prices: Record<string, { odds: number }>;
+  /** Live betting is switched on for this fixture. */
+  inPlay: boolean;
+  /** Live betting is on, the match has kicked off and its time limit hasn't passed. */
+  liveOpen: boolean;
+  liveHome: number | null; liveAway: number | null; liveNote: string | null;
+};
 
-/** Per-fixture controls: change odds, stop/resume betting, enter the result, or cancel. Every action is audit-logged. */
-export function FixtureControls({ id, status, started, openLegs, prices }: Controls) {
+/** Per-fixture controls: change odds, stop/resume betting, live betting, enter the result, or cancel. Every action is audit-logged. */
+export function FixtureControls({ id, status, started, openLegs, prices, inPlay, liveOpen, liveHome, liveAway, liveNote }: Controls) {
   const router = useRouter();
-  const [panel, setPanel] = useState<"" | "odds" | "settle">("");
+  const [panel, setPanel] = useState<"" | "odds" | "settle" | "live">("");
   const [busy, setBusy] = useState(false);
   const [quick, setQuick] = useState<SportsbookState>(undefined);
   const [oddsState, onOdds, oddsPending] = useFormAction<SportsbookState>(updateOddsAction.bind(null, id));
   const [settleState, onSettle, settlePending] = useFormAction<SportsbookState>(settleFixtureAction.bind(null, id));
+  const [liveState, onLive, livePending] = useFormAction<SportsbookState>(liveScoreAction.bind(null, id));
   useEffect(() => {
-    if (oddsState?.success || settleState?.success) router.refresh();
-  }, [oddsState, settleState, router]);
+    if (oddsState?.success || settleState?.success || liveState?.success) router.refresh();
+  }, [oddsState, settleState, liveState, router]);
 
-  async function run(command: "close" | "open" | "void" | "finish") {
+  async function run(command: "close" | "open" | "void" | "finish" | "live_on" | "live_off") {
     if (command === "void" && !window.confirm("Cancel this fixture? Every pick on it becomes void and single bets are refunded. This can't be undone.")) return;
+    if (
+      command === "live_on" &&
+      !window.confirm("Turn on live betting for this match?\n\nBets will be taken DURING the match. Someone must watch it the whole time: enter each goal straight away (that pauses betting), update the odds, then resume. If nobody is watching, members can bet on things that already happened.")
+    )
+      return;
     setBusy(true);
     const r = await fixtureCommand(id, command);
     setBusy(false);
@@ -138,14 +151,24 @@ export function FixtureControls({ id, status, started, openLegs, prices }: Contr
   return (
     <div className="flex w-full flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        {!started && (
+        {(!started || liveOpen) && (
           <button type="button" className={btn} onClick={() => setPanel(panel === "odds" ? "" : "odds")}>
             Change odds
           </button>
         )}
-        {!started && (
+        {(!started || liveOpen) && (
           <button type="button" disabled={busy} className={btn} onClick={() => run(status === "open" ? "close" : "open")}>
-            {status === "open" ? "Stop betting" : "Resume betting"}
+            {status === "open" ? (started ? "Pause betting" : "Stop betting") : "Resume betting"}
+          </button>
+        )}
+        {(!started || liveOpen) && (
+          <button type="button" disabled={busy} className={btn} onClick={() => run(inPlay ? "live_off" : "live_on")}>
+            {inPlay ? "Turn off live betting" : "Allow live betting"}
+          </button>
+        )}
+        {liveOpen && (
+          <button type="button" className={btn} onClick={() => setPanel(panel === "live" ? "" : "live")}>
+            Live score
           </button>
         )}
         {started && (
@@ -164,6 +187,31 @@ export function FixtureControls({ id, status, started, openLegs, prices }: Contr
           <OddsInputs current={prices} />
           <button type="submit" disabled={oddsPending} className={primary}>
             {oddsPending ? "Saving…" : "Save odds"}
+          </button>
+        </form>
+      )}
+      {panel === "live" && (
+        <form onSubmit={onLive} className="flex flex-col gap-3 rounded-lg bg-field p-4">
+          <Feedback state={liveState} />
+          <p className="m-0 text-xs leading-relaxed text-muted">
+            The score right now, shown to members. Saving a new score pauses betting on this match: change the odds, then press Resume betting. This is not the final result and pays nothing.
+          </p>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className={label}>
+              Home
+              <input name="home" inputMode="numeric" required maxLength={3} defaultValue={liveHome ?? 0} className={`${input} w-20`} autoComplete="off" />
+            </label>
+            <label className={label}>
+              Away
+              <input name="away" inputMode="numeric" required maxLength={3} defaultValue={liveAway ?? 0} className={`${input} w-20`} autoComplete="off" />
+            </label>
+            <label className={label}>
+              Minute or period (optional)
+              <input name="note" maxLength={40} defaultValue={liveNote ?? ""} placeholder="63'" className={`${input} w-40`} autoComplete="off" />
+            </label>
+          </div>
+          <button type="submit" disabled={livePending} className={primary}>
+            {livePending ? "Saving…" : "Save live score"}
           </button>
         </form>
       )}

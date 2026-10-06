@@ -45,7 +45,7 @@ export function CreateAdminForm() {
             <option value="support_admin">Support Admin</option>
             <option value="kyc_admin">KYC Admin</option>
             <option value="finance_admin">Finance Admin</option>
-            <option value="investment_admin">Investment Admin</option>
+            <option value="investment_admin">Sportsbook Admin</option>
             <option value="super_admin">Super Admin</option>
           </select>
         </label>

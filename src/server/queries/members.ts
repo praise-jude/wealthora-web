@@ -15,6 +15,9 @@ export type UserRow = {
   phone?: string | null;
   disabled: boolean | null;
   created_at: string;
+  totp_on?: boolean | null;
+  agent?: boolean | null;
+  agent_bps?: number | null;
 };
 
 export type MemberFilter = "all" | "members" | "admins" | "suspended";
@@ -77,6 +80,11 @@ export type MemberDetail = {
   phone: string | null;
   referredBy: string | null;
   suspended: boolean;
+  twoStep: boolean;
+  /** A time-out or self-exclusion the member started, while it is running. */
+  onBreak: { kind: "timeout" | "exclusion"; until: string } | null;
+  /** Commission rate in basis points when this member is an agent, otherwise null. */
+  agentBps: number | null;
   createdAt: string;
   kyc: { status: KycStatus; level: number; reason: string | null };
   balances: { funding: number; reward: number; rewardPending: number };
@@ -102,6 +110,8 @@ export async function memberDetail(id: string): Promise<MemberDetail | null> {
   const rewardPending = ledger.filter((r) => r.wallet === "reward" && r.amount > 0 && (r.status === "pending" || r.status === "processing")).reduce((s, r) => s + r.amount, 0);
   const referrer = u.referred_by ? await getMany<{ name: string }>("users", [u.referred_by]) : new Map();
   const k = kyc.rows[0];
+  const rg = await get<{ exclude_until: string | null; exclude_kind: string | null }>("rg_limits", id);
+  const onBreak = rg?.exclude_until && new Date(rg.exclude_until).getTime() > Date.now() ? { kind: rg.exclude_kind === "exclusion" ? ("exclusion" as const) : ("timeout" as const), until: formatDateTime(rg.exclude_until) } : null;
   return {
     id: u.$id,
     number: u.$sequence,
@@ -112,6 +122,9 @@ export async function memberDetail(id: string): Promise<MemberDetail | null> {
     phone: u.phone ?? null,
     referredBy: u.referred_by ? ((referrer.get(u.referred_by) as { name: string } | undefined)?.name ?? "Unknown") : null,
     suspended: !!u.disabled,
+    twoStep: !!u.totp_on,
+    onBreak,
+    agentBps: u.agent ? (u.agent_bps ?? 0) : null,
     createdAt: formatDateTime(u.created_at),
     kyc: k ? { status: k.status, level: k.level ?? 1, reason: k.reason } : { status: "not_started", level: 0, reason: null },
     balances: { funding: funding / K, reward: reward / K, rewardPending: rewardPending / K },

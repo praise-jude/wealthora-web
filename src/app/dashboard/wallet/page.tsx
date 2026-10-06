@@ -55,7 +55,7 @@ export default async function WalletPage({ searchParams }: PageProps<"/dashboard
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,380px),1fr))] gap-4">
         <Card id="withdraw" className="flex flex-col gap-4 p-[22px]">
           <CardTitle>Withdraw</CardTitle>
-          <WithdrawForm disabledReason={kyc.status !== "verified" ? "Withdrawals unlock once your KYC is verified. Complete verification from your Profile." : undefined} />
+          <WithdrawForm twoStep={user.twoStep} disabledReason={kyc.status !== "verified" ? "Withdrawals unlock once your KYC is verified. Complete verification from your Profile." : undefined} />
         </Card>
       </div>
 

@@ -6,9 +6,10 @@ import { formatMoney } from "@/lib/format";
 import type { Risk, WithdrawalStatus } from "@/lib/types";
 import { get, isConflict, newId, nowIso, op, transact, withLock, type Op } from "@/server/appwrite";
 import { auditOp } from "@/server/audit";
-import { clientIp, requireAdmin, requireUser } from "@/server/auth";
+import { clientIp, isRateLimited, recordLoginAttempt, requireAdmin, requireUser } from "@/server/auth";
 import { getSettings } from "@/server/settings";
 import { fundingBalance, kycOf } from "@/server/queries/dashboard";
+import { checkSecondFactor } from "@/server/twostep";
 
 const K = 100;
 
@@ -116,6 +117,13 @@ export async function requestWithdrawal(_prev: WithdrawRequestState, form: FormD
   }
   const fullDestination = method === "Bank transfer" ? `${bankName} · ${destination} · ${accountName}` : `TRC-20 · ${destination}`;
   const ip = await clientIp();
+  // An account with two-step login needs a fresh code for every withdrawal, so a stolen session alone can't take money out.
+  if (user.twoStep) {
+    if (await isRateLimited(user.email, ip)) return { error: "Too many wrong codes. Please wait 15 minutes and try again." };
+    const ok = await checkSecondFactor(user.id, String(form.get("code") ?? ""));
+    await recordLoginAttempt(user.email, ip, ok);
+    if (!ok) return { error: "Enter the newest 6-digit code from your authenticator app to confirm this withdrawal." };
+  }
 
   // Serialise per user so two simultaneous requests can't both spend the same balance.
   return withLock(`funding:${user.id}`, async (): Promise<WithdrawRequestState> => {

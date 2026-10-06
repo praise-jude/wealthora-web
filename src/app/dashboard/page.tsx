@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { FaArrowDown, FaArrowRotateLeft, FaArrowUp, FaBitcoin, FaBookOpen, FaBuilding, FaFutbol, FaGift, FaPlus, FaReceipt, FaTicket, FaUserPlus, FaWallet } from "react-icons/fa6";
 import { InviteCard } from "@/components/dashboard/InviteCard";
 import { KycBanner } from "@/components/dashboard/KycBanner";
+import { RgNotice } from "@/components/dashboard/RgNotice";
 import { ButtonLink } from "@/components/ui/Button";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -13,6 +14,8 @@ import { formatMoney, formatSigned } from "@/lib/format";
 import type { TxKind, TxStatus } from "@/lib/types";
 import { requireUser } from "@/server/auth";
 import { listBets, playBalance } from "@/server/betting";
+import { listFreeBets } from "@/server/promos";
+import { getRg } from "@/server/rg";
 import { getSettings } from "@/server/settings";
 import { getDashboardData } from "@/server/queries/dashboard";
 
@@ -38,7 +41,8 @@ const txStatusColor: Record<TxStatus, string> = {
 export default async function DashboardPage() {
   const user = await requireUser();
   const real = (await getSettings()).realBetting;
-  const [d, demo, bets] = await Promise.all([getDashboardData(user), real ? Promise.resolve(0) : playBalance(user.id), listBets(user.id, 50)]);
+  const [d, demo, bets, rg, freeBets] = await Promise.all([getDashboardData(user), real ? Promise.resolve(0) : playBalance(user.id), listBets(user.id, 50), getRg(user.id), listFreeBets(user.id)]);
+  const freeReady = freeBets.filter((f) => f.status === "available");
   const openBets = bets.filter((b) => b.status === "open");
   const cur = d.currency;
 
@@ -46,6 +50,23 @@ export default async function DashboardPage() {
     <>
       <h1 className="sr-only">Dashboard</h1>
       <KycBanner status={d.user.kycStatus} reason={d.user.kycReason} />
+      <RgNotice until={rg.excludeUntil} kind={rg.excludeKind} />
+      {freeReady.length > 0 && !rg.excluded && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success/30 bg-success-tint px-5 py-4">
+          <div className="flex items-center gap-3">
+            <FaGift className="flex-none text-xl text-success" aria-hidden />
+            <div className="flex flex-col">
+              <span className="text-sm font-bold">
+                You have {freeReady.length === 1 ? `a ${formatMoney(freeReady[0]!.amount / K)} free bet` : `${freeReady.length} free bets`} to use
+              </span>
+              <span className="text-[13px] text-body">Choose it under &quot;Pay with&quot; in your bet slip. If it wins you keep the winnings.</span>
+            </div>
+          </div>
+          <Link href="/dashboard/sports" className="text-sm font-semibold">
+            Use it →
+          </Link>
+        </div>
+      )}
 
       {/* Balances. Wallets stay visually separate. */}
       <section aria-label="Balances" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-4">

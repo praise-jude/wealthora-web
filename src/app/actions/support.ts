@@ -2,8 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { SUPPORT_CATEGORIES } from "@/lib/support";
-import { count, get, newId, nowIso, op, Q, transact } from "@/server/appwrite";
+import { formatTime } from "@/lib/format";
+import { CHAT_CATEGORY, SUPPORT_CATEGORIES } from "@/lib/support";
+import { count, first, get, listAll, newId, nowIso, op, Q, transact } from "@/server/appwrite";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireAdmin, requireUser } from "@/server/auth";
 
@@ -83,4 +84,58 @@ export async function setTicketStatus(id: string, status: "open" | "closed"): Pr
   revalidatePath(`/admin/support/${id}`);
   revalidatePath("/admin/support");
   return { success: "Updated." };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Live chat (the bubble on every dashboard page). A chat is a support request in the "Live chat" category, so the team
+// answers it from Admin → Support like any other, and the member keeps the whole conversation.
+// ---------------------------------------------------------------------------------------------------------------
+export type ChatMessage = { id: string; mine: boolean; body: string; time: string };
+export type ChatView = { ticketId: string | null; messages: ChatMessage[]; error?: string };
+
+async function openChat(userId: string) {
+  return first<Ticket>("support_tickets", [Q.equal("user_id", userId), Q.equal("category", CHAT_CATEGORY), Q.notEqual("status", "closed"), Q.desc("created_at")]);
+}
+
+async function chatMessages(ticketId: string): Promise<ChatMessage[]> {
+  const rows = await listAll<{ author_role: string; body: string; created_at: string }>("ticket_messages", [Q.equal("ticket_id", ticketId), Q.asc("created_at")]);
+  return rows.slice(-100).map((m) => ({ id: m.$id, mine: m.author_role !== "admin", body: m.body, time: formatTime(m.created_at) }));
+}
+
+/** The member's current chat, if they have one. The chat panel calls this every few seconds while it is open. */
+export async function chatFetch(): Promise<ChatView> {
+  const user = await requireUser();
+  const t = await openChat(user.id);
+  return t ? { ticketId: t.$id, messages: await chatMessages(t.$id) } : { ticketId: null, messages: [] };
+}
+
+/** Send a chat message. The first one starts the conversation. */
+export async function chatSend(text: string): Promise<ChatView> {
+  const user = await requireUser();
+  const body = typeof text === "string" ? text.trim() : "";
+  const current = await openChat(user.id);
+  const fail = async (error: string): Promise<ChatView> => ({ ticketId: current?.$id ?? null, messages: current ? await chatMessages(current.$id) : [], error });
+  if (body.length < 1 || body.length > 2000) return fail("Write a message of up to 2,000 characters.");
+  // Stops a stuck key or a script flooding the team.
+  const recent = await count("ticket_messages", [Q.equal("author_id", user.id), Q.gt("created_at", new Date(Date.now() - 10 * 60_000).toISOString())]);
+  if (recent >= 30) return fail("You're sending messages very quickly. Give us a moment to reply.");
+
+  const now = nowIso();
+  let id = current?.$id;
+  if (id) {
+    await transact([
+      op.create("ticket_messages", newId(), { ticket_id: id, author_id: user.id, author_role: "member", body, created_at: now }),
+      op.update("support_tickets", id, { status: "open", last_from: "member", updated_at: now }),
+    ]);
+  } else {
+    id = newId();
+    await transact([
+      op.create("support_tickets", id, { user_id: user.id, subject: `Live chat with ${user.name}`.slice(0, 150), status: "open", category: CHAT_CATEGORY, last_from: "member", updated_at: now, created_at: now }),
+      op.create("ticket_messages", newId(), { ticket_id: id, author_id: user.id, author_role: "member", body, created_at: now }),
+      auditOp({ actor: user, action: "started a live chat with support", target: id, ip: await clientIp() }),
+    ]);
+  }
+  revalidatePath("/admin/support");
+  revalidatePath(`/admin/support/${id}`);
+  return { ticketId: id, messages: await chatMessages(id) };
 }

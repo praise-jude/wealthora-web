@@ -8,6 +8,7 @@ import { clientIp, findUserByEmail, requireAdmin, revokeSessionOps } from "@/ser
 import { hashPassword } from "@/server/password";
 import { isAdminRole, type Role } from "@/server/rbac";
 import type { UserRow } from "@/server/queries/members";
+import { clearTwoStep } from "@/server/twostep";
 
 export type MemberActionState = { error?: string; success?: string } | undefined;
 
@@ -76,6 +77,29 @@ export async function signOutMember(_prev: MemberActionState, form: FormData): P
   await transact([...ops, auditOp({ actor: admin, action: `signed ${t.u.email} out of all devices`, target: t.id, ip: await clientIp() })]);
   revalidatePath("/admin/users", "layout");
   return { success: `Signed out of ${ops.length} device${ops.length > 1 ? "s" : ""}.` };
+}
+
+/**
+ * Turn off a member's two-step login when they have lost their phone and their recovery codes. Check who they are first
+ * (for example against their KYC details): after this, their password alone signs them in. They are signed out everywhere.
+ */
+export async function resetTwoStep(_prev: MemberActionState, form: FormData): Promise<MemberActionState> {
+  const admin = await requireAdmin("users.manage");
+  const t = await target(form);
+  if (!t) return { error: "Member not found." };
+  const reason = String(form.get("reason") ?? "").trim();
+  if (reason.length < 5 || reason.length > 300) return { error: "Say how you checked it is really them (5–300 characters). It's stored in the audit log." };
+  const why = blocked(admin, t);
+  if (why) return { error: why };
+  if (t.u.role !== "user" && admin.role !== "super_admin") return { error: "Only a super admin can reset two-step login for an admin account." };
+  await clearTwoStep(t.id);
+  await transact([
+    ...(await revokeSessionOps(t.id)),
+    op.create("notifications", newId(), { user_id: t.id, title: "Two-step login was reset", body: "Our team turned off two-step login on your account at your request. Sign in with your password and set it up again in Settings. If you didn't ask for this, contact support now.", read_at: null, created_at: nowIso() }),
+    auditOp({ actor: admin, action: `reset two-step login for ${t.u.email}`, target: t.id, reason, ip: await clientIp() }),
+  ]);
+  revalidatePath("/admin/users", "layout");
+  return { success: "Two-step login is off for this account and they have been signed out. Ask them to set it up again." };
 }
 
 export async function renameMember(_prev: MemberActionState, form: FormData): Promise<MemberActionState> {

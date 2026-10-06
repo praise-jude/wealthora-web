@@ -26,8 +26,8 @@ export default async function AdminFraudPage({ searchParams }: PageProps<"/admin
     <>
       <Card className="flex flex-col gap-3 p-5">
         <p className="m-0 max-w-3xl text-sm leading-relaxed text-body">
-          Alerts are signals, not verdicts: several people can share a home, office or mobile network. Check the account, then confirm or dismiss with a note. The checks look for accounts sharing a sign-in address and for a referrer and the person they referred
-          signing in from the same address.
+          Alerts are signals, not verdicts: several people can share a home, office or mobile network. Check the account, then confirm or dismiss with a note. The checks look for accounts sharing a sign-in address, a referrer and the person they referred signing in from the same address, very high win rates, winning live bets, and money deposited then withdrawn with little
+          betting. An ID already used on another account is flagged the moment it is submitted.
         </p>
         <RunChecksButton />
       </Card>
@@ -53,7 +53,7 @@ export default async function AdminFraudPage({ searchParams }: PageProps<"/admin
             {flags.map((f) => (
               <li key={f.id} className="flex flex-col gap-2 border-t border-line-soft py-3.5 first:border-t-0">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                  <StatusBadge tone={f.status === "open" ? "warning" : f.status === "confirmed" ? "danger" : "neutral"}>{f.kind.replace("_", "-")}</StatusBadge>
+                  <StatusBadge tone={f.status === "open" ? "warning" : f.status === "confirmed" ? "danger" : "neutral"}>{f.kind.replaceAll("_", " ")}</StatusBadge>
                   <span className="min-w-0 flex-1 basis-60 text-sm">{f.detail}</span>
                   <span className="text-xs text-muted">{f.when}</span>
                 </div>

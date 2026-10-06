@@ -10,3 +10,13 @@ export function emitAudit(data: Record<string, unknown>): void {
     .then((m) => m.forwardAudit(data))
     .catch(() => {});
 }
+
+/**
+ * The same bridge for member notifications: each one written to the database is also offered to the member's chosen alert
+ * channels (push, email, SMS). Loaded lazily and best-effort, after the response has been sent.
+ */
+export function emitNotifications(rows: Record<string, unknown>[]): void {
+  import("./notify")
+    .then((m) => m.deliverLater(rows))
+    .catch(() => {});
+}

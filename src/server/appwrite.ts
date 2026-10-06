@@ -285,6 +285,12 @@ export const setAuditEmitter = (fn: (data: Record<string, unknown>) => void) => 
   auditEmitter = fn;
 };
 
+/** Set by the web app (audit.ts) so new in-app notifications can also go out as push, email or SMS alerts. Scripts never set it. */
+let notifyEmitter: ((rows: Record<string, unknown>[]) => void) | null = null;
+export const setNotifyEmitter = (fn: (rows: Record<string, unknown>[]) => void) => {
+  notifyEmitter = fn;
+};
+
 /**
  * Apply all operations atomically (all succeed or none do). A duplicate row id or unique value makes the whole thing fail
  * with a 409, which callers treat as "already done / concurrent change".
@@ -311,6 +317,10 @@ export async function transact(ops: Op[]): Promise<void> {
     mapError(e);
   }
   for (const o of ops) if (o.table === "audit_log" && o.action === "create") auditEmitter?.(o.data ?? {});
+  if (notifyEmitter) {
+    const notes = ops.filter((o) => o.table === "notifications" && o.action === "create").map((o) => o.data ?? {});
+    if (notes.length) notifyEmitter(notes);
+  }
 }
 
 export const op = {

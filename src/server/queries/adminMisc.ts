@@ -102,3 +102,22 @@ export async function referralsOverview() {
     top: top.map(([u, c]) => ({ id: u, name: users.get(u)?.name ?? "Unknown", email: users.get(u)?.email ?? "", code: users.get(u)?.referral_code ?? "", ...c })),
   };
 }
+
+// ---------------- Free bets ----------------
+export async function freeBetsOverview() {
+  const { rows } = await list<{ user_id: string; amount: number; status: string; min_odds: number; expires_at: string; source: string; note: string | null; created_at: string }>("free_bets", [Q.desc("created_at"), Q.limit(50)]);
+  const users = await getMany<{ name: string; email: string }>("users", rows.map((r) => r.user_id));
+  const now = Date.now();
+  return rows.map((r) => ({
+    id: r.$id,
+    member: users.get(r.user_id)?.name ?? "Unknown",
+    email: users.get(r.user_id)?.email ?? "",
+    amount: r.amount / K,
+    minOdds: (r.min_odds / 100).toFixed(2),
+    status: r.status === "available" && new Date(r.expires_at).getTime() <= now ? "expired" : r.status,
+    source: r.source,
+    note: r.note ?? "",
+    expires: formatDateTime(r.expires_at),
+    when: formatDateTime(r.created_at),
+  }));
+}

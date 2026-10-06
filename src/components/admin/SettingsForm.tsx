@@ -7,7 +7,7 @@ import { SETTING_DEFS, type Settings } from "@/lib/settings";
 import { useFormAction } from "@/lib/useFormAction";
 
 const input = "h-10 w-full rounded-lg border border-line bg-field px-3 text-sm text-ink focus:border-orange focus:outline-none";
-const groups = ["Money rules", "Rewards", "Read & Earn"] as const;
+const groups = ["Money rules", "Betting limits", "Promotions", "Rewards", "Read & Earn"] as const;
 
 /** Edit the platform rules. Only a super admin reaches this screen; the server re-checks everything on save. */
 export function SettingsForm({ values }: { values: Settings }) {
@@ -75,7 +75,7 @@ export function SettingsForm({ values }: { values: Settings }) {
             <strong>Real-money betting.</strong>
             <span className="block text-xs text-muted">
               On: stakes are taken from each member&apos;s Funding wallet and winnings are paid into it, so you owe every winning bet in real money. Off: members bet with demo (play) money only.
-              Bets already placed keep the kind of money they were placed with. Stakes are ₦100 to ₦5,000 and one bet pays at most ₦1,000,000.
+              Bets already placed keep the kind of money they were placed with. Stake and payout limits are under Betting limits above.
             </span>
           </span>
         </label>
@@ -88,6 +88,35 @@ export function SettingsForm({ values }: { values: Settings }) {
             </span>
           </label>
         )}
+      </fieldset>
+
+      <fieldset className="m-0 flex min-w-0 flex-col gap-3 rounded-lg border border-line p-5">
+        <legend className="px-2 text-sm font-bold">Betting features</legend>
+        <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="cashOut" defaultChecked={values.cashOut} className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong>Cash out.</strong>
+            <span className="block text-xs text-muted">Members can settle an open bet early for the amount offered, while betting on its matches is still open. The offer is the bet&apos;s fair value less the cash-out margin.</span>
+          </span>
+        </label>
+        <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="accaBoost" defaultChecked={values.accaBoost} className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong>Accumulator boost.</strong>
+            <span className="block text-xs text-muted">Extra winnings on accumulators: 5 picks +5%, 6 +8%, 7 +10%, 8 +15%, 9 +20%, 10 +25%. Only picks at odds of 1.20 or more count. The boost is paid on winnings, never on the stake.</span>
+          </span>
+        </label>
+      </fieldset>
+
+      <fieldset className="m-0 flex min-w-0 flex-col gap-3 rounded-lg border border-line p-5">
+        <legend className="px-2 text-sm font-bold">Admin security</legend>
+        <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="adminTwoStep" defaultChecked={values.adminTwoStep} className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong>Require two-step login for every admin.</strong>
+            <span className="block text-xs text-muted">Admins who haven&apos;t set it up are sent to their Settings page to do so before they can open the Admin Centre. Set it up on your own account first.</span>
+          </span>
+        </label>
       </fieldset>
 
       <fieldset className="m-0 flex min-w-0 flex-col gap-4 rounded-lg border border-line p-5">

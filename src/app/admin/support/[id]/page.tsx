@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ReplyForm, TicketStatusButton } from "@/components/SupportForms";
+import { AutoRefresh } from "@/components/AutoRefresh";
 import { Thread } from "@/components/Thread";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -22,6 +23,7 @@ export default async function AdminTicketPage({ params }: PageProps<"/admin/supp
       <Link prefetch={false} href="/admin/support" className="w-fit text-sm font-semibold">
         ← All requests
       </Link>
+      {ticket.status !== "closed" && <AutoRefresh />}
       <Card className="flex flex-col gap-4 p-5">
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="m-0 min-w-0 flex-1 basis-60 text-xl font-extrabold">{ticket.subject}</h2>

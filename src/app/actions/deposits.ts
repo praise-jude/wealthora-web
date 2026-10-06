@@ -13,6 +13,8 @@ import { cryptoPairingId, getOrAssignWallet, type WalletRow } from "@/server/que
 import { getSettings } from "@/server/settings";
 import { kycOf } from "@/server/queries/dashboard";
 import { countOpenDeposits } from "@/server/queries/deposits";
+import { grantWelcomeFreeBet } from "@/server/promos";
+import { rgDepositBlock } from "@/server/rg";
 
 const K = 100;
 
@@ -55,6 +57,9 @@ export async function submitCryptoDeposit(_prev: DepositClaimState, form: FormDa
   return withLock(`cdsub:${user.id}`, async (): Promise<DepositClaimState> => {
     const maxOpen = (await getSettings()).maxOpenDeposits;
     if ((await countOpenDeposits(user.id)) >= maxOpen) return { error: `You already have ${maxOpen} deposits waiting for review. Please wait for them to be processed.` };
+    // The naira value isn't known until an admin credits it, so this only stops a member on a break or already at a deposit limit.
+    const blocked = await rgDepositBlock(user.id, null);
+    if (blocked) return { error: blocked };
     const wallet = await getOrAssignWallet(user, assetId);
     if (!wallet) return { error: "This coin isn't available for deposits right now." };
     const id = newId();
@@ -164,7 +169,11 @@ export async function decideCryptoDeposit(form: FormData): Promise<DepositDecisi
       console.error(e);
       return { ok: false, error: "Couldn't save the decision. Nothing was changed. Please try again." };
     }
-    if (result.ok && result.status === "credited") await rewardReferrerIfEligible(d.user_id);
+    if (result.ok && result.status === "credited") {
+      await rewardReferrerIfEligible(d.user_id);
+      const cfg = await getSettings();
+      await grantWelcomeFreeBet(d.user_id, { amount: cfg.welcomeFreeBet * K, minOdds: cfg.freeBetMinOdds, days: cfg.freeBetDays, minDeposit: cfg.cardMin * K });
+    }
     revalidatePath("/admin", "layout");
     revalidatePath("/dashboard", "layout");
     return result;
