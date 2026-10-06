@@ -1,4 +1,5 @@
 import { FaEnvelope, FaFutbol, FaShieldHalved, FaWallet, FaWhatsapp } from "react-icons/fa6";
+import { photos } from "@/lib/data/photos";
 import { formatPhone, site, whatsappUrl } from "@/lib/site";
 
 const section = "px-[clamp(20px,4vw,80px)] py-[clamp(56px,8vw,96px)]";
@@ -47,10 +48,14 @@ const points = [
   { icon: <FaShieldHalved />, title: "18+ and verified", body: "Identity is checked before withdrawals are paid." },
 ];
 
-/** Brand panel shown beside the sign-in / sign-up forms on wide screens. */
-export function AuthPanel() {
+/** Brand panel shown beside the sign-in / sign-up forms on wide screens, over a sports photo. */
+export function AuthPanel({ photo = photos.football.tackle }: { photo?: string }) {
   return (
-    <div className="hidden flex-col justify-between gap-10 rounded-2xl bg-black p-9 text-white shadow-card lg:flex">
+    <div className="relative isolate hidden flex-col justify-between gap-10 overflow-hidden rounded-2xl bg-black p-9 text-white shadow-card lg:flex">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={photo} alt="" className="absolute inset-0 -z-20 size-full object-cover" />
+      {/* Keeps the words readable over the photo. */}
+      <div className="absolute inset-0 -z-10 bg-linear-to-b from-black/85 via-black/60 to-black/90" />
       <div className="flex flex-col gap-3">
         <span className="text-[13px] font-semibold tracking-[.2em] text-orange">WEALTHORA BET</span>
         <p className="m-0 text-[28px] font-extrabold leading-tight text-balance">{site.tagline}</p>

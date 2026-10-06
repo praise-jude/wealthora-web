@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "@/components/ui/cn";
+import { isBuiltInPhoto } from "@/lib/data/photos";
 
 export type PromoSlide = { tag: string; title: string; body: string; cta: string; href: string; image?: string };
 
@@ -45,7 +46,16 @@ export function PromoBanner({ slides, art }: { slides: PromoSlide[]; art: ReactN
           >
             {s.image ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={s.image} alt="" loading={i === 0 ? "eager" : "lazy"} className="absolute inset-0 -z-10 size-full object-cover" />
+              <img
+                src={s.image}
+                alt=""
+                loading={i === 0 ? "eager" : "lazy"}
+                className={cn(
+                  "absolute -z-10 object-cover",
+                  // The site's own photos are smaller, so on wide screens they fill the right side instead of being stretched.
+                  isBuiltInPhoto(s.image) ? "inset-0 size-full object-[50%_30%] sm:inset-y-0 sm:left-auto sm:right-0 sm:w-[65%] sm:mask-[linear-gradient(to_right,transparent,black_35%)]" : "inset-0 size-full",
+                )}
+              />
             ) : (
               <div className="absolute inset-0 -z-10">{art}</div>
             )}

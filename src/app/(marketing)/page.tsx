@@ -24,7 +24,8 @@ import { PitchArt } from "@/components/landing/PitchArt";
 import { PromoBanner, type PromoSlide } from "@/components/landing/PromoBanner";
 import { defaultSettings, getSettings } from "@/server/settings";
 import { ButtonLink } from "@/components/ui/Button";
-import { formatOdds, outcomesOf } from "@/lib/betting";
+import { formatOdds, mainMarket, outcomesOf } from "@/lib/betting";
+import { bannerPhotos, photos, sportCards } from "@/lib/data/photos";
 import { faq, features, rewards, security, steps } from "@/lib/data/landing";
 import { formatDateTime } from "@/lib/format";
 import { listOpenFixtures } from "@/server/betting";
@@ -54,10 +55,11 @@ const securityIcons: Record<(typeof security)[number]["key"], ReactNode> = {
 
 const section = "px-[clamp(20px,4vw,80px)] py-[clamp(56px,8vw,96px)]";
 const h2 = "m-0 text-[clamp(28px,3.5vw,40px)] font-extrabold leading-tight";
-const result = { outcomes: outcomesOf("1x2") };
 
 export default async function LandingPage() {
-  const fixtures = (await listOpenFixtures().catch(() => [])).slice(0, 6);
+  const open = await listOpenFixtures().catch(() => []);
+  const fixtures = open.slice(0, 6);
+  const openBySport = (sport: string) => open.filter((f) => f.sport === sport).length;
   const lead = fixtures[0];
   const cfg = await getSettings().catch(() => defaultSettings());
   // Only promote what is actually switched on.
@@ -68,7 +70,10 @@ export default async function LandingPage() {
     { tag: "BOOKING CODES", title: "Share your slip with one code", body: "Turn your picks into a 6-character code. Friends load the same picks into their own slip.", cta: "Get started", href: "/sign-up" },
   ]
     .slice(0, 4)
-    .map((s, i) => ({ ...s, image: cfg.bannerImages[i % Math.max(1, cfg.bannerImages.length)] }));
+    // Pictures chosen in Admin → Content come first; otherwise each slide gets one of the site's own sports photos.
+    .map((s, i) => ({ ...s, image: cfg.bannerImages.length ? cfg.bannerImages[i % cfg.bannerImages.length] : bannerPhotos[i % bannerPhotos.length] }));
+  const leadMarket = mainMarket(lead?.sport);
+  const leadOutcomes = outcomesOf(leadMarket, lead?.sport);
 
   return (
     <>
@@ -78,7 +83,15 @@ export default async function LandingPage() {
           // eslint-disable-next-line @next/next/no-img-element
           <img src={cfg.heroImage} alt="" fetchPriority="high" className="absolute inset-0 -z-20 size-full object-cover" />
         ) : (
-          <PitchArt className="absolute inset-0 -z-20 size-full" />
+          // The site's own photos: football, basketball and tennis side by side on wide screens, football alone on phones.
+          <div className="absolute inset-0 -z-20 grid sm:grid-cols-3" aria-hidden>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={photos.football.duel} alt="" fetchPriority="high" className="size-full object-cover" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={photos.basketball.shot} alt="" className="hidden size-full object-cover sm:block" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={photos.tennis.backhand} alt="" className="hidden size-full object-cover object-[50%_25%] sm:block" />
+          </div>
         )}
         {/* Keeps the headline readable over any picture. */}
         <div className="absolute inset-0 -z-10 bg-gradient-to-r from-black/90 via-black/70 to-black/35" />
@@ -124,13 +137,13 @@ export default async function LandingPage() {
                 <span className="text-sm font-bold">{lead ? `${lead.home} to win` : "Home team to win"}</span>
                 <span className="truncate text-xs text-gray-500">{lead ? `${lead.home} v ${lead.away}` : "Your match"}</span>
               </div>
-              <span className="text-lg font-extrabold tabular-nums">{lead?.prices["1x2:home"] ? formatOdds(lead.prices["1x2:home"].odds) : "1.85"}</span>
+              <span className="text-lg font-extrabold tabular-nums">{lead?.prices[`${leadMarket}:home`] ? formatOdds(lead.prices[`${leadMarket}:home`]!.odds) : "1.85"}</span>
             </div>
-            <div className="grid grid-cols-3 gap-2">
-              {result.outcomes.map((o, i) => (
+            <div className={`grid gap-2 ${leadOutcomes.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+              {leadOutcomes.map((o, i) => (
                 <div key={o.key} className={`flex flex-col items-center rounded-md border py-2 text-xs ${i === 0 ? "border-orange bg-orange text-white" : "border-gray-200 bg-gray-50 text-gray-600"}`}>
                   <span>{o.label}</span>
-                  <span className="text-sm font-bold tabular-nums">{lead?.prices[`1x2:${o.key}`] ? formatOdds(lead.prices[`1x2:${o.key}`]!.odds) : ["1.85", "3.40", "4.20"][i]}</span>
+                  <span className="text-sm font-bold tabular-nums">{lead?.prices[`${leadMarket}:${o.key}`] ? formatOdds(lead.prices[`${leadMarket}:${o.key}`]!.odds) : ["1.85", "3.40", "4.20"][i]}</span>
                 </div>
               ))}
             </div>
@@ -145,6 +158,30 @@ export default async function LandingPage() {
       <section className="px-[clamp(20px,4vw,80px)] pt-[clamp(28px,4vw,48px)]">
         <div className="mx-auto max-w-[1200px]">
           <PromoBanner slides={slides} art={<PitchArt className="size-full" ball={false} />} />
+        </div>
+      </section>
+
+      {/* Pick your sport */}
+      <section aria-labelledby="sports-title" className="px-[clamp(20px,4vw,80px)] pt-[clamp(40px,6vw,72px)]">
+        <div className="mx-auto flex max-w-[1200px] flex-col gap-6">
+          <h2 id="sports-title" className={h2}>
+            Pick your sport
+          </h2>
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-5">
+            {sportCards.map((c) => {
+              const n = openBySport(c.sport);
+              return (
+                <Link key={c.sport} href="/sign-up" className="group relative isolate flex aspect-[4/3] flex-col justify-end overflow-hidden rounded-2xl bg-black p-5 text-white no-underline shadow-card">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={c.photo} alt="" loading="lazy" className="absolute inset-0 -z-20 size-full object-cover object-[50%_30%] transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none" />
+                  <div className="absolute inset-0 -z-10 bg-linear-to-t from-black/90 via-black/40 to-transparent" />
+                  <span className="w-fit rounded-full bg-orange px-2.5 py-0.5 text-[11px] font-bold">{n > 0 ? `${n} match${n === 1 ? "" : "es"} open` : "Coming up"}</span>
+                  <span className="mt-2 text-2xl font-extrabold">{c.sport}</span>
+                  <span className="text-sm text-gray-200">{c.line}</span>
+                </Link>
+              );
+            })}
+          </div>
         </div>
       </section>
 
@@ -198,11 +235,11 @@ export default async function LandingPage() {
                     </h3>
                     <span className="text-xs text-muted">{formatDateTime(f.startsAt)}</span>
                   </div>
-                  <dl className="m-0 grid grid-cols-3 gap-2">
-                    {result.outcomes.map((o) => (
+                  <dl className={`m-0 grid gap-2 ${outcomesOf(mainMarket(f.sport), f.sport).length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+                    {outcomesOf(mainMarket(f.sport), f.sport).map((o) => (
                       <div key={o.key} className="flex flex-col items-center rounded-md border border-line bg-field py-2">
                         <dt className="text-xs text-muted">{o.label}</dt>
-                        <dd className="m-0 text-sm font-bold tabular-nums">{f.prices[`1x2:${o.key}`] ? formatOdds(f.prices[`1x2:${o.key}`]!.odds) : "–"}</dd>
+                        <dd className="m-0 text-sm font-bold tabular-nums">{f.prices[`${mainMarket(f.sport)}:${o.key}`] ? formatOdds(f.prices[`${mainMarket(f.sport)}:${o.key}`]!.odds) : "–"}</dd>
                       </div>
                     ))}
                   </dl>
@@ -291,9 +328,12 @@ export default async function LandingPage() {
       </section>
 
       {/* Final CTA */}
-      <section className={`${section} bg-black text-center text-white`}>
+      <section className={`${section} relative isolate overflow-hidden bg-black text-center text-white`}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={photos.boxing} alt="" loading="lazy" className="absolute inset-0 -z-20 size-full object-cover object-[50%_35%]" />
+        <div className="absolute inset-0 -z-10 bg-black/70" />
         <div className="mx-auto flex max-w-[700px] flex-col items-center gap-5">
-          <h2 className="m-0 text-[clamp(30px,4vw,44px)] font-extrabold leading-tight">Ready for Kick-off?</h2>
+          <h2 className="m-0 text-[clamp(30px,4vw,44px)] font-extrabold leading-tight">Ready for the next round?</h2>
           <p className="m-0 leading-relaxed text-gray-300">Create your account in minutes and place your first bet. 18+ only.</p>
           <ButtonLink href="/sign-up" size="lg">
             Create Account
