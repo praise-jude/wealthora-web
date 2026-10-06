@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { MARKETS, parseOdds, SPORTS } from "@/lib/betting";
+import { checkPrices, mainMarket, marketLabel, parseOdds, SPORTS } from "@/lib/betting";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireAdmin, type SessionUser } from "@/server/auth";
 import { createFixture, finishSettlement, setBetting, setInPlay, setLiveScore, settleFixture, updateOdds, voidFixture, type AdminResult, type AuditFn } from "@/server/betting";
@@ -21,17 +21,19 @@ const done = (r: AdminResult): SportsbookState => {
   return { success: r.message };
 };
 
-/** Read the odds boxes. A market counts only when every one of its prices is filled in and valid. */
+/**
+ * Read the odds boxes (named "odds:<market>:<outcome>"). Empty boxes are skipped; the engine then checks that each market is one
+ * the sport offers and fully priced.
+ */
 function readOdds(form: FormData): Record<string, number> | { error: string } {
   const out: Record<string, number> = {};
-  for (const m of MARKETS) {
-    const texts = m.outcomes.map((o) => String(form.get(`odds:${m.key}:${o.key}`) ?? "").trim());
-    if (texts.every((t) => t === "")) continue;
-    for (const [i, o] of m.outcomes.entries()) {
-      const v = parseOdds(texts[i]!);
-      if (v === null) return { error: `${m.label}: enter every price as decimal odds between 1.01 and 1000, for example 1.85. Leave the whole market empty to skip it.` };
-      out[`${m.key}:${o.key}`] = v;
-    }
+  for (const [name, value] of form.entries()) {
+    const m = /^odds:([a-z0-9+-]{2,10}):([a-z0-9-]{1,10})$/.exec(name);
+    const text = String(value).trim();
+    if (!m || text === "") continue;
+    const v = parseOdds(text);
+    if (v === null) return { error: `${marketLabel(m[1]!)}: enter prices as decimal odds between 1.01 and 1000, for example 1.85.` };
+    out[`${m[1]}:${m[2]}`] = v;
   }
   return out;
 }
@@ -53,9 +55,12 @@ export async function createFixtureAction(_prev: SportsbookState, form: FormData
   if (Number.isNaN(starts.getTime()) || starts.getTime() < Date.now() + 5 * 60_000) return { error: "Kick-off must be at least 5 minutes from now." };
   const odds = readOdds(form);
   if ("error" in odds) return { error: String(odds.error) };
-  if (!odds["1x2:home"]) return { error: "Enter the match result odds (1, X and 2)." };
+  const checked = checkPrices(sport, odds);
+  if ("error" in checked) return { error: checked.error };
+  const main = mainMarket(sport);
+  if (!Object.keys(checked.prices).some((k) => k.startsWith(`${main}:`))) return { error: `Enter the ${marketLabel(main, sport).toLowerCase()} odds.` };
 
-  await createFixture({ sport, league, home, away, startsAt: starts.toISOString(), odds, createdBy: admin.id }, auditAs(admin, await clientIp()));
+  await createFixture({ sport, league, home, away, startsAt: starts.toISOString(), odds: checked.prices, createdBy: admin.id }, auditAs(admin, await clientIp()));
   refresh();
   return { success: `${home} v ${away} is open for betting.` };
 }
@@ -77,7 +82,14 @@ export async function settleFixtureAction(id: string, _prev: SportsbookState, fo
   const [home, away, home2, away2] = [read("home"), read("away"), read("home2"), read("away2")];
   if ([home, away, home2, away2].some(Number.isNaN)) return { error: "Enter the final score in both rows." };
   if (home !== home2 || away !== away2) return { error: "The two scores don't match. Check the result and enter it again." };
-  return done(await settleFixture(id, home, away, auditAs(admin, await clientIp())));
+  // Half-time score: only asked for when the fixture has first-half markets.
+  let ht = null;
+  if (String(form.get("htHome") ?? "").trim() !== "" || String(form.get("htAway") ?? "").trim() !== "") {
+    const [hh, ha] = [read("htHome"), read("htAway")];
+    if (Number.isNaN(hh) || Number.isNaN(ha)) return { error: "Enter the half-time score as two whole numbers." };
+    ht = { home: hh, away: ha };
+  }
+  return done(await settleFixture(id, home, away, auditAs(admin, await clientIp()), ht));
 }
 
 /** The score during a live match (not the result). A new score pauses betting until the odds are updated and betting is resumed. */

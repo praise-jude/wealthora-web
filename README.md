@@ -68,8 +68,17 @@ Requires **Node 22.13+** (Node 24 recommended). The Postgres user needs rights t
 
 ## Sportsbook
 
-- **Fixtures and odds**: admins add fixtures in **Admin → Sportsbook** with decimal odds for match result (1X2), over/under 2.5 goals and
-  both teams to score. Betting closes by itself at kick-off. `npm run db:seed-fixtures` loads made-up demo fixtures.
+- **Fixtures and odds**: admins add fixtures in **Admin → Sportsbook** with decimal odds. Betting closes by itself at kick-off.
+  `npm run db:seed-fixtures` loads made-up demo fixtures.
+- **Sports and markets** (`src/lib/betting.ts`): the score is goals in football, points in basketball and sets in tennis, so one set of rules
+  settles every sport.
+  - Football: match result (required), double chance, draw no bet, totals at any .5 line (1.5 / 2.5 / 3.5 to start), both teams to score,
+    handicap (whole lines are three-way), first-half result and correct score.
+  - Basketball: winner, handicap and total points (.5 lines). Tennis: winner, sets handicap, total sets and set betting.
+  - Market keys carry their line in tenths (`ou25` = 2.5, `hc-15` = home −1.5). Draw no bet and winner markets return the stake on a draw.
+    Correct score can be priced for just some scores. First-half markets need the half-time score when the result is entered.
+  - **Fill double chance and draw no bet** works those prices out from the match result odds (5% margin). **Change odds** can add markets
+    to a fixture later. Members see three headline markets per match and the rest under **More markets**.
 - **Bets**: singles and accumulators (up to 10 picks, one per fixture). Odds are locked when the bet is confirmed. Stake and payout limits
   are set in **Admin → Settings → Betting limits** (they start at ₦100–₦5,000 a stake and ₦1,000,000 a bet).
 - **Settlement**: an admin enters the final score (twice) after kick-off; winning bets are paid at once. A fixture can be cancelled instead,

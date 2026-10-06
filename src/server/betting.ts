@@ -18,8 +18,8 @@ import { randomBytes } from "node:crypto";
 import { create, get, getMany, isConflict, list, listAll, newId, nowIso, op, Q, tableName, transact, withLock, type Op, type Row } from "./appwrite.ts";
 import { sql } from "./sql.ts";
 import {
-  betOutcome, boostBps, cashOutValue, combinedOdds, DEFAULT_LIMITS, IN_PLAY_DELAY_MS, K, LIVE_WINDOW_MIN, MARKETS, MAX_LEGS, pickLabel, PLAY_GRANT, potentialFor, resolveOutcome, selectionId,
-  type BetLimits, type LegResult,
+  betOutcome, boostBps, cashOutValue, checkPrices, combinedOdds, DEFAULT_LIMITS, IN_PLAY_DELAY_MS, K, LIVE_WINDOW_MIN, mainMarket, MAX_LEGS, parseMarket, pickLabel, PLAY_GRANT, potentialFor,
+  resolveOutcome, selectionId, type BetLimits, type HalfTime, type LegResult,
 } from "../lib/betting.ts";
 import { rgBetBlock } from "./rg.ts";
 
@@ -27,6 +27,7 @@ export type FixtureRow = {
   sport: string; league: string; home: string; away: string; starts_at: string; status: string;
   home_score: number | null; away_score: number | null; featured: boolean | null; settled_at: string | null; created_at: string;
   in_play?: boolean | null; live_home?: number | null; live_away?: number | null; live_note?: string | null;
+  ht_home?: number | null; ht_away?: number | null;
 };
 export type SelectionRow = { fixture_id: string; market: string; outcome: string; odds: number; status: string };
 /** Which money a bet uses: "demo" = play money (play_entries), "real" = the member's Funding wallet (ledger_entries). */
@@ -152,7 +153,7 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
       if (seen.has(sel.fixture_id)) return { ok: false, error: `You can only have one pick per match (${name}).` };
       seen.add(sel.fixture_id);
       if (sel.odds !== p.odds) changed = true;
-      legs.push({ sel, label: `${name}: ${pickLabel(sel.market, sel.outcome, f.home, f.away)}`, live: started(f, now) });
+      legs.push({ sel, label: `${name}: ${pickLabel(sel.market, sel.outcome, f.home, f.away, f.sport)}`, live: started(f, now) });
     }
     if (changed) return { ok: false, oddsChanged: true, error: "The odds changed while you were choosing. Check the new odds and place the bet again." };
 
@@ -362,8 +363,12 @@ export async function loadBooking(code: string): Promise<{ picks: Record<string,
 
 export type NewFixture = { sport: string; league: string; home: string; away: string; startsAt: string; odds: Record<string, number>; createdBy?: string | null };
 
-/** Create a fixture and its prices. `odds` keys are "market:outcome" (e.g. "1x2:home"); markets without all prices are skipped. */
+/** Create a fixture and its prices. `odds` keys are "market:outcome" (e.g. "1x2:home", "ou25:over"); see checkPrices for the rules. */
 export async function createFixture(f: NewFixture, audit: AuditFn = noAudit): Promise<string> {
+  const checked = checkPrices(f.sport, f.odds);
+  if ("error" in checked) throw new Error(checked.error);
+  const main = mainMarket(f.sport);
+  if (!Object.keys(checked.prices).some((k) => k.startsWith(`${main}:`))) throw new Error(`A ${f.sport} fixture needs ${main === "1x2" ? "match result" : "winner"} odds.`);
   const id = newId();
   const ops: Op[] = [
     op.create("fixtures", id, {
@@ -371,9 +376,9 @@ export async function createFixture(f: NewFixture, audit: AuditFn = noAudit): Pr
       featured: false, created_by: f.createdBy ?? null, settled_at: null, created_at: nowIso(), in_play: false,
     }),
   ];
-  for (const m of MARKETS) {
-    if (!m.outcomes.every((o) => f.odds[`${m.key}:${o.key}`])) continue;
-    for (const o of m.outcomes) ops.push(op.create("selections", selectionId(id, m.key, o.key), { fixture_id: id, market: m.key, outcome: o.key, odds: f.odds[`${m.key}:${o.key}`], status: "open" }));
+  for (const [k, odds] of Object.entries(checked.prices)) {
+    const [market, outcome] = k.split(":") as [string, string];
+    ops.push(op.create("selections", selectionId(id, market, outcome), { fixture_id: id, market, outcome, odds, status: "open" }));
   }
   const a = audit(`created fixture ${f.home} v ${f.away} (${f.league})`, id);
   if (a) ops.push(a);
@@ -383,13 +388,20 @@ export async function createFixture(f: NewFixture, audit: AuditFn = noAudit): Pr
 
 export type AdminResult = { ok: true; message: string } | { ok: false; error: string };
 
-/** Change prices on a fixture that is still taking bets. Bets already placed keep the odds they were placed at. */
+/**
+ * Change prices on a fixture that is still taking bets, and add any new markets in `odds` (each must be complete).
+ * Bets already placed keep the odds they were placed at.
+ */
 export async function updateOdds(fixtureId: string, odds: Record<string, number>, audit: AuditFn = noAudit): Promise<AdminResult> {
   return withLock(`fixture:${fixtureId}`, async (): Promise<AdminResult> => {
     const f = await get<FixtureRow>("fixtures", fixtureId);
     if (!f) return { ok: false, error: "That fixture no longer exists." };
     if (f.status !== "open" && f.status !== "closed") return { ok: false, error: "This fixture is finished, so its odds can't change." };
     const current = await listAll<SelectionRow>("selections", [Q.equal("fixture_id", fixtureId)]);
+    const have = new Set(current.map((s) => `${s.market}:${s.outcome}`));
+    const added = Object.fromEntries(Object.entries(odds).filter(([k]) => !have.has(k)));
+    const checked = checkPrices(f.sport, added);
+    if ("error" in checked) return { ok: false, error: checked.error };
     const ops: Op[] = [];
     const notes: string[] = [];
     for (const s of current) {
@@ -398,6 +410,11 @@ export async function updateOdds(fixtureId: string, odds: Record<string, number>
         ops.push(op.update("selections", s.$id, { odds: next }));
         notes.push(`${s.market} ${s.outcome} ${(s.odds / 100).toFixed(2)} → ${(next / 100).toFixed(2)}`);
       }
+    }
+    for (const [k, v] of Object.entries(checked.prices)) {
+      const [market, outcome] = k.split(":") as [string, string];
+      ops.push(op.create("selections", selectionId(fixtureId, market, outcome), { fixture_id: fixtureId, market, outcome, odds: v, status: "open" }));
+      notes.push(`added ${market} ${outcome} ${(v / 100).toFixed(2)}`);
     }
     if (ops.length === 0) return { ok: true, message: "Nothing changed." };
     const a = audit(`changed odds on ${f.home} v ${f.away}: ${notes.join("; ")}`.slice(0, 900), fixtureId);
@@ -528,29 +545,36 @@ async function sweepLegs(fixtureId: string, decide: (leg: Row<LegRow>) => LegRes
   return tally;
 }
 
+const scoreOk = (n: number) => Number.isInteger(n) && n >= 0 && n <= 999;
+
 /**
- * Enter the final score and pay out. Safe to run again with the same score (it only finishes whatever is still open),
- * so a crash halfway through loses nothing. A different score on an already-settled fixture is refused.
+ * Enter the final score (and the half-time score when the fixture has first-half markets) and pay out. Safe to run again with
+ * the same score (it only finishes whatever is still open), so a crash halfway through loses nothing. A different score on an
+ * already-settled fixture is refused.
  */
-export async function settleFixture(fixtureId: string, home: number, away: number, audit: AuditFn = noAudit): Promise<AdminResult> {
-  if (!Number.isInteger(home) || !Number.isInteger(away) || home < 0 || away < 0 || home > 999 || away > 999) return { ok: false, error: "Enter the final score as two whole numbers." };
+export async function settleFixture(fixtureId: string, home: number, away: number, audit: AuditFn = noAudit, ht: HalfTime = null): Promise<AdminResult> {
+  if (!scoreOk(home) || !scoreOk(away)) return { ok: false, error: "Enter the final score as two whole numbers." };
+  if (ht && (!scoreOk(ht.home) || !scoreOk(ht.away) || ht.home > home || ht.away > away)) return { ok: false, error: "The half-time score can't be higher than the final score." };
   return withLock(`fixture:${fixtureId}`, async (): Promise<AdminResult> => {
     const f = await get<FixtureRow>("fixtures", fixtureId);
     if (!f) return { ok: false, error: "That fixture no longer exists." };
     if (f.status === "void") return { ok: false, error: "This fixture was cancelled and its stakes were returned." };
     if (new Date(f.starts_at).getTime() > Date.now()) return { ok: false, error: "This match hasn't kicked off yet, so it can't have a result." };
+    let half = ht;
     if (f.status === "settled") {
       if (f.home_score !== home || f.away_score !== away) return { ok: false, error: `This fixture was already settled at ${f.home_score}–${f.away_score} and bets were paid on that score.` };
+      half = f.ht_home != null && f.ht_away != null ? { home: f.ht_home, away: f.ht_away } : null;
     } else {
       const sels = await listAll<SelectionRow>("selections", [Q.equal("fixture_id", fixtureId)]);
-      const a = audit(`settled ${f.home} v ${f.away} at ${home}–${away}`, fixtureId);
+      if (!half && sels.some((s) => parseMarket(s.market)?.family === "ht1x2")) return { ok: false, error: "This match has first-half bets, so enter the half-time score too." };
+      const a = audit(`settled ${f.home} v ${f.away} at ${home}–${away}${half ? ` (half time ${half.home}–${half.away})` : ""}`, fixtureId);
       await transact([
-        op.update("fixtures", fixtureId, { status: "settled", home_score: home, away_score: away, settled_at: nowIso() }),
-        ...sels.map((s) => op.update("selections", s.$id, { status: resolveOutcome(s.market, s.outcome, home, away) })),
+        op.update("fixtures", fixtureId, { status: "settled", home_score: home, away_score: away, ht_home: half?.home ?? null, ht_away: half?.away ?? null, settled_at: nowIso() }),
+        ...sels.map((s) => op.update("selections", s.$id, { status: resolveOutcome(s.market, s.outcome, home, away, half) })),
         ...(a ? [a] : []),
       ]);
     }
-    const t = await sweepLegs(fixtureId, (leg) => resolveOutcome(leg.market, leg.outcome, home, away));
+    const t = await sweepLegs(fixtureId, (leg) => resolveOutcome(leg.market, leg.outcome, home, away, half));
     return { ok: true, message: `Settled at ${home}–${away}. ${t.legs} pick${t.legs === 1 ? "" : "s"} decided: ${t.paid} bet${t.paid === 1 ? "" : "s"} paid, ${t.lost} lost, ${t.refunded} refunded.` };
   });
 }
@@ -576,7 +600,9 @@ export async function finishSettlement(fixtureId: string): Promise<AdminResult> 
   const f = await get<FixtureRow>("fixtures", fixtureId);
   if (!f) return { ok: false, error: "That fixture no longer exists." };
   if (f.status === "void") return voidFixture(fixtureId);
-  if (f.status === "settled" && f.home_score !== null && f.away_score !== null) return settleFixture(fixtureId, f.home_score, f.away_score);
+  if (f.status === "settled" && f.home_score !== null && f.away_score !== null) {
+    return settleFixture(fixtureId, f.home_score, f.away_score, noAudit, f.ht_home != null && f.ht_away != null ? { home: f.ht_home, away: f.ht_away } : null);
+  }
   return { ok: false, error: "This fixture hasn't been settled yet." };
 }
 
@@ -684,7 +710,7 @@ export async function exposureByFixture(mode: BetMode): Promise<Exposure[]> {
     const e = out.get(x.fixture_id) ?? { fixtureId: x.fixture_id, name: `${f.home} v ${f.away}`, league: f.league, startsAt: f.starts_at, status: f.status, live: started(f), bets: 0, staked: 0, picks: [], worst: 0 };
     e.bets += Number(x.bets);
     e.staked += Number(x.staked);
-    e.picks.push({ label: pickLabel(x.market, x.outcome, f.home, f.away), bets: Number(x.bets), singles: Number(x.singles), potential: Number(x.potential) });
+    e.picks.push({ label: pickLabel(x.market, x.outcome, f.home, f.away, f.sport), bets: Number(x.bets), singles: Number(x.singles), potential: Number(x.potential) });
     e.worst = Math.max(e.worst, Number(x.potential));
     out.set(x.fixture_id, e);
   }

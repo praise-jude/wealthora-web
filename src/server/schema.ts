@@ -128,7 +128,9 @@ export const tables: Record<string, TableDef> = {
   fixtures: {
     columns: [s("sport", 30, true), s("league", 100, true), s("home", 100, true), s("away", 100, true), d("starts_at", true), s("status", 10, true), i("home_score"), i("away_score"), b("featured"), s("created_by", 40), d("settled_at"), d("created_at", true),
       // Live (in-play) betting: bets are taken after kick-off while in_play is on. live_* is the score shown to members during the match.
-      b("in_play"), i("live_home"), i("live_away"), s("live_note", 40)],
+      b("in_play"), i("live_home"), i("live_away"), s("live_note", 40),
+      // Half-time score, entered with the result when the fixture has first-half markets.
+      i("ht_home"), i("ht_away")],
     indexes: [k("status"), k("starts_at")],
   },
   // One price per outcome of a market. Row id = sel + fixtureId + market + outcome. Odds are decimal odds x100 (185 = 1.85).

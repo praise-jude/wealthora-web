@@ -3,7 +3,7 @@ import { FixtureControls, NewFixtureForm } from "@/components/admin/SportsbookAd
 import { Card, CardTitle } from "@/components/ui/Card";
 import { StatusBadge, type Tone } from "@/components/ui/StatusBadge";
 import { requireAdmin } from "@/server/auth";
-import { formatOdds, K, MARKETS } from "@/lib/betting";
+import { formatOdds, K, mainMarket, marketsIn, outcomesOf } from "@/lib/betting";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { listFixturesAdmin, realExposure } from "@/server/betting";
 import { getSettings } from "@/server/settings";
@@ -69,7 +69,8 @@ export default async function AdminSportsbookPage() {
                       </span>
                     </div>
                     <span className="text-xs text-muted">
-                      {MARKETS[0]!.outcomes.map((o) => `${o.label} ${r.prices[`1x2:${o.key}`] ? formatOdds(r.prices[`1x2:${o.key}`]!.odds) : "–"}`).join(" · ")}
+                      {outcomesOf(mainMarket(r.sport), r.sport).map((o) => `${o.label} ${r.prices[`${mainMarket(r.sport)}:${o.key}`] ? formatOdds(r.prices[`${mainMarket(r.sport)}:${o.key}`]!.odds) : "–"}`).join(" · ")}
+                      {marketsIn(Object.keys(r.prices)).length > 1 && ` · ${marketsIn(Object.keys(r.prices)).length} markets`}
                     </span>
                     <span className="text-xs text-muted">
                       {r.openLegs} open pick{r.openLegs === 1 ? "" : "s"}
@@ -78,7 +79,7 @@ export default async function AdminSportsbookPage() {
                     <StatusBadge tone={tone}>{text}</StatusBadge>
                   </div>
                   <FixtureControls
-                    id={r.id} status={r.status} started={r.started} openLegs={r.openLegs} prices={r.prices}
+                    id={r.id} sport={r.sport} status={r.status} started={r.started} openLegs={r.openLegs} prices={r.prices}
                     inPlay={r.inPlay} liveOpen={r.liveOpen} liveHome={r.liveHome} liveAway={r.liveAway} liveNote={r.liveNote}
                   />
                 </li>

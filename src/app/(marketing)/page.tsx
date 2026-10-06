@@ -24,7 +24,7 @@ import { PitchArt } from "@/components/landing/PitchArt";
 import { PromoBanner, type PromoSlide } from "@/components/landing/PromoBanner";
 import { defaultSettings, getSettings } from "@/server/settings";
 import { ButtonLink } from "@/components/ui/Button";
-import { formatOdds, MARKETS } from "@/lib/betting";
+import { formatOdds, outcomesOf } from "@/lib/betting";
 import { faq, features, rewards, security, steps } from "@/lib/data/landing";
 import { formatDateTime } from "@/lib/format";
 import { listOpenFixtures } from "@/server/betting";
@@ -54,7 +54,7 @@ const securityIcons: Record<(typeof security)[number]["key"], ReactNode> = {
 
 const section = "px-[clamp(20px,4vw,80px)] py-[clamp(56px,8vw,96px)]";
 const h2 = "m-0 text-[clamp(28px,3.5vw,40px)] font-extrabold leading-tight";
-const result = MARKETS[0]!;
+const result = { outcomes: outcomesOf("1x2") };
 
 export default async function LandingPage() {
   const fixtures = (await listOpenFixtures().catch(() => [])).slice(0, 6);

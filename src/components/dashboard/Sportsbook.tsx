@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { FaBolt, FaGift, FaXmark } from "react-icons/fa6";
 import { createBookingAction, loadBookingAction, placeBetAction, type BetState } from "@/app/actions/bets";
 import { cn } from "@/components/ui/cn";
-import { BOOST_MIN_ODDS, BOOST_TABLE, boostBps, combinedOdds, formatOdds, K, MARKETS, MAX_LEGS, pickLabel, potentialFor, type BetLimits } from "@/lib/betting";
+import { BOOST_MIN_ODDS, BOOST_TABLE, boostBps, combinedOdds, featuredMarkets, formatOdds, K, marketLabel, marketsIn, MAX_LEGS, outcomesOf, pickLabel, potentialFor, type BetLimits } from "@/lib/betting";
 import { formatMoney } from "@/lib/format";
 
 export type SportsFixture = {
@@ -20,6 +20,8 @@ export type SportsFixture = {
 export type SlipFreeBet = { id: string; amount: number; minOdds: number; expires: string };
 
 const QUICK = [200, 500, 1000, 2000];
+/** Markets shown on each match before "More markets". */
+const MAIN_MARKETS = 3;
 const money = (kobo: number) => formatMoney(kobo / K, "NGN", 2);
 const small = "h-8 rounded-md border border-line px-3 text-xs font-semibold text-ink hover:border-orange hover:text-orange disabled:opacity-60";
 
@@ -45,6 +47,7 @@ export function Sportsbook({
   const [booking, setBooking] = useState<{ error?: string; note?: string; made?: string } | null>(null);
   const [bookingBusy, setBookingBusy] = useState(false);
   const loadedInitial = useRef(false);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const anyLive = fixtures.some((f) => f.live);
   // Live odds move during a match: keep the page fresh while a live match is listed and the tab is in view.
@@ -63,7 +66,7 @@ export function Sportsbook({
         const price = key ? f.prices[key] : undefined;
         if (!key || !price || price.status !== "open") return [];
         const [market, outcome] = key.split(":") as [string, string];
-        return [{ fixtureId: f.id, selectionId: price.id, odds: price.odds, live: f.live, match: `${f.home} v ${f.away}`, label: pickLabel(market, outcome, f.home, f.away) }];
+        return [{ fixtureId: f.id, selectionId: price.id, odds: price.odds, live: f.live, match: `${f.home} v ${f.away}`, label: pickLabel(market, outcome, f.home, f.away, f.sport) }];
       }),
     [fixtures, picked],
   );
@@ -167,37 +170,69 @@ export function Sportsbook({
                         <span className="text-xs text-muted">{f.kickoff}</span>
                       )}
                     </div>
-                    <div className="flex flex-wrap gap-x-6 gap-y-3">
-                      {MARKETS.filter((m) => m.outcomes.every((o) => f.prices[`${m.key}:${o.key}`])).map((m) => (
-                        <div key={m.key} role="group" aria-label={`${m.label}, ${f.home} v ${f.away}`} className="flex flex-col gap-1.5">
-                          <span className="text-[11px] font-semibold text-muted">{m.label}</span>
-                          <div className="flex gap-1.5">
-                            {m.outcomes.map((o) => {
-                              const key = `${m.key}:${o.key}`;
-                              const price = f.prices[key]!;
-                              const on = picked[f.id] === key;
+                    {(() => {
+                      const markets = marketsIn(Object.keys(f.prices));
+                      const open = expanded.has(f.id);
+                      // A pick in a hidden market keeps its market on show, so the slip never points at something out of sight.
+                      const pickedMarket = picked[f.id]?.split(":")[0];
+                      const featured = featuredMarkets(markets, MAIN_MARKETS);
+                      const shown = open ? markets : markets.filter((m) => featured.has(m) || m === pickedMarket);
+                      return (
+                        <>
+                          <div className="flex flex-wrap gap-x-6 gap-y-3">
+                            {shown.map((m) => {
+                              const outcomes = outcomesOf(m, f.sport).filter((o) => f.prices[`${m}:${o.key}`]);
                               return (
-                                <button
-                                  key={o.key}
-                                  type="button"
-                                  aria-pressed={on}
-                                  aria-label={`${pickLabel(m.key, o.key, f.home, f.away)} at ${formatOdds(price.odds)}`}
-                                  disabled={price.status !== "open"}
-                                  onClick={() => toggle(f.id, key)}
-                                  className={cn(
-                                    "flex h-11 min-w-[64px] flex-col items-center justify-center rounded-md border px-2 text-xs leading-tight disabled:opacity-40",
-                                    on ? "border-orange bg-orange text-white" : "border-line bg-field text-ink hover:border-orange",
-                                  )}
-                                >
-                                  <span className={on ? "text-white/85" : "text-muted"}>{o.label}</span>
-                                  <span className="text-sm font-bold tabular-nums">{formatOdds(price.odds)}</span>
-                                </button>
+                                <div key={m} role="group" aria-label={`${marketLabel(m, f.sport)}, ${f.home} v ${f.away}`} className="flex flex-col gap-1.5">
+                                  <span className="text-[11px] font-semibold text-muted">{marketLabel(m, f.sport)}</span>
+                                  <div className={cn("flex gap-1.5", outcomes.length > 4 && "max-w-[min(100%,560px)] flex-wrap")}>
+                                    {outcomes.map((o) => {
+                                      const key = `${m}:${o.key}`;
+                                      const price = f.prices[key]!;
+                                      const on = picked[f.id] === key;
+                                      return (
+                                        <button
+                                          key={o.key}
+                                          type="button"
+                                          aria-pressed={on}
+                                          aria-label={`${pickLabel(m, o.key, f.home, f.away, f.sport)} at ${formatOdds(price.odds)}`}
+                                          disabled={price.status !== "open"}
+                                          onClick={() => toggle(f.id, key)}
+                                          className={cn(
+                                            "flex h-11 min-w-16 flex-col items-center justify-center rounded-md border px-2 text-xs leading-tight disabled:opacity-40",
+                                            on ? "border-orange bg-orange text-white" : "border-line bg-field text-ink hover:border-orange",
+                                          )}
+                                        >
+                                          <span className={on ? "text-white/85" : "text-muted"}>{o.label}</span>
+                                          <span className="text-sm font-bold tabular-nums">{formatOdds(price.odds)}</span>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
                               );
                             })}
                           </div>
-                        </div>
-                      ))}
-                    </div>
+                          {markets.length > MAIN_MARKETS && (
+                            <button
+                              type="button"
+                              aria-expanded={open}
+                              onClick={() =>
+                                setExpanded((s) => {
+                                  const next = new Set(s);
+                                  if (open) next.delete(f.id);
+                                  else next.add(f.id);
+                                  return next;
+                                })
+                              }
+                              className="w-fit text-xs font-semibold text-orange hover:underline"
+                            >
+                              {open ? "Fewer markets" : `More markets (+${markets.length - shown.length})`}
+                            </button>
+                          )}
+                        </>
+                      );
+                    })()}
                   </li>
                 ))}
             </ul>

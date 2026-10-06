@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createFixtureAction, fixtureCommand, liveScoreAction, settleFixtureAction, updateOddsAction, type SportsbookState } from "@/app/actions/sportsbook";
-import { formatOdds, MARKETS, SPORTS } from "@/lib/betting";
+import { cn } from "@/components/ui/cn";
+import { deriveFromResult, formatOdds, mainMarket, marketKey, marketLabel, marketsIn, outcomesOf, parseMarket, parseOdds, SPORT_MARKETS, SPORTS, type Family, type Sport } from "@/lib/betting";
 import { useFormAction } from "@/lib/useFormAction";
 
 const input = "h-10 w-full rounded-lg border border-line bg-field px-3 text-sm text-ink placeholder:text-muted focus:border-orange focus:outline-none";
@@ -27,28 +28,92 @@ function Feedback({ state }: { state: SportsbookState }) {
   return null;
 }
 
-function OddsInputs({ current }: { current?: Record<string, { odds: number }> }) {
+type Slot = { id: string; family: Family; line: number | null; fixed: boolean };
+
+/** Market slots for the form: markets the fixture already has (fixed), then every market the sport can offer (lines editable). */
+function slotsFor(sport: string, existing: string[]): Slot[] {
+  const fixed = existing.map((key) => ({ id: key, family: parseMarket(key)!.family, line: parseMarket(key)!.line, fixed: true }));
+  const open = (SPORT_MARKETS[sport as Sport] ?? []).flatMap((spec): Slot[] =>
+    spec.lines ? spec.lines.map((line, i) => ({ id: `${spec.family}#${i}`, family: spec.family, line, fixed: false })) : [{ id: spec.family, family: spec.family, line: null, fixed: false }],
+  );
+  return [...fixed, ...open.filter((s) => !existing.includes(marketKey(s.family, s.line)))];
+}
+
+/**
+ * Odds boxes for every market the sport offers. Boxes are named "odds:<market>:<outcome>", where the market key carries the line
+ * (ou25 = 2.5), so changing a line renames its boxes. Empty markets are skipped.
+ */
+function OddsInputs({ sport, current }: { sport: string; current?: Record<string, { odds: number }> }) {
+  const existing = current ? marketsIn(Object.keys(current)) : [];
+  const slots = slotsFor(sport, existing);
+  const [lines, setLines] = useState<Record<string, string>>({});
+  const main = mainMarket(sport);
+
+  /** Fill double chance and draw no bet from the match-result boxes (football). */
+  function derive(e: React.MouseEvent<HTMLButtonElement>) {
+    const form = e.currentTarget.form;
+    if (!form) return;
+    const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | null;
+    const [h, d, a] = ["home", "draw", "away"].map((o) => parseOdds(field(`odds:1x2:${o}`)?.value ?? ""));
+    if (!h || !d || !a) return window.alert("Fill in the match result odds (1, X and 2) first.");
+    for (const [key, v] of Object.entries(deriveFromResult(h, d, a))) {
+      const box = field(`odds:${key}`);
+      if (box && !box.value) box.value = formatOdds(v);
+    }
+  }
+
   return (
-    <div className="flex flex-wrap gap-x-6 gap-y-3">
-      {MARKETS.map((m) => (
-        <fieldset key={m.key} className="m-0 flex flex-col gap-1.5 border-0 p-0">
-          <legend className="p-0 text-xs font-semibold">
-            {m.label}
-            {m.key !== "1x2" && <span className="font-normal text-muted"> (optional)</span>}
-          </legend>
-          <div className="flex gap-1.5">
-            {m.outcomes.map((o) => {
-              const cur = current?.[`${m.key}:${o.key}`];
-              return (
-                <label key={o.key} className="flex w-[72px] flex-col gap-1 text-[11px] text-muted">
-                  {o.label}
-                  <input name={`odds:${m.key}:${o.key}`} inputMode="decimal" defaultValue={cur ? formatOdds(cur.odds) : ""} placeholder="1.85" className={input} autoComplete="off" />
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
-      ))}
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap gap-x-6 gap-y-4">
+        {slots.map((slot) => {
+          const lineText = lines[slot.id] ?? (slot.line === null ? "" : String(slot.line));
+          const line = slot.line === null ? null : Number(lineText);
+          const key = slot.fixed ? slot.id : marketKey(slot.family, line);
+          const valid = Boolean(parseMarket(key)) && (slot.fixed || !existing.includes(key));
+          const outcomes = valid ? outcomesOf(key, sport) : [];
+          return (
+            <fieldset key={slot.id} className="m-0 flex flex-col gap-1.5 border-0 p-0">
+              <legend className="flex items-center gap-2 p-0 text-xs font-semibold">
+                {slot.family === "ou" || slot.family === "hc" ? (slot.family === "ou" ? "Total" : "Handicap (home)") : marketLabel(key, sport)}
+                {slot.line !== null &&
+                  (slot.fixed ? (
+                    <span>{slot.family === "hc" && line! > 0 ? `+${line}` : line}</span>
+                  ) : (
+                    <input
+                      aria-label="Line"
+                      value={lineText}
+                      onChange={(e) => setLines((l) => ({ ...l, [slot.id]: e.target.value.replace(/[^\d.+-]/g, "") }))}
+                      inputMode="decimal"
+                      className="h-7 w-16 rounded border border-line bg-field px-1.5 text-xs text-ink focus:border-orange focus:outline-none"
+                    />
+                  ))}
+                {key !== main && !slot.fixed && <span className="font-normal text-muted">(optional)</span>}
+              </legend>
+              {!valid ? (
+                <span className="text-[11px] text-danger">{existing.includes(key) ? "Already offered above." : slot.family === "ou" ? "Use a line ending in .5" : "Use a whole number (football) or one ending in .5"}</span>
+              ) : (
+                <div className={cn("flex gap-1.5", outcomes.length > 4 && "max-w-100 flex-wrap")}>
+                  {outcomes.map((o) => {
+                    const cur = current?.[`${key}:${o.key}`];
+                    return (
+                      <label key={o.key} className="flex w-18 flex-col gap-1 text-[11px] text-muted">
+                        {o.label}
+                        <input name={`odds:${key}:${o.key}`} inputMode="decimal" defaultValue={cur ? formatOdds(cur.odds) : ""} placeholder={key === main ? "1.85" : ""} className={input} autoComplete="off" />
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </fieldset>
+          );
+        })}
+      </div>
+      {sport === "Football" && (
+        <button type="button" onClick={derive} className={cn(btn, "w-fit")}>
+          Fill double chance and draw no bet from the match result
+        </button>
+      )}
+      {slots.some((s) => s.family === "cs") && <p className="m-0 text-xs text-muted">Correct score: price only the scores you want to offer. Any other final score loses every correct-score bet.</p>}
     </div>
   );
 }
@@ -56,6 +121,7 @@ function OddsInputs({ current }: { current?: Record<string, { odds: number }> })
 /** Add a fixture. The server checks everything again. */
 export function NewFixtureForm() {
   const [state, onSubmit, pending] = useFormAction<SportsbookState>(createFixtureAction);
+  const [sport, setSport] = useState<string>("Football");
   const router = useRouter();
   useEffect(() => {
     if (state?.success) router.refresh();
@@ -67,7 +133,7 @@ export function NewFixtureForm() {
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-4">
         <label className={label}>
           Sport
-          <select name="sport" defaultValue="Football" className={input}>
+          <select name="sport" value={sport} onChange={(e) => setSport(e.target.value)} className={input}>
             {SPORTS.map((s) => (
               <option key={s}>{s}</option>
             ))}
@@ -90,8 +156,10 @@ export function NewFixtureForm() {
           <input name="startsAt" type="datetime-local" required className={input} />
         </label>
       </div>
-      <OddsInputs />
-      <p className="m-0 text-xs text-muted">Decimal odds, for example 1.85. Betting closes by itself at kick-off.</p>
+      <OddsInputs key={sport} sport={sport} />
+      <p className="m-0 text-xs text-muted">
+        Decimal odds, for example 1.85. Only {marketLabel(mainMarket(sport), sport).toLowerCase()} is required; leave any other market empty to skip it. Betting closes by itself at kick-off.
+      </p>
       <button type="submit" disabled={pending} className={primary}>
         {pending ? "Saving…" : "Add fixture"}
       </button>
@@ -100,7 +168,7 @@ export function NewFixtureForm() {
 }
 
 type Controls = {
-  id: string; status: string; started: boolean; openLegs: number; prices: Record<string, { odds: number }>;
+  id: string; sport: string; status: string; started: boolean; openLegs: number; prices: Record<string, { odds: number }>;
   /** Live betting is switched on for this fixture. */
   inPlay: boolean;
   /** Live betting is on, the match has kicked off and its time limit hasn't passed. */
@@ -109,7 +177,7 @@ type Controls = {
 };
 
 /** Per-fixture controls: change odds, stop/resume betting, live betting, enter the result, or cancel. Every action is audit-logged. */
-export function FixtureControls({ id, status, started, openLegs, prices, inPlay, liveOpen, liveHome, liveAway, liveNote }: Controls) {
+export function FixtureControls({ id, sport, status, started, openLegs, prices, inPlay, liveOpen, liveHome, liveAway, liveNote }: Controls) {
   const router = useRouter();
   const [panel, setPanel] = useState<"" | "odds" | "settle" | "live">("");
   const [busy, setBusy] = useState(false);
@@ -184,7 +252,7 @@ export function FixtureControls({ id, status, started, openLegs, prices, inPlay,
       {panel === "odds" && (
         <form onSubmit={onOdds} className="flex flex-col gap-3 rounded-lg bg-field p-4">
           <Feedback state={oddsState} />
-          <OddsInputs current={prices} />
+          <OddsInputs sport={sport} current={prices} />
           <button type="submit" disabled={oddsPending} className={primary}>
             {oddsPending ? "Saving…" : "Save odds"}
           </button>
@@ -231,6 +299,18 @@ export function FixtureControls({ id, status, started, openLegs, prices, inPlay,
               </label>
             </div>
           ))}
+          {Object.keys(prices).some((k) => k.startsWith("ht1x2:")) && (
+            <div className="flex items-end gap-2">
+              <label className={label}>
+                Home at half time
+                <input name="htHome" inputMode="numeric" required maxLength={3} className={`${input} w-28`} autoComplete="off" />
+              </label>
+              <label className={label}>
+                Away at half time
+                <input name="htAway" inputMode="numeric" required maxLength={3} className={`${input} w-28`} autoComplete="off" />
+              </label>
+            </div>
+          )}
           <button type="submit" disabled={settlePending} className={primary}>
             {settlePending ? "Settling…" : "Settle and pay"}
           </button>
