@@ -6,6 +6,8 @@ import { systemHealth } from "@/server/queries/admin";
 import { can } from "@/server/rbac";
 import { telegramConfigured, telegramWebhookInfo } from "@/server/telegram";
 import { TelegramCard } from "@/components/admin/TelegramCard";
+import { SmsTestCard } from "@/components/admin/SmsTestCard";
+import { smsConfigured } from "@/server/sms";
 
 export const metadata: Metadata = { title: "System Health" };
 
@@ -31,6 +33,7 @@ export default async function SystemHealthPage() {
           canActivate: can(admin.role, "settings.manage"),
         }}
       />
+      <SmsTestCard ready={smsConfigured()} sender={process.env.TERMII_SENDER_ID ?? ""} canSend={can(admin.role, "settings.manage")} defaultPhone={admin.phone ?? ""} />
     </Card>
   );
 }

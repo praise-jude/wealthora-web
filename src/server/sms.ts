@@ -12,9 +12,14 @@ import "server-only";
 export const smsConfigured = () => Boolean(process.env.TERMII_API_KEY && process.env.TERMII_SENDER_ID);
 
 export async function sendSms(phone: string, text: string): Promise<boolean> {
-  if (!smsConfigured()) return false;
+  return (await sendSmsDetailed(phone, text)).ok;
+}
+
+/** Same as sendSms, but also returns what the provider said, for the test button in Admin → System Health. */
+export async function sendSmsDetailed(phone: string, text: string): Promise<{ ok: boolean; detail: string }> {
+  if (!smsConfigured()) return { ok: false, detail: "SMS isn't set up: the API key or the sender name is missing." };
   const to = phone.replace(/[^0-9]/g, "");
-  if (to.length < 8) return false;
+  if (to.length < 8) return { ok: false, detail: "That phone number isn't valid." };
   const base = (process.env.TERMII_BASE_URL || "https://v3.api.termii.com").replace(/\/$/, "");
   const channel = ["generic", "dnd", "whatsapp"].includes(process.env.TERMII_CHANNEL ?? "") ? process.env.TERMII_CHANNEL : "generic";
   try {
@@ -24,10 +29,18 @@ export async function sendSms(phone: string, text: string): Promise<boolean> {
       body: JSON.stringify({ api_key: process.env.TERMII_API_KEY, to, from: process.env.TERMII_SENDER_ID, sms: text.slice(0, 300), type: "plain", channel }),
       signal: AbortSignal.timeout(8_000),
     });
-    if (!res.ok) console.error("[sms] provider refused the message:", res.status);
-    return res.ok;
+    const body = (await res.text().catch(() => "")).slice(0, 300);
+    let said = body;
+    try {
+      const j = JSON.parse(body) as { message?: unknown };
+      if (typeof j.message === "string") said = j.message;
+    } catch {
+      // not JSON: show the text as it came
+    }
+    if (!res.ok) console.error("[sms] provider refused the message:", res.status, said);
+    return { ok: res.ok, detail: res.ok ? said || "Accepted." : `Termii refused it (${res.status}): ${said || "no reason given"}` };
   } catch (e) {
     console.error("[sms] send failed:", e instanceof Error ? e.message : e);
-    return false;
+    return { ok: false, detail: "Couldn't reach Termii. Check the base URL and try again." };
   }
 }
