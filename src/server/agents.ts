@@ -19,6 +19,8 @@ export const MAX_AGENT_BPS = 5000;
 
 /** "2026-10" for a date, in Nigeria time (UTC+1, no daylight saving). */
 export const periodOf = (d: Date = new Date()) => new Date(d.getTime() + 3_600_000).toISOString().slice(0, 7);
+/** "2026-10-06" for a date, in Nigeria time. */
+export const dayOf = (d: Date = new Date()) => new Date(d.getTime() + 3_600_000).toISOString().slice(0, 10);
 export function previousPeriod(period: string = periodOf()): string {
   const [y, m] = period.split("-").map(Number) as [number, number];
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;

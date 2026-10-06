@@ -128,7 +128,6 @@ export function Sportsbook({
     if (loadedInitial.current || !initialCode) return;
     loadedInitial.current = true;
     void loadCode(initialCode);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialCode]);
 
   async function makeCode() {

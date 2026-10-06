@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ShareReferral } from "@/components/dashboard/ShareReferral";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { formatMoney } from "@/lib/format";
-import { agentMonth, periodLabel, periodOf } from "@/server/agents";
+import { agentMonth, dayOf, periodLabel, periodOf } from "@/server/agents";
 import { get } from "@/server/appwrite";
 import { requireAgent } from "@/server/auth";
 import { getSettings } from "@/server/settings";
@@ -17,7 +17,7 @@ export default async function AgentHomePage() {
   const agent = await requireAgent();
   const [me, cfg, h, days] = await Promise.all([get<{ agent_bps: number | null; agent_sales_bps: number | null }>("users", agent.id), getSettings(), headers(), shopDays(agent.id, 2)]);
   const month = await agentMonth(agent.id, periodOf(), me?.agent_bps ?? 0, me?.agent_sales_bps ?? 0);
-  const today = new Date(Date.now() + 3_600_000).toISOString().slice(0, 10);
+  const today = dayOf();
   const t = days.find((d) => d.day === today);
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
   const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");

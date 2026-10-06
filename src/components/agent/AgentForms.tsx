@@ -98,9 +98,13 @@ export function RegisterCustomerForm() {
   const [created, setCreated] = useState<{ name: string; email: string; password: string } | null>(null);
   const ref = useRef<HTMLFormElement>(null);
   const router = useRouter();
+  const [seen, setSeen] = useState(state);
+  if (state !== seen) {
+    setSeen(state);
+    if (state?.created) setCreated(state.created);
+  }
   useEffect(() => {
     if (state?.created) {
-      setCreated(state.created);
       ref.current?.reset();
       router.refresh();
     }

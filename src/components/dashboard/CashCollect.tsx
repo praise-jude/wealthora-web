@@ -18,12 +18,16 @@ export function CashCollect({ disabledReason, twoStep, open }: { disabledReason?
   const [note, setNote] = useState<CashCodeState>(undefined);
   const [busy, setBusy] = useState(false);
   const router = useRouter();
-  useEffect(() => {
+  const [seen, setSeen] = useState(state);
+  if (state !== seen) {
+    setSeen(state);
     if (state?.code) {
       setCode({ code: state.code, expires: state.expires ?? "" });
       setNote(undefined);
-      router.refresh();
     }
+  }
+  useEffect(() => {
+    if (state?.code) router.refresh();
   }, [state, router]);
 
   async function cancel() {
