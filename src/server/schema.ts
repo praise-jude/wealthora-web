@@ -116,6 +116,31 @@ export const tables: Record<string, TableDef> = {
     columns: [s("listing_id", 40, true), s("buyer_id", 40, true), s("seller_id", 40, true), s("property_id", 40, true), i("units", true), i("unit_price", true), i("gross", true), i("fee", true), s("ref", 40, true), d("created_at", true)],
     indexes: [k("buyer_id"), k("seller_id"), k("created_at"), { key: "u_ref", type: "unique", columns: ["ref"] }],
   },
+  // ---------- Betting ----------
+  // A match members can bet on. status: open (taking bets) | closed (no new bets) | settled | void (postponed / cancelled).
+  fixtures: {
+    columns: [s("sport", 30, true), s("league", 100, true), s("home", 100, true), s("away", 100, true), d("starts_at", true), s("status", 10, true), i("home_score"), i("away_score"), b("featured"), s("created_by", 40), d("settled_at"), d("created_at", true)],
+    indexes: [k("status"), k("starts_at")],
+  },
+  // One price per outcome of a market. Row id = sel + fixtureId + market + outcome. Odds are decimal odds x100 (185 = 1.85).
+  selections: {
+    columns: [s("fixture_id", 40, true), s("market", 10, true), s("outcome", 10, true), i("odds", true), s("status", 10, true)],
+    indexes: [k("fixture_id"), k("status")],
+  },
+  // A bet slip. One leg = single, several = accumulator. Odds are the combined decimal odds x100, locked when the bet was placed.
+  bets: {
+    columns: [s("user_id", 40, true), s("ref", 40, true), i("stake", true), i("odds", true), i("potential", true), i("legs", true), s("status", 10, true), i("payout"), d("settled_at"), d("created_at", true)],
+    indexes: [u("ref"), k("user_id"), k("status"), k("created_at")],
+  },
+  bet_legs: {
+    columns: [s("bet_id", 40, true), s("user_id", 40, true), s("fixture_id", 40, true), s("selection_id", 80, true), s("market", 10, true), s("outcome", 10, true), s("label", 250, true), i("odds", true), s("status", 10, true), d("created_at", true)],
+    indexes: [k("bet_id"), k("fixture_id"), k("status"), k("user_id")],
+  },
+  // Demo (play-money) balance, kept apart from ledger_entries so it can never mix with real money. Balance = sum of amount.
+  play_entries: {
+    columns: [s("user_id", 40, true), i("amount", true), s("kind", 20, true), s("ref", 40, true), s("description", 300, true), d("created_at", true)],
+    indexes: [k("user_id"), k("created_at")],
+  },
   // Admin-uploaded photos. Small (4 MB max each) and few, so they live in the database and are served at /media/<id>.
   media: { columns: [s("name", 200, true), s("mime", 40, true), i("size", true), by("data", true), d("created_at", true)], indexes: [k("created_at")] },
   locks: { columns: [s("owner", 40, true), d("expires_at", true)], indexes: [k("expires_at")] },

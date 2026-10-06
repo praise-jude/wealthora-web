@@ -1,0 +1,77 @@
+import type { Metadata } from "next";
+import { FixtureControls, NewFixtureForm } from "@/components/admin/SportsbookAdmin";
+import { Card, CardTitle } from "@/components/ui/Card";
+import { StatusBadge, type Tone } from "@/components/ui/StatusBadge";
+import { formatOdds, MARKETS } from "@/lib/betting";
+import { formatDateTime } from "@/lib/format";
+import { requireAdmin } from "@/server/auth";
+import { listFixturesAdmin } from "@/server/betting";
+
+export const metadata: Metadata = { title: "Sportsbook" };
+
+const badge: Record<string, [Tone, string]> = {
+  open: ["success", "Taking bets"],
+  closed: ["warning", "Betting stopped"],
+  settled: ["neutral", "Settled"],
+  void: ["danger", "Cancelled"],
+};
+
+export default async function AdminSportsbookPage() {
+  await requireAdmin("sportsbook.manage");
+  const rows = await listFixturesAdmin();
+  const waiting = rows.filter((r) => (r.status === "open" || r.status === "closed") && r.started).length;
+
+  return (
+    <>
+      <Card className="flex flex-col gap-1 p-5">
+        <h2 className="m-0 text-lg font-extrabold">
+          {rows.length} fixture{rows.length === 1 ? "" : "s"}
+        </h2>
+        <p className="m-0 text-sm text-muted">
+          {waiting > 0 ? `${waiting} kicked off and waiting for a result.` : "No fixtures are waiting for a result."} Members are betting with demo money only.
+        </p>
+      </Card>
+
+      <Card className="flex flex-col gap-4 p-5">
+        <CardTitle>Add a fixture</CardTitle>
+        <NewFixtureForm />
+      </Card>
+
+      <Card className="flex flex-col p-5">
+        {rows.length === 0 ? (
+          <p className="m-0 py-6 text-center text-sm text-muted">No fixtures yet. Add the first one above.</p>
+        ) : (
+          <ul className="m-0 list-none p-0">
+            {rows.map((r) => {
+              const live = r.status === "open" || r.status === "closed";
+              const [tone, text] = live && r.started ? (["warning", "Waiting for result"] as [Tone, string]) : (badge[r.status] ?? ["neutral", r.status]);
+              return (
+                <li key={r.id} className="flex flex-col gap-3 border-t border-line-soft py-4 first:border-t-0">
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                    <div className="flex min-w-0 flex-1 basis-60 flex-col gap-0.5">
+                      <span className="text-sm font-bold">
+                        {r.home} v {r.away}
+                        {r.status === "settled" && ` · ${r.homeScore}–${r.awayScore}`}
+                      </span>
+                      <span className="text-xs text-muted">
+                        {r.sport} · {r.league} · {formatDateTime(r.startsAt)}
+                      </span>
+                    </div>
+                    <span className="text-xs text-muted">
+                      {MARKETS[0]!.outcomes.map((o) => `${o.label} ${r.prices[`1x2:${o.key}`] ? formatOdds(r.prices[`1x2:${o.key}`]!.odds) : "–"}`).join(" · ")}
+                    </span>
+                    <span className="text-xs text-muted">
+                      {r.openLegs} open pick{r.openLegs === 1 ? "" : "s"}
+                    </span>
+                    <StatusBadge tone={tone}>{text}</StatusBadge>
+                  </div>
+                  <FixtureControls id={r.id} status={r.status} started={r.started} openLegs={r.openLegs} prices={r.prices} />
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
+    </>
+  );
+}

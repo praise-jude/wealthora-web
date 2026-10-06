@@ -1,9 +1,8 @@
 /** Public site configuration. Values come from env with safe defaults for local dev. */
 export const site = {
   name: "Wealthora",
-  tagline: "Your Gateway to Digital Wealth.",
-  description:
-    "Earn rewards, explore property investments, manage your digital assets and build your financial future from one secure platform.",
+  tagline: "Sports betting, made simple.",
+  description: "Bet on football and more with clear odds, a simple bet slip and fast results. 18+ only. Please bet responsibly.",
   url: (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, ""),
   supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? "info.wealthora010@gmail.com",
   /** Optional, shown in the support banner, e.g. "24/5" or "Mon–Fri, 8am–8pm". Leave empty to hide. Only state hours you can honour. */

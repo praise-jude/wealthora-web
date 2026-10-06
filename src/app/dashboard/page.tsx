@@ -1,18 +1,18 @@
 import Link from "next/link";
-import { Approx } from "@/components/Approx";
 import type { ReactNode } from "react";
-import { FaArrowDown, FaArrowRotateLeft, FaArrowUp, FaBitcoin, FaBookOpen, FaBuilding, FaGift, FaPlus, FaReceipt, FaUserPlus, FaWallet } from "react-icons/fa6";
+import { FaArrowDown, FaArrowRotateLeft, FaArrowUp, FaBitcoin, FaBookOpen, FaBuilding, FaFutbol, FaGift, FaPlus, FaReceipt, FaTicket, FaUserPlus, FaWallet } from "react-icons/fa6";
 import { InviteCard } from "@/components/dashboard/InviteCard";
 import { KycBanner } from "@/components/dashboard/KycBanner";
-import { PerformanceCard } from "@/components/dashboard/PerformanceCard";
 import { ButtonLink } from "@/components/ui/Button";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { MetricCard } from "@/components/ui/MetricCard";
 import { cn } from "@/components/ui/cn";
+import { formatOdds, K } from "@/lib/betting";
 import { formatMoney, formatSigned } from "@/lib/format";
 import type { TxKind, TxStatus } from "@/lib/types";
 import { requireUser } from "@/server/auth";
+import { listBets, playBalance } from "@/server/betting";
 import { getDashboardData } from "@/server/queries/dashboard";
 
 const txIcons: Record<TxKind, ReactNode> = {
@@ -36,7 +36,8 @@ const txStatusColor: Record<TxStatus, string> = {
 
 export default async function DashboardPage() {
   const user = await requireUser();
-  const d = await getDashboardData(user);
+  const [d, demo, bets] = await Promise.all([getDashboardData(user), playBalance(user.id), listBets(user.id, 50)]);
+  const openBets = bets.filter((b) => b.status === "open");
   const cur = d.currency;
 
   return (
@@ -53,7 +54,11 @@ export default async function DashboardPage() {
           </div>
           <span className="text-[clamp(28px,3.5vw,36px)] font-extrabold">{formatMoney(d.balances.total, cur, 2)}</span>
           <div className="mt-1.5 flex flex-wrap gap-2.5">
-            <ButtonLink href="/dashboard/wallet#deposit" size="sm">
+            <ButtonLink href="/dashboard/sports" size="sm">
+              <FaFutbol aria-hidden />
+              Bet on sports
+            </ButtonLink>
+            <ButtonLink href="/dashboard/wallet#deposit" size="sm" variant="outline-dark" className="border">
               <FaPlus aria-hidden />
               Deposit
             </ButtonLink>
@@ -63,16 +68,16 @@ export default async function DashboardPage() {
           </div>
         </div>
         <MetricCard
-          label="Available to invest"
+          label="Funding wallet"
           icon={<FaWallet className="text-blue dark:text-series-actual" aria-hidden />}
           value={formatMoney(d.balances.funding, cur)}
-          note="Funding wallet"
+          note="Real money · deposits and withdrawals"
         />
         <MetricCard
-          label="Investment value"
-          icon={<FaBuilding className="text-orange" aria-hidden />}
-          value={formatMoney(d.balances.investmentValue, cur)}
-          note={`${d.balances.activeInvestments} active · actual`}
+          label="Demo balance"
+          icon={<FaFutbol className="text-orange" aria-hidden />}
+          value={formatMoney(demo / K, "NGN", 2)}
+          note={`${openBets.length} open bet${openBets.length === 1 ? "" : "s"} · play money`}
         />
         <MetricCard
           label="Reward balance"
@@ -82,47 +87,42 @@ export default async function DashboardPage() {
         />
       </section>
 
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,380px),1fr))] gap-4">
-        <PerformanceCard performance={d.performance} />
-
-        <Card className="flex flex-col gap-3.5 p-[22px]">
-          <div className="flex justify-between">
-            <CardTitle>Active investments</CardTitle>
-            <Link prefetch={false} href="/dashboard/investments" className="text-[13px] font-semibold">
-              See all
-            </Link>
-          </div>
-          {d.investments.length === 0 ? (
-            <EmptyState
-              icon={<FaBuilding />}
-              title="No investments yet"
-              body="Once you're verified, explore vetted property offerings and buy units from your Funding wallet."
-              action={<ButtonLink href="/dashboard/explore" size="sm">Explore properties</ButtonLink>}
-            />
-          ) : (
-            <ul className="m-0 list-none p-0">
-              {d.investments.map((i) => (
-                <li key={i.id} className="flex items-center gap-3.5 border-t border-line-soft py-2.5">
-                  <div className="grid size-11 flex-none place-items-center rounded-lg bg-page text-blue dark:text-series-actual" aria-hidden>
-                    <FaBuilding />
-                  </div>
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-sm font-semibold">{i.name}</span>
-                    <span className="text-xs text-muted">
-                      {i.units} units · {i.status}
-                    </span>
-                  </div>
-                  <div className="flex flex-col items-end">
-                    <span className="text-sm font-bold">{formatMoney(i.value, cur)}</span>
-                    <Approx amount={i.value} from={cur} className="text-[11px] font-normal text-muted" />
-                    <span className={`text-xs font-semibold ${i.returnPct < 0 ? "text-danger" : "text-success"}`}>{i.returnPct >= 0 ? "+" : ""}{i.returnPct.toFixed(2)}%</span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </div>
+      <Card className="flex flex-col gap-3.5 p-[22px]">
+        <div className="flex justify-between">
+          <CardTitle>Open bets</CardTitle>
+          <Link prefetch={false} href="/dashboard/bets" className="text-[13px] font-semibold">
+            See all
+          </Link>
+        </div>
+        {openBets.length === 0 ? (
+          <EmptyState
+            icon={<FaFutbol />}
+            title="No open bets"
+            body="Pick a match, choose an outcome and place a bet from your demo balance."
+            action={<ButtonLink href="/dashboard/sports" size="sm">Bet on sports</ButtonLink>}
+          />
+        ) : (
+          <ul className="m-0 list-none p-0">
+            {openBets.slice(0, 5).map((b) => (
+              <li key={b.id} className="flex items-center gap-3.5 border-t border-line-soft py-2.5">
+                <div className="grid size-11 flex-none place-items-center rounded-lg bg-page text-blue dark:text-series-actual" aria-hidden>
+                  <FaTicket />
+                </div>
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-sm font-semibold">{b.legs.length > 1 ? `Accumulator · ${b.legs.length} picks` : (b.legs[0]?.label ?? "Single")}</span>
+                  <span className="text-xs text-muted">
+                    {b.ref} · odds {formatOdds(b.odds)}
+                  </span>
+                </div>
+                <div className="flex flex-col items-end">
+                  <span className="text-sm font-bold">{formatMoney(b.stake / K, "NGN", 2)}</span>
+                  <span className="text-xs font-semibold text-success">pays {formatMoney(b.potential / K, "NGN", 2)}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,380px),1fr))] gap-4">
         <Card className="flex flex-col gap-1.5 p-[22px]">

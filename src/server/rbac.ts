@@ -13,6 +13,7 @@ export type Permission =
   | "properties.manage"
   | "investments.read"
   | "investments.manage"
+  | "sportsbook.manage"
   | "rewards.manage"
   | "content.manage"
   | "support.manage"
@@ -24,7 +25,7 @@ export type Permission =
   | "health.read";
 
 const all: Permission[] = [
-  "admin.access", "users.read", "users.manage", "kyc.review", "withdrawals.review", "deposits.review", "payments.read", "properties.manage", "investments.read", "investments.manage",
+  "admin.access", "users.read", "users.manage", "kyc.review", "withdrawals.review", "deposits.review", "payments.read", "properties.manage", "investments.read", "investments.manage", "sportsbook.manage",
   "rewards.manage", "content.manage", "support.manage", "fraud.review", "reports.export", "settings.manage", "roles.manage", "audit.read", "health.read",
 ];
 const base: Permission[] = ["admin.access", "users.read", "audit.read", "health.read"];
@@ -34,7 +35,7 @@ const grants: Record<Role, Permission[]> = {
   super_admin: all,
   finance_admin: [...base, "withdrawals.review", "deposits.review", "payments.read", "investments.read", "reports.export", "fraud.review"],
   kyc_admin: [...base, "kyc.review", "fraud.review"],
-  investment_admin: [...base, "properties.manage", "investments.read", "investments.manage", "reports.export"],
+  investment_admin: [...base, "properties.manage", "investments.read", "investments.manage", "sportsbook.manage", "reports.export"],
   support_admin: [...base, "users.manage", "support.manage", "content.manage", "rewards.manage"],
 };
 
@@ -58,6 +59,7 @@ export const sectionPermission: Record<string, Permission> = {
   "": "admin.access",
   users: "users.read",
   kyc: "kyc.review",
+  sportsbook: "sportsbook.manage",
   properties: "properties.manage",
   investments: "investments.read",
   market: "investments.read",
