@@ -33,7 +33,7 @@ export type Mail = { to: string; subject: string; text: string; html: string };
 export async function sendMail(mail: Mail): Promise<boolean> {
   if (!mailConfigured()) return false;
   try {
-    await getTransporter().sendMail({ from: process.env.MAIL_FROM || `Wealthora <${process.env.SMTP_USER}>`, ...mail });
+    await getTransporter().sendMail({ from: process.env.MAIL_FROM || `Wealthora Bet <${process.env.SMTP_USER}>`, ...mail });
     return true;
   } catch (e) {
     console.error("[mail] send failed:", e instanceof Error ? e.message : e);
@@ -47,16 +47,16 @@ export function resetEmail(name: string, link: string, minutes: number, support:
   const first = name.split(" ")[0] || "there";
   const logo = `${siteUrl}/images/logo-mark.png`;
   return {
-    subject: "Reset your Wealthora password",
-    text: `Hi ${first},\n\nSomeone asked to reset the password for your Wealthora account. To choose a new password, open this link (valid for ${minutes} minutes, one use only):\n\n${link}\n\nIf you didn't ask for this, ignore this email: your password stays the same. Never share this link with anyone, including Wealthora staff.\n\nNeed help? ${support}\n`,
+    subject: "Reset your Wealthora Bet password",
+    text: `Hi ${first},\n\nSomeone asked to reset the password for your Wealthora Bet account. To choose a new password, open this link (valid for ${minutes} minutes, one use only):\n\n${link}\n\nIf you didn't ask for this, ignore this email: your password stays the same. Never share this link with anyone, including Wealthora Bet staff.\n\nNeed help? ${support}\n`,
     html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1f2937;line-height:1.6">
-  <div style="background:#000;padding:18px 24px;border-radius:8px 8px 0 0"><img src="${esc(logo)}" width="34" height="34" alt="" style="vertical-align:middle;border:0"> <span style="color:#fff;font-weight:800;letter-spacing:.12em;margin-left:8px;vertical-align:middle">WEALTHORA</span></div>
+  <div style="background:#000;padding:18px 24px;border-radius:8px 8px 0 0"><img src="${esc(logo)}" width="34" height="34" alt="" style="vertical-align:middle;border:0"> <span style="color:#fff;font-weight:800;letter-spacing:.12em;margin-left:8px;vertical-align:middle">WEALTHORA <span style="color:#ff9300">BET</span></span></div>
   <div style="border:1px solid #e5e7eb;border-top:none;border-radius:0 0 8px 8px;padding:24px">
     <p>Hi ${esc(first)},</p>
-    <p>Someone asked to reset the password for your Wealthora account. The link below is valid for <strong>${minutes} minutes</strong> and works once.</p>
+    <p>Someone asked to reset the password for your Wealthora Bet account. The link below is valid for <strong>${minutes} minutes</strong> and works once.</p>
     <p style="margin:26px 0"><a href="${esc(link)}" style="background:#ff9300;color:#fff;text-decoration:none;font-weight:700;border-radius:999px;padding:12px 26px;display:inline-block">Choose a new password</a></p>
     <p style="font-size:13px;color:#4b5563">Or paste this into your browser:<br><span style="word-break:break-all">${esc(link)}</span></p>
-    <p style="font-size:13px;color:#4b5563">If you didn't ask for this, ignore this email: your password stays the same. Never share this link with anyone, including Wealthora staff.</p>
+    <p style="font-size:13px;color:#4b5563">If you didn't ask for this, ignore this email: your password stays the same. Never share this link with anyone, including Wealthora Bet staff.</p>
     <p style="font-size:13px;color:#6b7280">Need help? ${esc(support)}</p>
   </div></div>`,
   };

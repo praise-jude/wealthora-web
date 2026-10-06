@@ -23,7 +23,9 @@ export type FixtureRow = {
   home_score: number | null; away_score: number | null; featured: boolean | null; settled_at: string | null; created_at: string;
 };
 export type SelectionRow = { fixture_id: string; market: string; outcome: string; odds: number; status: string };
-export type BetRow = { user_id: string; ref: string; stake: number; odds: number; potential: number; legs: number; status: string; payout: number | null; settled_at: string | null; created_at: string };
+/** Which money a bet uses: "demo" = play money (play_entries), "real" = the member's Funding wallet (ledger_entries). */
+export type BetMode = "demo" | "real";
+export type BetRow = { wallet: string | null; user_id: string; ref: string; stake: number; odds: number; potential: number; legs: number; status: string; payout: number | null; settled_at: string | null; created_at: string };
 export type LegRow = { bet_id: string; user_id: string; fixture_id: string; selection_id: string; market: string; outcome: string; label: string; odds: number; status: string; created_at: string };
 
 /** Lets the caller attach an audit-log row to the same transaction (the web app passes auditOp). */
@@ -49,12 +51,29 @@ export async function playBalance(userId: string): Promise<number> {
   return Number(r.rows[0]?.n ?? 0);
 }
 
+/**
+ * Real Funding-wallet balance in kobo. Same rule as the rest of the app (queries/dashboard.ts fundingFrom):
+ * completed entries, plus money already held for a withdrawal that is pending or processing.
+ */
+export async function realBalance(userId: string): Promise<number> {
+  const r = await sql<{ n: number }>(
+    `SELECT COALESCE(SUM(amount), 0)::bigint AS n FROM ${tableName("ledger_entries")}
+     WHERE user_id = $1 AND wallet = 'funding' AND (status = 'completed' OR (amount < 0 AND status IN ('pending', 'processing')))`,
+    [userId],
+  );
+  return Number(r.rows[0]?.n ?? 0);
+}
+
+export const betBalance = (userId: string, mode: BetMode) => (mode === "real" ? realBalance(userId) : playBalance(userId));
+const modeOf = (bet: { wallet: string | null }): BetMode => (bet.wallet === "real" ? "real" : "demo");
+
 // ---------- Placing a bet ----------
 
 export type Pick = { selectionId: string; odds: number };
 export type PlaceResult = { ok: true; ref: string; potential: number } | { ok: false; error: string; oddsChanged?: boolean };
 
-export async function placeBet(userId: string, picks: Pick[], stake: number, audit: AuditFn = noAudit): Promise<PlaceResult> {
+export async function placeBet(userId: string, picks: Pick[], stake: number, audit: AuditFn = noAudit, mode: BetMode = "demo"): Promise<PlaceResult> {
+  const real = mode === "real";
   if (!Array.isArray(picks) || picks.length < 1) return { ok: false, error: "Add at least one pick to your slip." };
   if (picks.length > MAX_LEGS) return { ok: false, error: `A bet can have at most ${MAX_LEGS} picks.` };
   const ids = picks.map((p) => String(p.selectionId));
@@ -62,7 +81,8 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
   if (!Number.isInteger(stake) || stake < MIN_STAKE) return { ok: false, error: `The minimum stake is ${naira(MIN_STAKE)}.` };
   if (stake > MAX_STAKE) return { ok: false, error: `The maximum stake is ${naira(MAX_STAKE)}.` };
 
-  return withLock(`play:${userId}`, async (): Promise<PlaceResult> => {
+  // Real money shares the lock withdrawals use, so a bet and a withdrawal can never spend the same balance.
+  return withLock(real ? `funding:${userId}` : `play:${userId}`, async (): Promise<PlaceResult> => {
     const sels = await getMany<SelectionRow>("selections", ids);
     if (sels.size !== ids.length) return { ok: false, error: "One of your picks is no longer offered. Remove it and try again." };
     const fixtures = await getMany<FixtureRow>("fixtures", [...sels.values()].map((s) => s.fixture_id));
@@ -89,16 +109,19 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
     if (potential >= MAX_PAYOUT) {
       return { ok: false, error: `This bet would pay more than the ${naira(MAX_PAYOUT)} limit. Lower your stake or remove a pick.` };
     }
-    const balance = await playBalance(userId);
-    if (balance < stake) return { ok: false, error: `Your demo balance is ${naira(balance)}, which is less than this stake.` };
+    const balance = await betBalance(userId, mode);
+    if (balance < stake) return { ok: false, error: real ? `Your wallet balance is ${naira(balance)}, which is less than this stake. Add funds first.` : `Your demo balance is ${naira(balance)}, which is less than this stake.` };
 
     const betId = newId();
     const ref = `BET-${randomBytes(4).toString("hex").toUpperCase()}`;
     const at = nowIso();
-    const auditRow = audit(`placed bet ${ref} · ${legs.length} pick${legs.length > 1 ? "s" : ""} · stake ${naira(stake)} (demo)`, ref);
+    const auditRow = audit(`placed bet ${ref} · ${legs.length} pick${legs.length > 1 ? "s" : ""} · stake ${naira(stake)}${real ? "" : " (demo)"}`, ref);
+    const what = (legs.length > 1 ? `Accumulator, ${legs.length} picks` : legs[0]!.label).slice(0, 280);
     await transact([
-      op.create("play_entries", newId(), { user_id: userId, amount: -stake, kind: "stake", ref, description: legs.length > 1 ? `Accumulator, ${legs.length} picks` : legs[0]!.label, created_at: at }),
-      op.create("bets", betId, { user_id: userId, ref, stake, odds: combinedOdds(odds), potential, legs: legs.length, status: "open", payout: null, settled_at: null, created_at: at }),
+      real
+        ? op.create("ledger_entries", newId(), { user_id: userId, wallet: "funding", amount: -stake, kind: "bet_stake", status: "completed", ref, description: `Bet · ${what}`, provider: null, created_at: at })
+        : op.create("play_entries", newId(), { user_id: userId, amount: -stake, kind: "stake", ref, description: what, created_at: at }),
+      op.create("bets", betId, { wallet: mode, user_id: userId, ref, stake, odds: combinedOdds(odds), potential, legs: legs.length, status: "open", payout: null, settled_at: null, created_at: at }),
       ...legs.map((l) =>
         op.create("bet_legs", newId(), {
           bet_id: betId, user_id: userId, fixture_id: l.sel.fixture_id, selection_id: l.sel.$id, market: l.sel.market, outcome: l.sel.outcome,
@@ -189,17 +212,23 @@ async function settleLeg(leg: Row<LegRow>, result: LegResult): Promise<"paid" | 
     if (outcome) {
       const at = nowIso();
       ops.push(op.update("bets", leg.bet_id, { status: outcome.status, payout: outcome.payout, settled_at: at }));
+      const real = modeOf(bet) === "real";
       if (outcome.payout > 0) {
-        // Fixed id: this bet can only ever be paid once.
-        ops.push(op.create("play_entries", `bw${leg.bet_id}`, {
-          user_id: bet.user_id, amount: outcome.payout, kind: outcome.status === "void" ? "refund" : "win", ref: `${bet.ref}-W`,
-          description: outcome.status === "void" ? `Stake returned · ${bet.ref}` : `Winnings · ${bet.ref}`, created_at: at,
-        }));
+        // Fixed id: this bet can only ever be paid once. It is paid into the same kind of money it was staked from.
+        const description = outcome.status === "void" ? `Stake returned · ${bet.ref}` : `Winnings · ${bet.ref}`;
+        ops.push(
+          real
+            ? op.create("ledger_entries", `bw${leg.bet_id}`, {
+                user_id: bet.user_id, wallet: "funding", amount: outcome.payout, kind: outcome.status === "void" ? "bet_refund" : "bet_win", status: "completed",
+                ref: `${bet.ref}-W`, description, provider: null, created_at: at,
+              })
+            : op.create("play_entries", `bw${leg.bet_id}`, { user_id: bet.user_id, amount: outcome.payout, kind: outcome.status === "void" ? "refund" : "win", ref: `${bet.ref}-W`, description, created_at: at }),
+        );
       }
       ops.push(op.create("notifications", newId(), {
         user_id: bet.user_id,
         title: outcome.status === "won" ? "Your bet won" : outcome.status === "void" ? "Bet cancelled, stake returned" : "Your bet lost",
-        body: outcome.status === "lost" ? `Bet ${bet.ref} did not win.` : `${naira(outcome.payout)} (demo) was added to your demo balance for bet ${bet.ref}.`,
+        body: outcome.status === "lost" ? `Bet ${bet.ref} did not win.` : real ? `${naira(outcome.payout)} was added to your wallet for bet ${bet.ref}.` : `${naira(outcome.payout)} (demo) was added to your demo balance for bet ${bet.ref}.`,
         read_at: null, created_at: at,
       }));
       state = outcome.status === "won" ? "paid" : outcome.status === "void" ? "refunded" : "lost";
@@ -278,6 +307,21 @@ export async function finishSettlement(fixtureId: string): Promise<AdminResult> 
   return { ok: false, error: "This fixture hasn't been settled yet." };
 }
 
+/** Demo fixtures (made-up teams in "Demo …" leagues) still open. They must be cancelled before real money is switched on. */
+export async function openDemoFixtures(): Promise<Row<FixtureRow>[]> {
+  const rows = await listAll<FixtureRow>("fixtures", [Q.equal("status", ["open", "closed"])]);
+  return rows.filter((f) => f.league.startsWith("Demo "));
+}
+
+/** What the house would owe if every open real-money bet won. Shown to admins. */
+export async function realExposure(): Promise<{ bets: number; staked: number; potential: number }> {
+  const r = await sql<{ bets: number; staked: number; potential: number }>(
+    `SELECT COUNT(*)::bigint AS bets, COALESCE(SUM(stake), 0)::bigint AS staked, COALESCE(SUM(potential), 0)::bigint AS potential FROM ${tableName("bets")} WHERE status = 'open' AND wallet = 'real'`,
+  );
+  const x = r.rows[0];
+  return { bets: Number(x?.bets ?? 0), staked: Number(x?.staked ?? 0), potential: Number(x?.potential ?? 0) };
+}
+
 // ---------- Reads ----------
 
 export type FixtureView = {
@@ -312,13 +356,13 @@ export async function listFixturesAdmin(): Promise<(FixtureView & { openLegs: nu
   return views.map((v) => ({ ...v, openLegs: open.get(v.id) ?? 0, started: new Date(v.startsAt).getTime() <= now }));
 }
 
-export type BetView = { id: string; ref: string; stake: number; odds: number; potential: number; status: string; payout: number | null; createdAt: string; legs: { label: string; odds: number; status: string }[] };
+export type BetView = { mode: BetMode; id: string; ref: string; stake: number; odds: number; potential: number; status: string; payout: number | null; createdAt: string; legs: { label: string; odds: number; status: string }[] };
 
 export async function listBets(userId: string, limit = 50): Promise<BetView[]> {
   const { rows } = await list<BetRow>("bets", [Q.equal("user_id", userId), Q.desc("created_at"), Q.limit(limit)]);
   const legs = rows.length ? await listAll<LegRow>("bet_legs", [Q.equal("bet_id", rows.map((b) => b.$id)), Q.asc("created_at")]) : [];
   return rows.map((b) => ({
-    id: b.$id, ref: b.ref, stake: b.stake, odds: b.odds, potential: b.potential, status: b.status, payout: b.payout, createdAt: b.created_at,
+    mode: modeOf(b), id: b.$id, ref: b.ref, stake: b.stake, odds: b.odds, potential: b.potential, status: b.status, payout: b.payout, createdAt: b.created_at,
     legs: legs.filter((l) => l.bet_id === b.$id).map((l) => ({ label: l.label, odds: l.odds, status: l.status })),
   }));
 }

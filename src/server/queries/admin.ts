@@ -158,22 +158,23 @@ export async function getAdminOverview(viewer: SessionUser, days: number): Promi
   const inPeriod = <T extends { created_at: string }>(rows: T[]) => rows.filter((r) => r.created_at > since);
   const rewards = ledger.filter((r) => r.wallet === "reward" && r.amount > 0);
 
-  const firstInvestmentAt = new Map<string, string>();
-  for (const i of investments) if (!firstInvestmentAt.has(i.user_id) || i.created_at < firstInvestmentAt.get(i.user_id)!) firstInvestmentAt.set(i.user_id, i.created_at);
-  const investors = firstInvestmentAt.size;
-  const investorsNew = [...firstInvestmentAt.values()].filter((t) => t > since).length;
+  // Real-money betting only (demo bets never touch the ledger).
+  const stakes = ledger.filter((r) => r.kind === "bet_stake");
+  const wins = ledger.filter((r) => r.kind === "bet_win");
+  void investments;
 
   const depTotal = sum(deposits);
   const wdTotal = sum(wdApproved);
-  const fundTotal = sum(investments);
+  const stakeTotal = sum(stakes);
+  const winTotal = sum(wins);
   const rewTotal = sum(rewards);
   const metrics: AdminOverview["metrics"] = [
     { label: "Users", value: users.toLocaleString("en-US"), delta: delta(usersNew, users) },
     { label: "Verified users", value: verified.toLocaleString("en-US"), delta: delta(verifiedNew, verified) },
-    { label: "Active investors", value: investors.toLocaleString("en-US"), delta: delta(investorsNew, investors) },
     { label: "Total deposits", value: formatCompactMoney(depTotal), delta: delta(sum(inPeriod(deposits)), depTotal) },
     { label: "Total withdrawals", value: formatCompactMoney(wdTotal), delta: delta(sum(wdApproved.filter((w) => w.decided_at > since)), wdTotal) },
-    { label: "Property funding", value: formatCompactMoney(fundTotal), delta: delta(sum(inPeriod(investments)), fundTotal) },
+    { label: "Total staked", value: formatCompactMoney(stakeTotal), delta: delta(sum(inPeriod(stakes)), stakeTotal) },
+    { label: "Winnings paid", value: formatCompactMoney(winTotal), delta: delta(sum(inPeriod(wins)), winTotal) },
     { label: "Rewards paid", value: formatCompactMoney(rewTotal), delta: delta(sum(inPeriod(rewards)), rewTotal) },
     { label: "Fraud alerts", value: String(fraudOpen), delta: `+${fraudToday} today`, negative: true },
   ];
@@ -190,7 +191,7 @@ export async function getAdminOverview(viewer: SessionUser, days: number): Promi
   const bucketOf = (iso: string) => Math.min(buckets - 1, Math.max(0, Math.floor((new Date(iso).getTime() - sinceMs) / size)));
   for (const r of ledger) {
     if (r.created_at <= since) continue;
-    if (r.kind === "investment") moneyFlow[bucketOf(r.created_at)]!.investments += Math.abs(r.amount) / K;
+    if (r.kind === "bet_stake") moneyFlow[bucketOf(r.created_at)]!.investments += Math.abs(r.amount) / K;
     else if (r.kind === "deposit" || r.kind === "crypto_deposit") moneyFlow[bucketOf(r.created_at)]!.deposits += r.amount / K;
   }
   for (const w of wdApproved) if (w.decided_at > since) moneyFlow[bucketOf(w.decided_at)]!.withdrawals += w.amount / K;

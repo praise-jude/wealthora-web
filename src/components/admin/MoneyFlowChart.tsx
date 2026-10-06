@@ -17,7 +17,7 @@ export function MoneyFlowChart({ data }: { data: AdminOverview["moneyFlow"] }) {
           {(
             [
               ["Deposits", colors.deposits],
-              ["Investments", colors.investments],
+              ["Stakes", colors.investments],
               ["Withdrawals", colors.withdrawals],
             ] as const
           ).map(([label, c]) => (
@@ -28,7 +28,7 @@ export function MoneyFlowChart({ data }: { data: AdminOverview["moneyFlow"] }) {
           ))}
         </div>
       </div>
-      <div className="h-[200px] border-b border-line" role="img" aria-label="Money flow over the selected period: deposits, investments and withdrawals.">
+      <div className="h-[200px] border-b border-line" role="img" aria-label="Money flow over the selected period: deposits, bet stakes and withdrawals.">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} barGap={2} barCategoryGap="20%" margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
             <XAxis dataKey="period" hide />
@@ -39,7 +39,7 @@ export function MoneyFlowChart({ data }: { data: AdminOverview["moneyFlow"] }) {
               contentStyle={{ borderRadius: 8, border: "1px solid #E5E7EB", fontSize: 12, fontFamily: "inherit", color: "#1F2937" }}
             />
             <Bar dataKey="deposits" name="Deposits" fill={colors.deposits} radius={[3, 3, 0, 0]} isAnimationActive={false} />
-            <Bar dataKey="investments" name="Investments" fill={colors.investments} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+            <Bar dataKey="investments" name="Stakes" fill={colors.investments} radius={[3, 3, 0, 0]} isAnimationActive={false} />
             <Bar dataKey="withdrawals" name="Withdrawals" fill={colors.withdrawals} radius={[3, 3, 0, 0]} isAnimationActive={false} />
           </BarChart>
         </ResponsiveContainer>

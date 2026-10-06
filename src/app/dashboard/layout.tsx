@@ -13,7 +13,7 @@ import { getHasUnread } from "@/server/queries/dashboard";
 import { isAdminRole } from "@/server/rbac";
 
 export const metadata: Metadata = {
-  title: { default: "Dashboard", template: "%s · Wealthora" },
+  title: { default: "Dashboard", template: "%s · Wealthora Bet" },
   robots: { index: false, follow: false },
 };
 

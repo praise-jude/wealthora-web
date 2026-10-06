@@ -1,59 +1,61 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import {
-  FaBookOpen,
-  FaBookOpenReader,
-  FaBuilding,
-  FaChartPie,
+  FaBolt,
   FaClipboardList,
-  FaCoins,
   FaCreditCard,
+  FaFutbol,
   FaGift,
-  FaGlobe,
   FaIdCard,
+  FaLayerGroup,
+  FaListCheck,
   FaLock,
   FaMoneyBillTransfer,
-  FaSatelliteDish,
+  FaReceipt,
+  FaScaleBalanced,
   FaShieldHalved,
   FaUserGroup,
   FaUserLock,
-  FaUserPlus,
+  FaWallet,
 } from "react-icons/fa6";
 import { FaqItem } from "@/components/landing/FaqItem";
-import { PropertyCard } from "@/components/landing/PropertyCard";
+import { SupportBanner } from "@/components/landing/PhotoBanners";
 import { ButtonLink } from "@/components/ui/Button";
-import { HeroShowcase, NextChapterBanner, OpportunitiesSection, SupportBanner } from "@/components/landing/PhotoBanners";
-import { ecosystem, faq, heroBars, rewards, security, steps } from "@/lib/data/landing";
-import { getFeaturedProperties } from "@/server/queries/landing";
+import { formatOdds, MARKETS } from "@/lib/betting";
+import { faq, features, rewards, security, steps } from "@/lib/data/landing";
+import { formatDateTime } from "@/lib/format";
+import { listOpenFixtures } from "@/server/betting";
 
 export const dynamic = "force-dynamic";
 
-const ecoIcons: Record<(typeof ecosystem)[number]["key"], ReactNode> = {
-  earn: <FaCoins />,
-  refer: <FaUserPlus />,
-  read: <FaBookOpen />,
-  invest: <FaBuilding />,
-  manage: <FaChartPie />,
+const featureIcons: Record<(typeof features)[number]["key"], ReactNode> = {
+  odds: <FaScaleBalanced />,
+  acca: <FaLayerGroup />,
+  markets: <FaListCheck />,
+  payout: <FaBolt />,
+  wallet: <FaWallet />,
   withdraw: <FaMoneyBillTransfer />,
 };
 const rewardIcons: Record<(typeof rewards)[number]["key"], ReactNode> = {
+  welcome: <FaGift />,
   referral: <FaUserGroup />,
-  read: <FaBookOpenReader />,
-  promo: <FaGift />,
+  promo: <FaBolt />,
 };
 const securityIcons: Record<(typeof security)[number]["key"], ReactNode> = {
   account: <FaUserLock />,
   kyc: <FaIdCard />,
-  monitoring: <FaSatelliteDish />,
+  ledger: <FaReceipt />,
   payments: <FaCreditCard />,
   audit: <FaClipboardList />,
 };
 
 const section = "px-[clamp(20px,4vw,80px)] py-[clamp(56px,8vw,96px)]";
 const h2 = "m-0 text-[clamp(28px,3.5vw,40px)] font-extrabold leading-tight";
+const result = MARKETS[0]!;
 
 export default async function LandingPage() {
-  const properties = await getFeaturedProperties().catch(() => []);
+  const fixtures = (await listOpenFixtures().catch(() => [])).slice(0, 6);
+  const lead = fixtures[0];
 
   return (
     <>
@@ -61,53 +63,58 @@ export default async function LandingPage() {
       <section className="bg-black px-[clamp(20px,4vw,80px)] py-[clamp(48px,8vw,110px)] text-white">
         <div className="mx-auto grid max-w-[1200px] grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] items-center gap-14">
           <div className="flex flex-col gap-6">
-            <span className="text-[13px] font-semibold tracking-[.2em] text-orange">WEALTHORA</span>
-            <h1 className="m-0 text-[clamp(36px,5.2vw,60px)] font-extrabold leading-[1.08] text-balance">Your Gateway to Digital Wealth.</h1>
+            <span className="text-[13px] font-semibold tracking-[.2em] text-orange">WEALTHORA BET</span>
+            <h1 className="m-0 text-[clamp(36px,5.2vw,60px)] font-extrabold leading-[1.08] text-balance">Back your team. Clear odds, fast payouts.</h1>
             <p className="m-0 max-w-[540px] text-lg leading-relaxed text-gray-300 text-pretty">
-              Discover opportunities to earn rewards, explore property investments, manage your digital assets and build your financial future from one secure
-              platform.
+              Bet on the matches you follow with a simple bet slip, singles and accumulators, and winnings paid straight into your wallet.
             </p>
             <div className="flex flex-wrap gap-3.5">
-              <ButtonLink href="/#properties" size="lg">
-                Explore Opportunities
-              </ButtonLink>
-              <ButtonLink href="/sign-up" size="lg" variant="outline-dark">
+              <ButtonLink href="/sign-up" size="lg">
                 Create Account
+              </ButtonLink>
+              <ButtonLink href="/#matches" size="lg" variant="outline-dark">
+                See today&apos;s matches
               </ButtonLink>
             </div>
             <ul className="m-0 flex list-none flex-wrap gap-x-[22px] gap-y-2 p-0 text-[13px] text-gray-400">
               <li className="flex items-center gap-2">
                 <FaShieldHalved className="text-orange" aria-hidden />
-                KYC-verified accounts
+                18+ only
               </li>
               <li className="flex items-center gap-2">
                 <FaLock className="text-orange" aria-hidden />
-                2FA &amp; audit trails
+                Odds locked when you bet
               </li>
               <li className="flex items-center gap-2">
-                <FaGlobe className="text-orange" aria-hidden />
-                NGN · USD · GBP · EUR
+                <FaWallet className="text-orange" aria-hidden />
+                Card, bank transfer or crypto
               </li>
             </ul>
           </div>
 
-          <div className="relative aspect-square w-full max-w-[560px] justify-self-end">
-            <HeroShowcase />
-            <div className="absolute bottom-0 left-0 flex w-[min(300px,80%)] flex-col gap-3 rounded-xl bg-white p-5 text-gray-800 shadow-float">
-              <div className="flex justify-between text-xs text-gray-500">
-                <span>Portfolio value</span>
-                <span className="font-semibold text-success">Actual</span>
+          {/* A sample bet slip, built from the next real fixture when there is one. */}
+          <div className="w-full max-w-[420px] justify-self-end rounded-2xl bg-white p-6 text-gray-800 shadow-float" aria-hidden>
+            <div className="flex items-center justify-between border-b border-gray-200 pb-3">
+              <span className="text-sm font-extrabold">Bet slip</span>
+              <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-[11px] font-bold text-gray-600">Single</span>
+            </div>
+            <div className="flex items-start justify-between gap-3 py-4">
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-sm font-bold">{lead ? `${lead.home} to win` : "Home team to win"}</span>
+                <span className="truncate text-xs text-gray-500">{lead ? `${lead.home} v ${lead.away}` : "Your match"}</span>
               </div>
-              <div className="text-[26px] font-extrabold">₦4,820,500</div>
-              <div className="flex h-12 items-end gap-[5px]" aria-hidden>
-                {heroBars.map((h, i) => (
-                  <div key={i} className="flex-1 rounded-t-[3px] bg-orange" style={{ height: `${h}%` }} />
-                ))}
-              </div>
-              <div className="flex justify-between text-xs text-gray-500">
-                <span>3 active properties</span>
-                <span>Updated today</span>
-              </div>
+              <span className="text-lg font-extrabold tabular-nums">{lead?.prices["1x2:home"] ? formatOdds(lead.prices["1x2:home"].odds) : "1.85"}</span>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {result.outcomes.map((o, i) => (
+                <div key={o.key} className={`flex flex-col items-center rounded-md border py-2 text-xs ${i === 0 ? "border-orange bg-orange text-white" : "border-gray-200 bg-gray-50 text-gray-600"}`}>
+                  <span>{o.label}</span>
+                  <span className="text-sm font-bold tabular-nums">{lead?.prices[`1x2:${o.key}`] ? formatOdds(lead.prices[`1x2:${o.key}`]!.odds) : ["1.85", "3.40", "4.20"][i]}</span>
+                </div>
+              ))}
+            </div>
+            <div className="mt-4 flex items-center justify-between rounded-lg bg-gray-100 px-4 py-3 text-xs text-gray-500">
+              <span>Example only. Your slip shows your stake and return.</span>
             </div>
           </div>
         </div>
@@ -117,10 +124,10 @@ export default async function LandingPage() {
       <section id="how" className={`${section} scroll-mt-16`}>
         <div className="mx-auto flex max-w-[1200px] flex-col gap-10">
           <div className="flex flex-col items-center gap-3 text-center">
-            <h2 className={h2}>How Wealthora Works</h2>
-            <p className="m-0 max-w-[620px] leading-relaxed text-body">Seven clear steps — verification comes before investment, always.</p>
+            <h2 className={h2}>How Wealthora Bet Works</h2>
+            <p className="m-0 max-w-[620px] leading-relaxed text-body">Five steps from sign-up to payout.</p>
           </div>
-          <ol className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))] gap-4 p-0">
+          <ol className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,170px),1fr))] gap-4 p-0">
             {steps.map((t, i) => (
               <li key={t} className="flex flex-col gap-3 rounded-lg border border-line bg-card p-5">
                 <span className="text-[13px] font-bold text-orange">0{i + 1}</span>
@@ -131,19 +138,62 @@ export default async function LandingPage() {
         </div>
       </section>
 
-      <OpportunitiesSection />
-
-      <NextChapterBanner />
-
-      {/* Ecosystem */}
-      <section className={`${section} bg-page`}>
+      {/* Upcoming matches */}
+      <section id="matches" className={`${section} scroll-mt-16 bg-page`}>
         <div className="mx-auto flex max-w-[1200px] flex-col gap-10">
-          <h2 className={`${h2} text-center`}>The Wealthora Ecosystem</h2>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="flex flex-col gap-2">
+              <h2 className={h2}>Upcoming Matches</h2>
+              <p className="m-0 text-body">Odds can change until your bet is confirmed. Kick-off times are Nigeria time.</p>
+            </div>
+            <Link href="/sign-up" className="font-semibold">
+              Sign up to bet →
+            </Link>
+          </div>
+          {fixtures.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-line bg-card px-6 py-12 text-center">
+              <span className="grid size-12 place-items-center rounded-lg bg-orange-tint text-xl text-orange" aria-hidden>
+                <FaFutbol />
+              </span>
+              <p className="m-0 text-sm text-body">New fixtures are being added. Check back soon.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-5">
+              {fixtures.map((f) => (
+                <article key={f.id} className="flex flex-col gap-4 rounded-lg border border-line bg-card p-5 shadow-card">
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-muted">
+                      {f.sport} · {f.league}
+                    </span>
+                    <h3 className="m-0 text-lg font-bold">
+                      {f.home} <span className="font-normal text-muted">v</span> {f.away}
+                    </h3>
+                    <span className="text-xs text-muted">{formatDateTime(f.startsAt)}</span>
+                  </div>
+                  <dl className="m-0 grid grid-cols-3 gap-2">
+                    {result.outcomes.map((o) => (
+                      <div key={o.key} className="flex flex-col items-center rounded-md border border-line bg-field py-2">
+                        <dt className="text-xs text-muted">{o.label}</dt>
+                        <dd className="m-0 text-sm font-bold tabular-nums">{f.prices[`1x2:${o.key}`] ? formatOdds(f.prices[`1x2:${o.key}`]!.odds) : "–"}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </article>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Features */}
+      <section className={section}>
+        <div className="mx-auto flex max-w-[1200px] flex-col gap-10">
+          <h2 className={`${h2} text-center`}>Everything on One Slip</h2>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-5">
-            {ecosystem.map((e) => (
+            {features.map((e) => (
               <div key={e.key} className="flex gap-4 rounded-lg border border-line bg-card p-6 shadow-card transition-transform duration-300 hover:-translate-y-1">
                 <div className="grid size-12 flex-none place-items-center rounded-lg bg-orange-tint text-xl text-orange" aria-hidden>
-                  {ecoIcons[e.key]}
+                  {featureIcons[e.key]}
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <h3 className="m-0 text-lg font-bold">{e.title}</h3>
@@ -155,34 +205,12 @@ export default async function LandingPage() {
         </div>
       </section>
 
-      {/* Featured properties */}
-      <section id="properties" className={`${section} scroll-mt-16`}>
-        <div className="mx-auto flex max-w-[1200px] flex-col gap-10">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="flex flex-col gap-2">
-              <h2 className={h2}>Featured Properties</h2>
-              <p className="m-0 text-body">Funds are tracked in a transparent ledger.</p>
-            </div>
-            <Link href="/dashboard/explore" className="font-semibold">
-              View all properties →
-            </Link>
-          </div>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,290px),1fr))] gap-6">
-            {properties.map((p) => (
-              <PropertyCard key={p.id} p={p} />
-            ))}
-          </div>
-        </div>
-      </section>
-
       {/* Rewards */}
       <section id="rewards" className={`${section} scroll-mt-16 bg-blue text-white`}>
         <div className="mx-auto grid max-w-[1200px] grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] items-center gap-12">
           <div className="flex flex-col gap-4">
-            <h2 className={h2}>Rewards That Respect the Rules</h2>
-            <p className="m-0 leading-relaxed text-gray-200">
-              Rewards live in a separate Reward Wallet — never mixed with your funding or investment balances. Every credit has a ledger entry.
-            </p>
+            <h2 className={h2}>Bonuses With Clear Rules</h2>
+            <p className="m-0 leading-relaxed text-gray-200">Bonuses and referral rewards sit in a separate Reward wallet, so you always know what is a bonus and what is your own money.</p>
           </div>
           <div className="flex flex-col gap-3.5">
             {rewards.map((r) => (
@@ -203,7 +231,7 @@ export default async function LandingPage() {
       {/* Security */}
       <section id="security" className={`${section} scroll-mt-16`}>
         <div className="mx-auto flex max-w-[1200px] flex-col gap-10">
-          <h2 className={`${h2} text-center`}>Built Like a Financial System</h2>
+          <h2 className={`${h2} text-center`}>Safe and Fair</h2>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-5">
             {security.map((s) => (
               <div key={s.key} className="flex flex-col gap-2.5 border-t-2 border-orange py-2">
@@ -220,16 +248,16 @@ export default async function LandingPage() {
 
       <SupportBanner />
 
-      {/* FAQ + risk disclosure */}
+      {/* FAQ + safer gambling */}
       <section className={`${section} bg-page`}>
         <div className="mx-auto flex max-w-[780px] flex-col gap-6">
           <h2 className={`${h2} text-center`}>Frequently Asked Questions</h2>
           {faq.map((f) => (
             <FaqItem key={f.q} question={f.q} answer={f.a} />
           ))}
-          <div id="risk" className="rounded-lg border border-line bg-card p-5 text-[13px] leading-relaxed text-body">
-            <strong className="text-ink">Risk disclosure.</strong> Property and crypto-related investments carry risk, including loss of capital. Past performance does not indicate future results. Availability depends on your country and
-            verification status.
+          <div id="responsible" className="rounded-lg border border-line bg-card p-5 text-[13px] leading-relaxed text-body">
+            <strong className="text-ink">18+ only. Please bet responsibly.</strong> Betting can be addictive and you can lose your stake. Bet only what you can afford to lose, never chase losses, and take a break if it
+            stops being fun. Read our <Link href="/legal/responsible-gambling">Responsible Gambling</Link> page for help.
           </div>
         </div>
       </section>
@@ -237,8 +265,8 @@ export default async function LandingPage() {
       {/* Final CTA */}
       <section className={`${section} bg-black text-center text-white`}>
         <div className="mx-auto flex max-w-[700px] flex-col items-center gap-5">
-          <h2 className="m-0 text-[clamp(30px,4vw,44px)] font-extrabold leading-tight">Start Your Wealthora Journey</h2>
-          <p className="m-0 leading-relaxed text-gray-300">Create your account in minutes. Verify once, then explore everything you&apos;re eligible for.</p>
+          <h2 className="m-0 text-[clamp(30px,4vw,44px)] font-extrabold leading-tight">Ready for Kick-off?</h2>
+          <p className="m-0 leading-relaxed text-gray-300">Create your account in minutes and place your first bet. 18+ only.</p>
           <ButtonLink href="/sign-up" size="lg">
             Create Account
           </ButtonLink>

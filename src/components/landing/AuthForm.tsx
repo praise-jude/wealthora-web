@@ -68,10 +68,18 @@ export function AuthForm({ mode, next, referral, notice }: { mode: "sign-in" | "
       )}
       {isSignUp && (
         <label className="flex items-start gap-2.5 text-[13px] leading-relaxed text-body">
+          <input type="checkbox" name="adult" required className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong className="text-ink">I am 18 years old or older.</strong> I understand my identity and age will be checked before any withdrawal is paid.
+          </span>
+        </label>
+      )}
+      {isSignUp && (
+        <label className="flex items-start gap-2.5 text-[13px] leading-relaxed text-body">
           <input type="checkbox" name="terms" required className="mt-1 size-4 accent-orange" />
           <span>
-            I agree to the <Link href="/legal/terms">Terms</Link> and <Link href="/legal/privacy">Privacy policy</Link>, and I understand the{" "}
-            <Link href="/legal/risk-disclosure">risks</Link>.
+            I agree to the <Link href="/legal/terms">Terms</Link> and <Link href="/legal/privacy">Privacy policy</Link>, and I have read the{" "}
+            <Link href="/legal/risk-disclosure">betting risk notice</Link>.
           </span>
         </label>
       )}
@@ -85,7 +93,7 @@ export function AuthForm({ mode, next, referral, notice }: { mode: "sign-in" | "
           </>
         ) : (
           <>
-            New to Wealthora? <Link href="/sign-up" className="font-semibold">Create an account</Link>
+            New to Wealthora Bet? <Link href="/sign-up" className="font-semibold">Create an account</Link>
           </>
         )}
       </p>

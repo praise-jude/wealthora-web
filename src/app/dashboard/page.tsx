@@ -13,6 +13,7 @@ import { formatMoney, formatSigned } from "@/lib/format";
 import type { TxKind, TxStatus } from "@/lib/types";
 import { requireUser } from "@/server/auth";
 import { listBets, playBalance } from "@/server/betting";
+import { getSettings } from "@/server/settings";
 import { getDashboardData } from "@/server/queries/dashboard";
 
 const txIcons: Record<TxKind, ReactNode> = {
@@ -36,7 +37,8 @@ const txStatusColor: Record<TxStatus, string> = {
 
 export default async function DashboardPage() {
   const user = await requireUser();
-  const [d, demo, bets] = await Promise.all([getDashboardData(user), playBalance(user.id), listBets(user.id, 50)]);
+  const real = (await getSettings()).realBetting;
+  const [d, demo, bets] = await Promise.all([getDashboardData(user), real ? Promise.resolve(0) : playBalance(user.id), listBets(user.id, 50)]);
   const openBets = bets.filter((b) => b.status === "open");
   const cur = d.currency;
 
@@ -68,17 +70,26 @@ export default async function DashboardPage() {
           </div>
         </div>
         <MetricCard
-          label="Funding wallet"
+          label={real ? "Available to bet" : "Funding wallet"}
           icon={<FaWallet className="text-blue dark:text-series-actual" aria-hidden />}
           value={formatMoney(d.balances.funding, cur)}
           note="Real money · deposits and withdrawals"
         />
-        <MetricCard
-          label="Demo balance"
-          icon={<FaFutbol className="text-orange" aria-hidden />}
-          value={formatMoney(demo / K, "NGN", 2)}
-          note={`${openBets.length} open bet${openBets.length === 1 ? "" : "s"} · play money`}
-        />
+        {real ? (
+          <MetricCard
+            label="Staked on open bets"
+            icon={<FaFutbol className="text-orange" aria-hidden />}
+            value={formatMoney(openBets.filter((b) => b.mode === "real").reduce((s, b) => s + b.stake, 0) / K, "NGN", 2)}
+            note={`${openBets.length} open bet${openBets.length === 1 ? "" : "s"}`}
+          />
+        ) : (
+          <MetricCard
+            label="Demo balance"
+            icon={<FaFutbol className="text-orange" aria-hidden />}
+            value={formatMoney(demo / K, "NGN", 2)}
+            note={`${openBets.length} open bet${openBets.length === 1 ? "" : "s"} · play money`}
+          />
+        )}
         <MetricCard
           label="Reward balance"
           icon={<FaGift className="text-success" aria-hidden />}
@@ -98,7 +109,7 @@ export default async function DashboardPage() {
           <EmptyState
             icon={<FaFutbol />}
             title="No open bets"
-            body="Pick a match, choose an outcome and place a bet from your demo balance."
+            body={real ? "Pick a match, choose an outcome and place a bet from your wallet." : "Pick a match, choose an outcome and place a bet from your demo balance."}
             action={<ButtonLink href="/dashboard/sports" size="sm">Bet on sports</ButtonLink>}
           />
         ) : (

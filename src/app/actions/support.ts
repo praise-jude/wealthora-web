@@ -64,7 +64,7 @@ export async function adminReply(id: string, _prev: SupportState, form: FormData
   await transact([
     op.create("ticket_messages", newId(), { ticket_id: id, author_id: admin.id, author_role: "admin", body, created_at: now }),
     op.update("support_tickets", id, { status: close ? "closed" : "answered", last_from: "admin", updated_at: now }),
-    op.create("notifications", newId(), { user_id: t.user_id, title: "Wealthora replied to your request", body: `“${t.subject.slice(0, 80)}” has a new reply.`, read_at: null, created_at: now }),
+    op.create("notifications", newId(), { user_id: t.user_id, title: "Wealthora Bet replied to your request", body: `“${t.subject.slice(0, 80)}” has a new reply.`, read_at: null, created_at: now }),
     auditOp({ actor: admin, action: `replied to support request “${t.subject.slice(0, 60)}”${close ? " and closed it" : ""}`, target: id, ip: await clientIp() }),
   ]);
   revalidatePath(`/admin/support/${id}`);

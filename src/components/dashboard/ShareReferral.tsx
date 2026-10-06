@@ -6,7 +6,7 @@ import { FaWhatsapp } from "react-icons/fa6";
 /** Copy / share the member's personal sign-up link. */
 export function ShareReferral({ code, link, reward }: { code: string; link: string; reward: string }) {
   const [copied, setCopied] = useState<"" | "link" | "code">("");
-  const message = `Join me on Wealthora and invest in property from as little as a few thousand naira. Sign up with my link: ${link}`;
+  const message = `Join me on Wealthora Bet and bet on the matches you follow. 18+ only. Sign up with my link: ${link}`;
 
   async function copy(what: "link" | "code") {
     try {

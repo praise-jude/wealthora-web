@@ -63,7 +63,7 @@ export async function signUp(_prev: AuthState, form: FormData): Promise<AuthStat
   const fields = { name, email, referral, phone: phoneRaw };
 
   const cfg = await getSettings();
-  if (cfg.maintenanceMode) return { error: cfg.maintenanceMessage || "Wealthora is being updated right now. Please try again shortly.", fields };
+  if (cfg.maintenanceMode) return { error: cfg.maintenanceMessage || "Wealthora Bet is being updated right now. Please try again shortly.", fields };
   if (!cfg.signupsOpen) return { error: "New registrations are paused for a short while. Please check back soon, or contact support.", fields };
   if (name.length < 2 || name.length > 100) return { error: "Enter your full name as shown on your ID.", fields };
   if (!EMAIL_RE.test(email) || email.length > 254) return { error: "Enter a valid email address.", fields };
@@ -72,7 +72,8 @@ export async function signUp(_prev: AuthState, form: FormData): Promise<AuthStat
   if (await first("users", [Q.equal("phone", phone)])) return { error: "That phone number is already used by another account. Sign in instead, or use a different number.", fields };
   const problem = passwordProblem(password, { email, name });
   if (problem) return { error: problem, fields };
-  if (form.get("terms") !== "on") return { error: "Please accept the Terms, Privacy policy and risk disclosure.", fields };
+  if (form.get("adult") !== "on") return { error: "You must confirm that you are 18 or older to open an account.", fields };
+  if (form.get("terms") !== "on") return { error: "Please accept the Terms and Privacy policy.", fields };
   const exists = "An account with this email already exists. Try signing in.";
   if (await findUserByEmail(email)) return { error: exists, fields };
 
@@ -111,8 +112,8 @@ export async function signUp(_prev: AuthState, form: FormData): Promise<AuthStat
           ]
         : []),
       op.create("notifications", newId(), {
-        user_id: id, title: "Welcome to Wealthora",
-        body: `${cfg.signupBonus > 0 ? `We added ${formatMoney(cfg.signupBonus)} to your Reward wallet as a welcome bonus. ` : ""}Verify your identity to unlock investing and withdrawals.`,
+        user_id: id, title: "Welcome to Wealthora Bet",
+        body: `${cfg.signupBonus > 0 ? `We added ${formatMoney(cfg.signupBonus)} to your Reward wallet as a welcome bonus. ` : ""}Verify your identity so your withdrawals can be paid. 18+ only. Please bet responsibly.`,
         read_at: null, created_at: now,
       }),
       auditOp({ actor: null, action: `new member signed up: ${name} (${email})${referredBy ? " via a referral" : ""}`, target: id, ip }),

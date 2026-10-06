@@ -1,42 +1,34 @@
-/** Marketing copy for the public landing page. Property listings come from the database (server/queries/landing.ts). */
+/** Marketing copy for the public landing page. Upcoming matches come from the database (server/betting.ts). */
 
-export const heroBars = [30, 42, 38, 50, 47, 58, 55, 66, 72, 80];
+export const steps = ["Create your account", "Add funds to your wallet", "Pick your matches", "Place your bet", "Get paid when you win"];
 
-export const steps = [
-  "Create your account",
-  "Complete verification",
-  "Earn eligible rewards",
-  "Explore opportunities",
-  "Fund your wallet",
-  "Invest where eligible",
-  "Track your portfolio",
-];
-
-export const ecosystem = [
-  { key: "earn", title: "Earn", body: "Collect eligible rewards from promotions and bonuses." },
-  { key: "refer", title: "Refer", body: "Share your code. Earn when referrals verify and qualify." },
-  { key: "read", title: "Read", body: "Read approved articles in full to earn Read & Earn rewards." },
-  { key: "invest", title: "Invest", body: "Buy units in vetted property offerings once verified." },
-  { key: "manage", title: "Manage", body: "Track wallets, investments and distributions in one place." },
-  { key: "withdraw", title: "Withdraw", body: "Move funds to your bank or crypto wallet after review." },
+export const features = [
+  { key: "odds", title: "Clear odds", body: "See the price before you bet. Your odds are locked the moment your bet is confirmed." },
+  { key: "acca", title: "Singles and accumulators", body: "Back one result, or combine up to 10 matches on one slip for a bigger return." },
+  { key: "markets", title: "Popular markets", body: "Match result, over or under 2.5 goals, and both teams to score." },
+  { key: "payout", title: "Fast settlement", body: "Winnings go into your wallet as soon as the result is confirmed." },
+  { key: "wallet", title: "One simple wallet", body: "Deposit by card, bank transfer or crypto. Every naira in and out is on your statement." },
+  { key: "withdraw", title: "Withdraw your winnings", body: "Request a withdrawal to your own bank account once your identity is verified." },
 ] as const;
 
 export const rewards = [
-  { key: "referral", title: "Referral rewards", body: "Paid after your referral verifies and completes a qualifying action. Self-referrals are blocked." },
-  { key: "read", title: "Read & Earn", body: "Rewards for genuine reading — duration and scroll completion verified, with daily limits." },
-  { key: "promo", title: "Promotional rewards", body: "Time-limited campaigns with clear eligibility and expiry dates." },
+  { key: "welcome", title: "Welcome bonus", body: "New members receive a bonus in their Reward wallet. Terms apply." },
+  { key: "referral", title: "Refer a friend", body: "Share your code and earn when your friend verifies and makes a qualifying deposit. Self-referrals are blocked." },
+  { key: "promo", title: "Promotions", body: "Time-limited offers with clear rules and end dates." },
 ] as const;
 
 export const security = [
-  { key: "account", title: "Account security", body: "2FA, device monitoring and brute-force protection." },
-  { key: "kyc", title: "KYC", body: "Identity checks before investment and withdrawal." },
-  { key: "monitoring", title: "Monitoring", body: "Transactions screened for fraud and anomalies." },
-  { key: "payments", title: "Secure payments", body: "Server-verified payments with signed webhooks." },
-  { key: "audit", title: "Audit trails", body: "Every financial change has an immutable record." },
+  { key: "account", title: "Account security", body: "Protected sign-in, with lockouts after repeated failed attempts." },
+  { key: "kyc", title: "Age and ID checks", body: "18+ only. Identity is verified before any withdrawal is paid." },
+  { key: "ledger", title: "A full statement", body: "Every deposit, stake, win and withdrawal has its own record." },
+  { key: "payments", title: "Verified payments", body: "Deposits are credited only after the payment is confirmed." },
+  { key: "audit", title: "Audited decisions", body: "Results, payouts and admin actions are logged." },
 ] as const;
 
 export const faq = [
-  { q: "Why do I need to verify my identity?", a: "KYC is required by law for investments and withdrawals, and protects your account from fraud." },
-  { q: "Can I withdraw my rewards?", a: "Yes, once they are approved and above the minimum withdrawal threshold for your country." },
-  { q: "Which currencies are supported?", a: "NGN, USD, GBP and EUR, plus BTC, ETH, USDT and USDC deposits where available." },
+  { q: "Who can open an account?", a: "Anyone aged 18 or over, where online betting is legal. We check identity before paying withdrawals." },
+  { q: "When are my odds fixed?", a: "At the moment your bet is confirmed. If the odds change while you are choosing, we show you the new odds first." },
+  { q: "What happens if a match is postponed?", a: "Picks on it are made void. A single bet is refunded, and an accumulator continues on its other picks." },
+  { q: "How do I get my winnings?", a: "Winnings are paid into your wallet when the match is settled. You can then request a withdrawal to your own bank account." },
+  { q: "Is there a limit on how much I can bet?", a: "Yes. The minimum and maximum stake and the maximum payout are shown on your bet slip." },
 ];

@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   title: { default: `${site.name} — ${site.tagline}`, template: `%s · ${site.name}` },
   description: site.description,
   applicationName: site.name,
-  keywords: ["property investment", "fintech", "rewards", "referral", "read and earn", "Nigeria", "NGN", "crypto"],
+  keywords: ["sports betting", "football betting", "odds", "accumulator", "Nigeria", "NGN"],
   openGraph: {
     type: "website",
     siteName: site.name,

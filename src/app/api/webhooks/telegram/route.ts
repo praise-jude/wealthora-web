@@ -26,9 +26,9 @@ export async function POST(request: Request) {
   const command = text.split(/[\s@]/)[0]?.toLowerCase() ?? "";
   let reply: string;
   if (command === "/chatid") {
-    reply = `This chat's id is <code>${chatId}</code>.\nAn admin can put it in TELEGRAM_ADMIN_CHAT_ID to receive Wealthora alerts here.`;
+    reply = `This chat's id is <code>${chatId}</code>.\nAn admin can put it in TELEGRAM_ADMIN_CHAT_ID to receive Wealthora Bet alerts here.`;
   } else if (command === "/start") {
-    reply = `Welcome to Wealthora.\nFor help with deposits, verification or withdrawals, message us on WhatsApp ${formatPhone(site.supportWhatsapp)} or email ${site.supportEmail}.\n\nWe will never ask for your password, one-time codes or wallet keys.`;
+    reply = `Welcome to Wealthora Bet.\nFor help with deposits, verification or withdrawals, message us on WhatsApp ${formatPhone(site.supportWhatsapp)} or email ${site.supportEmail}.\n\nWe will never ask for your password, one-time codes or wallet keys.`;
   } else {
     reply = `Thanks for your message. This bot can't see your account. For help, WhatsApp ${formatPhone(site.supportWhatsapp)} or email ${site.supportEmail}.\n\nNever share your password, one-time codes or wallet keys with anyone.`;
   }

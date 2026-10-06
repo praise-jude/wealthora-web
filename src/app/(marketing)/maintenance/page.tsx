@@ -23,7 +23,7 @@ export default async function MaintenancePage() {
       </span>
       <h1 className="m-0 text-3xl font-extrabold">We&apos;ll be back soon</h1>
       <p className="m-0 text-base leading-relaxed text-body" data-testid="maintenance-message">
-        {settings?.maintenanceMessage || "We are making improvements to Wealthora. Please check back shortly."}
+        {settings?.maintenanceMessage || "We are making improvements to Wealthora Bet. Please check back shortly."}
       </p>
       <p className="m-0 text-sm text-muted">Your funds and balances are safe and nothing has changed on your account.</p>
       <div className="flex flex-wrap justify-center gap-3">

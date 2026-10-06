@@ -1,7 +1,7 @@
 /** Public site configuration. Values come from env with safe defaults for local dev. */
 export const site = {
-  name: "Wealthora",
-  tagline: "Sports betting, made simple.",
+  name: "Wealthora Bet",
+  tagline: "Back your team. Clear odds, fast payouts.",
   description: "Bet on football and more with clear odds, a simple bet slip and fast results. 18+ only. Please bet responsibly.",
   url: (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, ""),
   supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? "info.wealthora010@gmail.com",

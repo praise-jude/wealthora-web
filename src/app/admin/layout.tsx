@@ -9,7 +9,7 @@ import { adminBadges, systemHealth } from "@/server/queries/admin";
 import { can, roleLabel, sectionPermission } from "@/server/rbac";
 
 export const metadata: Metadata = {
-  title: { default: "Admin Centre", template: "%s · Admin · Wealthora" },
+  title: { default: "Admin Centre", template: "%s · Admin · Wealthora Bet" },
   robots: { index: false, follow: false },
 };
 

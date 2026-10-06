@@ -12,7 +12,7 @@ export default function GlobalError({ error, retry }: { error: Error & { digest?
     <html lang="en">
       <body style={{ margin: 0, fontFamily: "system-ui, sans-serif", background: "#000", color: "#fff", minHeight: "100vh", display: "grid", placeItems: "center", textAlign: "center", padding: 20 }}>
         <div style={{ maxWidth: 420, display: "flex", flexDirection: "column", gap: 16, alignItems: "center" }}>
-          <h1 style={{ margin: 0, fontSize: 28 }}>Wealthora is temporarily unavailable</h1>
+          <h1 style={{ margin: 0, fontSize: 28 }}>Wealthora Bet is temporarily unavailable</h1>
           <p style={{ margin: 0, color: "#D1D5DB", lineHeight: 1.65 }}>Your funds and balances are not affected. Please try again in a moment.</p>
           <button
             type="button"

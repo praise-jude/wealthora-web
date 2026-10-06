@@ -7,7 +7,8 @@ import { StatusBadge, type Tone } from "@/components/ui/StatusBadge";
 import { formatOdds, K } from "@/lib/betting";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { requireUser } from "@/server/auth";
-import { listBets, playBalance } from "@/server/betting";
+import { betBalance, listBets } from "@/server/betting";
+import { getSettings } from "@/server/settings";
 
 export const metadata: Metadata = { title: "My Bets" };
 
@@ -21,7 +22,8 @@ const money = (kobo: number) => formatMoney(kobo / K, "NGN", 2);
 
 export default async function BetsPage() {
   const user = await requireUser();
-  const [bets, balance] = await Promise.all([listBets(user.id), playBalance(user.id)]);
+  const real = (await getSettings()).realBetting;
+  const [bets, balance] = await Promise.all([listBets(user.id), betBalance(user.id, real ? "real" : "demo")]);
   const open = bets.filter((b) => b.status === "open");
 
   return (
@@ -34,7 +36,7 @@ export default async function BetsPage() {
       </div>
       <Card className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-4 p-5 text-sm">
         <div className="flex flex-col gap-0.5">
-          <span className="text-xs text-muted">Demo balance</span>
+          <span className="text-xs text-muted">{real ? "Wallet balance" : "Demo balance"}</span>
           <span className="text-lg font-extrabold tabular-nums">{money(balance)}</span>
         </div>
         <div className="flex flex-col gap-0.5">
@@ -62,7 +64,10 @@ export default async function BetsPage() {
                         {b.ref} · {formatDateTime(b.createdAt)}
                       </span>
                     </div>
-                    <StatusBadge tone={tone}>{text}</StatusBadge>
+                    <div className="flex items-center gap-2">
+                      {b.mode === "demo" && <StatusBadge tone="neutral">Demo</StatusBadge>}
+                      <StatusBadge tone={tone}>{text}</StatusBadge>
+                    </div>
                   </div>
                   <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-sm">
                     {b.legs.map((l, i) => (

@@ -15,7 +15,7 @@ export default async function AdminContentPage() {
       <Card className="flex flex-col gap-4 p-5">
         <CardTitle>Photo library</CardTitle>
         <p className="m-0 max-w-2xl text-sm leading-relaxed text-body">
-          Upload property photos here, then choose them in <Link href="/admin/properties">Properties</Link>. Uploaded photos are public on the website. Only upload pictures you own or have the right to use.
+          Upload pictures for the site here. Uploaded photos are public on the website. Only upload pictures you own or have the right to use.
         </p>
         <MediaLibrary items={items} />
       </Card>

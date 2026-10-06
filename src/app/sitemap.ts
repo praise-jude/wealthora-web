@@ -8,7 +8,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "/sign-up", priority: 0.8, changeFrequency: "monthly" as const },
     { path: "/sign-in", priority: 0.5, changeFrequency: "monthly" as const },
     { path: "/forgot-password", priority: 0.2, changeFrequency: "yearly" as const },
-    ...["terms", "privacy", "risk-disclosure", "kyc-policy"].map((s) => ({ path: `/legal/${s}`, priority: 0.3, changeFrequency: "yearly" as const })),
+    ...["terms", "privacy", "responsible-gambling", "risk-disclosure", "kyc-policy"].map((s) => ({ path: `/legal/${s}`, priority: 0.3, changeFrequency: "yearly" as const })),
   ];
   return pages.map((p) => ({ url: `${site.url}${p.path}`, lastModified: now, changeFrequency: p.changeFrequency, priority: p.priority }));
 }

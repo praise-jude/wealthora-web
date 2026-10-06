@@ -6,11 +6,12 @@ import { K } from "@/lib/betting";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireUser } from "@/server/auth";
 import { placeBet, type Pick } from "@/server/betting";
+import { getSettings } from "@/server/settings";
 
 export type BetState = { error?: string; success?: string; oddsChanged?: boolean } | undefined;
 
 /**
- * Place the bet slip from the demo balance. The browser only says WHICH picks and the odds it was shown;
+ * Place the bet slip from the Funding wallet (or the demo balance while real-money betting is switched off). The browser only says WHICH picks and the odds it was shown;
  * the server looks up the real odds, checks the fixtures are still open and the balance is enough, and refuses on any mismatch.
  */
 export async function placeBetAction(_prev: BetState, form: FormData): Promise<BetState> {
@@ -34,10 +35,12 @@ export async function placeBetAction(_prev: BetState, form: FormData): Promise<B
   const stake = Math.round(Number(text) * K);
 
   const ip = await clientIp();
-  const r = await placeBet(user.id, picks, stake, (action, target) => auditOp({ actor: user, action, target, ip }));
+  const real = (await getSettings()).realBetting;
+  const r = await placeBet(user.id, picks, stake, (action, target) => auditOp({ actor: user, action, target, ip }), real ? "real" : "demo");
   if (!r.ok) return { error: r.error, oddsChanged: r.oddsChanged };
 
   revalidatePath("/dashboard/sports");
   revalidatePath("/dashboard/bets");
-  return { success: `Bet placed. Reference ${r.ref}. If it wins it pays ${formatMoney(r.potential / K, "NGN", 2)} (demo).` };
+  revalidatePath("/dashboard", "layout");
+  return { success: `Bet placed. Reference ${r.ref}. If it wins it pays ${formatMoney(r.potential / K, "NGN", 2)}${real ? "" : " (demo)"}.` };
 }

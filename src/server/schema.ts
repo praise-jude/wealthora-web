@@ -127,9 +127,9 @@ export const tables: Record<string, TableDef> = {
     columns: [s("fixture_id", 40, true), s("market", 10, true), s("outcome", 10, true), i("odds", true), s("status", 10, true)],
     indexes: [k("fixture_id"), k("status")],
   },
-  // A bet slip. One leg = single, several = accumulator. Odds are the combined decimal odds x100, locked when the bet was placed.
+  // A bet slip. wallet = "real" (Funding wallet) or "demo" (play money). One leg = single, several = accumulator. Odds are the combined decimal odds x100, locked when the bet was placed.
   bets: {
-    columns: [s("user_id", 40, true), s("ref", 40, true), i("stake", true), i("odds", true), i("potential", true), i("legs", true), s("status", 10, true), i("payout"), d("settled_at"), d("created_at", true)],
+    columns: [s("wallet", 10), s("user_id", 40, true), s("ref", 40, true), i("stake", true), i("odds", true), i("potential", true), i("legs", true), s("status", 10, true), i("payout"), d("settled_at"), d("created_at", true)],
     indexes: [u("ref"), k("user_id"), k("status"), k("created_at")],
   },
   bet_legs: {

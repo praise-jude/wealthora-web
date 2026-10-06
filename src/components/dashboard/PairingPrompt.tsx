@@ -75,7 +75,7 @@ export function PairingPrompt({ pairings }: { pairings: BankDetails[] }) {
             New deposit account for you
           </h2>
           <p className="m-0 text-sm leading-relaxed text-body">
-            Wealthora has assigned you an account to pay {money ? <strong>{money}</strong> : `your ${current.currency} deposits`} into. Please check the details, then accept.
+            Wealthora Bet has assigned you an account to pay {money ? <strong>{money}</strong> : `your ${current.currency} deposits`} into. Please check the details, then accept.
           </p>
           <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 rounded-lg bg-field p-4 text-sm">
             <dt className="text-muted">Bank</dt>

@@ -15,7 +15,7 @@ export default async function SupportPage() {
   const user = await requireUser();
   const tickets = await myTickets(user.id);
   // Pre-fill so the team can find the account without asking for it.
-  const hello = `Hello Wealthora, I need help with my account (${user.email}).`;
+  const hello = `Hello Wealthora Bet, I need help with my account (${user.email}).`;
 
   return (
     <>
@@ -44,7 +44,7 @@ export default async function SupportPage() {
           </CardTitle>
           <p className="m-0 break-all text-lg font-bold">{site.supportEmail}</p>
           <a
-            href={`mailto:${site.supportEmail}?subject=${encodeURIComponent("Wealthora support request")}&body=${encodeURIComponent(`Account: ${user.email}\n\n`)}`}
+            href={`mailto:${site.supportEmail}?subject=${encodeURIComponent("Wealthora Bet support request")}&body=${encodeURIComponent(`Account: ${user.email}\n\n`)}`}
             className={buttonClasses({ size: "sm", variant: "outline", className: "w-fit" })}
           >
             Send an email

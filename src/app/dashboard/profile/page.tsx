@@ -70,7 +70,7 @@ export default async function ProfilePage() {
             </CardTitle>
             <StatusBadge tone={tone}>{kyc.status === "verified" ? `${label} · Level ${kyc.level}` : label}</StatusBadge>
           </div>
-          {kyc.status === "verified" && <p className="m-0 text-sm text-body">You&apos;re verified. Investing and withdrawals are unlocked.</p>}
+          {kyc.status === "verified" && <p className="m-0 text-sm text-body">You&apos;re verified. Withdrawals are unlocked.</p>}
           {kyc.status === "pending" && <p className="m-0 text-sm text-body">Your documents are under review, usually within 24 hours. We&apos;ll notify you when it&apos;s done.</p>}
           {(kyc.status === "rejected" || kyc.status === "additional_info") && kyc.reason && (
             <p className="m-0 rounded-lg border border-peach bg-orange-tint px-4 py-3 text-sm text-body">

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { FaBuilding, FaGift, FaWallet } from "react-icons/fa6";
+import { FaGift, FaWallet } from "react-icons/fa6";
 import { DepositTabs } from "@/components/dashboard/DepositTabs";
 import { WithdrawForm } from "@/components/dashboard/WithdrawForm";
 import { Card, CardTitle } from "@/components/ui/Card";
@@ -43,14 +43,8 @@ export default async function WalletPage({ searchParams }: PageProps<"/dashboard
 
       {/* Wallets stay visually separate. */}
       <section aria-label="Wallets" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-4">
-        <MetricCard label="Funding wallet" icon={<FaWallet className="text-blue dark:text-series-actual" aria-hidden />} value={formatMoney(d.balances.funding)} note="Available to invest or withdraw" />
+        <MetricCard label="Funding wallet" icon={<FaWallet className="text-blue dark:text-series-actual" aria-hidden />} value={formatMoney(d.balances.funding)} note="Available to bet or withdraw" />
         <MetricCard label="Reward wallet" icon={<FaGift className="text-success" aria-hidden />} value={formatMoney(d.balances.reward)} note={`${formatMoney(d.balances.rewardPending)} pending`} />
-        <MetricCard
-          label="Investment ledger"
-          icon={<FaBuilding className="text-orange" aria-hidden />}
-          value={formatMoney(d.balances.investmentValue)}
-          note={`${d.balances.activeInvestments} active · actual`}
-        />
       </section>
 
       <Card id="deposit" className="flex scroll-mt-6 flex-col gap-4 p-[22px]">

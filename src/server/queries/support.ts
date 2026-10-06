@@ -43,7 +43,7 @@ export async function ticketThread(id: string): Promise<{ ticket: TicketRow & { 
       role: m.author_role === "admin" ? "admin" : "member",
       body: m.body,
       when: formatDateTime(m.created_at),
-      author: m.author_role === "admin" ? "Wealthora support" : (authors.get(m.author_id)?.name ?? "Member"),
+      author: m.author_role === "admin" ? "Wealthora Bet support" : (authors.get(m.author_id)?.name ?? "Member"),
     })),
   };
 }

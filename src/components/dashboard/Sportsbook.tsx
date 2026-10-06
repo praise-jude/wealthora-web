@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FaXmark } from "react-icons/fa6";
 import { placeBetAction, type BetState } from "@/app/actions/bets";
@@ -19,7 +20,7 @@ const QUICK = [200, 500, 1000, 2000];
  * Fixtures with odds buttons and a bet slip. The slip only remembers WHICH outcome was picked per match; the odds shown
  * always come from the latest data, so after an odds change the slip shows (and sends) the new price. The server decides.
  */
-export function Sportsbook({ fixtures, balance }: { fixtures: SportsFixture[]; balance: number }) {
+export function Sportsbook({ fixtures, balance, real }: { fixtures: SportsFixture[]; balance: number; real: boolean }) {
   const router = useRouter();
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [stake, setStake] = useState("500");
@@ -163,7 +164,7 @@ export function Sportsbook({ fixtures, balance }: { fixtures: SportsFixture[]; b
             </ul>
 
             <label className="flex flex-col gap-1.5 text-sm font-semibold">
-              Stake (demo ₦)
+              {real ? "Stake (₦)" : "Stake (demo ₦)"}
               <input
                 inputMode="decimal"
                 value={stake}
@@ -192,7 +193,7 @@ export function Sportsbook({ fixtures, balance }: { fixtures: SportsFixture[]; b
 
             {legs.length > MAX_LEGS && <p className="m-0 text-xs text-danger">A bet can have at most {MAX_LEGS} picks.</p>}
             {tooBig && <p className="m-0 text-xs text-danger">This would pay more than the {formatMoney(MAX_PAYOUT / K)} limit. Lower your stake or remove a pick.</p>}
-            {!stakeOk && stakeKobo > balance && <p className="m-0 text-xs text-danger">That is more than your demo balance.</p>}
+            {!stakeOk && stakeKobo > balance && <p className="m-0 text-xs text-danger">{real ? "That is more than your wallet balance." : "That is more than your demo balance."}</p>}
             {!stakeOk && stakeKobo <= balance && (
               <p className="m-0 text-xs text-muted">
                 Stake between {formatMoney(MIN_STAKE / K)} and {formatMoney(MAX_STAKE / K)}.
@@ -209,9 +210,19 @@ export function Sportsbook({ fixtures, balance }: { fixtures: SportsFixture[]; b
             </button>
           </>
         )}
-        <p className="m-0 border-t border-line pt-3 text-xs leading-relaxed text-muted">
-          Demo balance: <strong className="text-ink">{formatMoney(balance / K, "NGN", 2)}</strong>. This is play money for testing. It can't be deposited, withdrawn or exchanged for real money.
-        </p>
+        {real ? (
+          <p className="m-0 border-t border-line pt-3 text-xs leading-relaxed text-muted">
+            Wallet balance: <strong className="text-ink">{formatMoney(balance / K, "NGN", 2)}</strong>.{" "}
+            <Link prefetch={false} href="/dashboard/wallet#deposit" className="font-semibold">
+              Add funds
+            </Link>
+            . Stakes are real money. 18+ only. Bet only what you can afford to lose.
+          </p>
+        ) : (
+          <p className="m-0 border-t border-line pt-3 text-xs leading-relaxed text-muted">
+            Demo balance: <strong className="text-ink">{formatMoney(balance / K, "NGN", 2)}</strong>. This is play money for practice. It can&apos;t be deposited, withdrawn or exchanged for real money.
+          </p>
+        )}
       </aside>
     </div>
   );

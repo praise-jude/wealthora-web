@@ -5,9 +5,9 @@ import { Logo } from "@/components/ui/Logo";
 
 const links = [
   { href: "/#how", label: "How it works" },
-  { href: "/#properties", label: "Properties" },
-  { href: "/#rewards", label: "Rewards" },
-  { href: "/#security", label: "Security" },
+  { href: "/#matches", label: "Matches" },
+  { href: "/#rewards", label: "Bonuses" },
+  { href: "/legal/responsible-gambling", label: "Bet responsibly" },
   { href: "/sign-in", label: "Sign in" },
 ];
 

@@ -6,12 +6,12 @@ import type { KycStatus } from "@/lib/types";
 const copy: Record<Exclude<KycStatus, "verified">, { title: string; body: string; cta: string; danger?: boolean }> = {
   not_started: {
     title: "Verify your identity",
-    body: "Complete KYC to unlock investing and withdrawals. It takes about 5 minutes.",
+    body: "Verify your age and identity so your withdrawals can be paid. It takes about 5 minutes.",
     cta: "Start verification →",
   },
   pending: {
     title: "Verification pending review",
-    body: "Investing and withdrawals unlock once your KYC is verified. Usually within 24 hours.",
+    body: "Withdrawals unlock once your identity is verified. Usually within 24 hours.",
     cta: "View status →",
   },
   rejected: {

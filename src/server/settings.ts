@@ -24,6 +24,7 @@ export function defaultSettings(): Settings {
     readPointValue: env("READ_POINT_VALUE_NGN", 10),
     readDailyLimit: env("READ_DAILY_LIMIT", 10),
     signupsOpen: true,
+    realBetting: false,
     cryptoTwoApprovers: false,
     marketEnabled: true,
     maintenanceMode: false,
@@ -53,6 +54,7 @@ async function load(): Promise<Settings> {
   const flag = (k: string) => byKey.get(k) === "true";
   if (byKey.has("marketEnabled")) s.marketEnabled = byKey.get("marketEnabled") !== "false";
   s.maintenanceMode = flag("maintenanceMode");
+  s.realBetting = flag("realBetting");
   s.maintenanceMessage = byKey.get("maintenanceMessage") ?? "";
   s.bannerText = byKey.get("bannerText") ?? "";
   s.bannerLevel = byKey.get("bannerLevel") === "warning" ? "warning" : "info";

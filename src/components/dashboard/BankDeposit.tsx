@@ -105,7 +105,7 @@ export function BankDeposit({ currency, deposits }: { currency: string; deposits
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3">
         <p className="m-0 text-sm text-body">
-          Transfer {currency} from your own bank to <strong>your Wealthora deposit account</strong> below. This account is paired with you.
+          Transfer {currency} from your own bank to <strong>your Wealthora Bet deposit account</strong> below. This account is paired with you.
         </p>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-3">
           <CopyField label="Bank" value={details.bankName} />

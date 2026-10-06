@@ -7,7 +7,7 @@ import { SETTING_DEFS, type Settings } from "@/lib/settings";
 import { useFormAction } from "@/lib/useFormAction";
 
 const input = "h-10 w-full rounded-lg border border-line bg-field px-3 text-sm text-ink focus:border-orange focus:outline-none";
-const groups = ["Money rules", "Rewards", "Read & Earn", "Secondary market"] as const;
+const groups = ["Money rules", "Rewards", "Read & Earn"] as const;
 
 /** Edit the platform rules. Only a super admin reaches this screen; the server re-checks everything on save. */
 export function SettingsForm({ values }: { values: Settings }) {
@@ -68,21 +68,33 @@ export function SettingsForm({ values }: { values: Settings }) {
       </fieldset>
 
       <fieldset className="m-0 flex min-w-0 flex-col gap-3 rounded-lg border border-line p-5">
-        <legend className="px-2 text-sm font-bold">Secondary market</legend>
+        <legend className="px-2 text-sm font-bold">Betting</legend>
         <label className="flex items-start gap-3 text-sm">
-          <input type="checkbox" name="marketEnabled" defaultChecked={values.marketEnabled} className="mt-1 size-4 accent-orange" />
+          <input type="checkbox" name="realBetting" defaultChecked={values.realBetting} className="mt-1 size-4 accent-orange" />
           <span>
-            <strong>Let members sell units to other members.</strong>
-            <span className="block text-xs text-muted">Off: the Market page closes. Existing listings stay saved but can&apos;t be bought until you switch it back on.</span>
+            <strong>Real-money betting.</strong>
+            <span className="block text-xs text-muted">
+              On: stakes are taken from each member&apos;s Funding wallet and winnings are paid into it, so you owe every winning bet in real money. Off: members bet with demo (play) money only.
+              Bets already placed keep the kind of money they were placed with. Stakes are ₦100 to ₦5,000 and one bet pays at most ₦1,000,000.
+            </span>
           </span>
         </label>
+        {!values.realBetting && (
+          <label className="flex items-start gap-3 text-sm">
+            <input type="checkbox" name="realBettingConfirm" className="mt-1 size-4 accent-orange" />
+            <span>
+              <strong>I hold the betting licence needed to take real-money bets from members.</strong>
+              <span className="block text-xs text-muted">Needed only when switching real-money betting on. Cancel any demo fixtures first.</span>
+            </span>
+          </label>
+        )}
       </fieldset>
 
       <fieldset className="m-0 flex min-w-0 flex-col gap-4 rounded-lg border border-line p-5">
         <legend className="px-2 text-sm font-bold">Site notices</legend>
         <label className="flex flex-col gap-1.5 text-sm font-semibold">
           Notice bar across the site (leave empty for none)
-          <input name="bannerText" defaultValue={values.bannerText} maxLength={300} className={input} placeholder="e.g. New property opens for funding on Friday" autoComplete="off" />
+          <input name="bannerText" defaultValue={values.bannerText} maxLength={300} className={input} placeholder="e.g. Weekend fixtures are now open" autoComplete="off" />
         </label>
         <label className="flex flex-col gap-1.5 text-sm font-semibold">
           Notice style

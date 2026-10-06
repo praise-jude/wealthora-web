@@ -5,6 +5,7 @@ import { SETTING_DEFS } from "@/lib/settings";
 import { get, nowIso, op, transact, type Op } from "@/server/appwrite";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireAdmin } from "@/server/auth";
+import { openDemoFixtures } from "@/server/betting";
 import { clearSettingsCache, getSettings } from "@/server/settings";
 
 export type SettingsState = { error?: string; success?: string } | undefined;
@@ -35,11 +36,17 @@ export async function saveSettings(_prev: SettingsState, form: FormData): Promis
   const cryptoTwo = form.get("cryptoTwoApprovers") === "on";
   if (cryptoTwo !== current.cryptoTwoApprovers) changes.push({ key: "cryptoTwoApprovers", label: "Second approver for large crypto credits", from: current.cryptoTwoApprovers ? "required" : "not required", to: cryptoTwo ? "required" : "not required", value: String(cryptoTwo) });
 
-  const flagChange = (key: "marketEnabled" | "maintenanceMode", label: string, on: string, off: string) => {
+  const flagChange = (key: "realBetting" | "maintenanceMode", label: string, on: string, off: string) => {
     const next = form.get(key) === "on";
     if (next !== current[key]) changes.push({ key, label, from: current[key] ? on : off, to: next ? on : off, value: String(next) });
   };
-  flagChange("marketEnabled", "Secondary market", "open", "closed");
+  if (form.get("realBetting") === "on" && !current.realBetting) {
+    // Real stakes can't be taken on made-up matches.
+    const demo = await openDemoFixtures();
+    if (demo.length > 0) return { error: `Cancel the ${demo.length} demo fixture${demo.length === 1 ? "" : "s"} first (Admin → Sportsbook → Cancel fixture), then switch real-money betting on.` };
+    if (form.get("realBettingConfirm") !== "on") return { error: "Tick the box confirming you hold the betting licence needed to take real-money bets." };
+  }
+  flagChange("realBetting", "Real-money betting", "ON", "off");
   flagChange("maintenanceMode", "Maintenance mode", "ON", "off");
   const textChange = (key: "maintenanceMessage" | "bannerText", label: string) => {
     const next = String(form.get(key) ?? "").trim().replace(/\s+/g, " ");
@@ -76,6 +83,7 @@ export async function saveSettings(_prev: SettingsState, form: FormData): Promis
   clearSettingsCache();
   revalidatePath("/admin", "layout");
   revalidatePath("/dashboard", "layout");
+  revalidatePath("/");
   return { success: `Saved ${changes.length} change${changes.length > 1 ? "s" : ""}. The new rules apply immediately.` };
 }
 

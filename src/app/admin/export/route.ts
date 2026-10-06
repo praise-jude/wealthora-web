@@ -24,7 +24,7 @@ export async function GET(request: Request) {
   const withdrawals = await listWithdrawals(user, { limit: 1000 });
 
   const lines = [
-    row([`Wealthora Admin export · last ${days} days · generated ${new Date().toISOString()}`]),
+    row([`Wealthora Bet Admin export · last ${days} days · generated ${new Date().toISOString()}`]),
     "",
     row(["Metric", "Value", "Change"]),
     ...o.metrics.map((m) => row([m.label, m.value, m.delta])),

@@ -5,13 +5,15 @@ import { ButtonLink } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatDateTime } from "@/lib/format";
 import { requireUser } from "@/server/auth";
-import { listOpenFixtures, playBalance } from "@/server/betting";
+import { betBalance, listOpenFixtures } from "@/server/betting";
+import { getSettings } from "@/server/settings";
 
 export const metadata: Metadata = { title: "Sports" };
 
 export default async function SportsPage() {
   const user = await requireUser();
-  const [fixtures, balance] = await Promise.all([listOpenFixtures(), playBalance(user.id)]);
+  const real = (await getSettings()).realBetting;
+  const [fixtures, balance] = await Promise.all([listOpenFixtures(), betBalance(user.id, real ? "real" : "demo")]);
 
   return (
     <>
@@ -29,6 +31,7 @@ export default async function SportsPage() {
       ) : (
         <Sportsbook
           balance={balance}
+          real={real}
           fixtures={fixtures.map((f) => ({ id: f.id, sport: f.sport, league: f.league, home: f.home, away: f.away, kickoff: formatDateTime(f.startsAt), prices: f.prices }))}
         />
       )}

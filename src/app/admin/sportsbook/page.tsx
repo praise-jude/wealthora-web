@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import { FixtureControls, NewFixtureForm } from "@/components/admin/SportsbookAdmin";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { StatusBadge, type Tone } from "@/components/ui/StatusBadge";
-import { formatOdds, MARKETS } from "@/lib/betting";
-import { formatDateTime } from "@/lib/format";
 import { requireAdmin } from "@/server/auth";
-import { listFixturesAdmin } from "@/server/betting";
+import { formatOdds, K, MARKETS } from "@/lib/betting";
+import { formatDateTime, formatMoney } from "@/lib/format";
+import { listFixturesAdmin, realExposure } from "@/server/betting";
+import { getSettings } from "@/server/settings";
 
 export const metadata: Metadata = { title: "Sportsbook" };
 
@@ -18,7 +19,7 @@ const badge: Record<string, [Tone, string]> = {
 
 export default async function AdminSportsbookPage() {
   await requireAdmin("sportsbook.manage");
-  const rows = await listFixturesAdmin();
+  const [rows, exposure, settings] = await Promise.all([listFixturesAdmin(), realExposure(), getSettings()]);
   const waiting = rows.filter((r) => (r.status === "open" || r.status === "closed") && r.started).length;
 
   return (
@@ -28,7 +29,9 @@ export default async function AdminSportsbookPage() {
           {rows.length} fixture{rows.length === 1 ? "" : "s"}
         </h2>
         <p className="m-0 text-sm text-muted">
-          {waiting > 0 ? `${waiting} kicked off and waiting for a result.` : "No fixtures are waiting for a result."} Members are betting with demo money only.
+          {waiting > 0 ? `${waiting} kicked off and waiting for a result.` : "No fixtures are waiting for a result."}{" "}
+          {settings.realBetting ? "Members are betting with REAL money." : "Members are betting with demo money only (switch real money on in Settings)."}{" "}
+          {exposure.bets > 0 && `Open real-money bets: ${exposure.bets}, staked ${formatMoney(exposure.staked / K)}, you owe up to ${formatMoney(exposure.potential / K)} if they all win.`}
         </p>
       </Card>
 

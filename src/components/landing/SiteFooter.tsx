@@ -5,7 +5,8 @@ import { formatPhone, site, whatsappUrl } from "@/lib/site";
 const links = [
   { href: "/legal/terms", label: "Terms" },
   { href: "/legal/privacy", label: "Privacy" },
-  { href: "/legal/risk-disclosure", label: "Risk disclosure" },
+  { href: "/legal/responsible-gambling", label: "Responsible gambling" },
+  { href: "/legal/risk-disclosure", label: "Betting risk" },
   { href: "/legal/kyc-policy", label: "KYC policy" },
 ];
 
@@ -19,13 +20,13 @@ export function SiteFooter() {
             <FaEnvelope className="text-orange" aria-hidden />
             {site.supportEmail}
           </a>
-          <a href={whatsappUrl("Hello Wealthora, I need help with")} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center gap-2">
+          <a href={whatsappUrl("Hello Wealthora Bet, I need help with")} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center gap-2">
             <FaWhatsapp className="text-orange" aria-hidden />
             WhatsApp {formatPhone(site.supportWhatsapp)}
           </a>
         </div>
         <div className="flex flex-wrap justify-between gap-4 border-t border-white/8 pt-5">
-          <span>© {new Date().getFullYear()} Wealthora. Not a licensed bank or regulated investment adviser unless stated.</span>
+          <span>© {new Date().getFullYear()} Wealthora Bet. 18+ only. Betting can be addictive. Please bet responsibly.</span>
           <nav aria-label="Legal" className="flex flex-wrap gap-5">
             {links.map((l) => (
               <Link key={l.href} href={l.href}>

@@ -1,186 +1,226 @@
 /**
  * Legal documents. DRAFT TEXT written for this build. Have it reviewed and approved by a
- * qualified lawyer in each country you operate in before launch.
+ * qualified lawyer, and matched to the conditions of your betting licence, before you take real-money bets.
  */
 
 export type LegalDoc = { title: string; summary: string; updated: string; sections: { heading: string; body: string[] }[] };
 
-const UPDATED = "2 October 2026";
+const UPDATED = "6 October 2026";
 
 export const legalDocs: Record<string, LegalDoc> = {
   terms: {
     title: "Terms of Service",
     updated: UPDATED,
-    summary: "The rules for using Wealthora, including account eligibility, wallets, rewards, investments and withdrawals.",
+    summary: "The rules for using Wealthora Bet, including who can play, your wallet, placing bets, how bets are settled, and withdrawals.",
     sections: [
       {
         heading: "1. Who we are and what we do",
         body: [
-          "Wealthora provides a digital platform that lets eligible users hold separate wallet balances, earn promotional and referral rewards, and buy units in property offerings presented on the platform.",
-          "Wealthora is not a bank and is not a regulated investment adviser unless we expressly state otherwise for a specific product. Nothing on the platform is personal financial advice.",
+          "Wealthora Bet is an online betting platform. Members can hold a wallet balance, place bets on sports fixtures at the odds shown, and withdraw their balance.",
+          "Betting is entertainment, not a way to earn an income or to invest. Nothing on the platform is financial advice.",
         ],
       },
       {
-        heading: "2. Eligibility and your account",
+        heading: "2. Who can open an account",
         body: [
-          "You must be at least 18 years old and legally able to enter into a binding contract in your country of residence.",
-          "You must give accurate information, keep your login details secret, and tell us immediately if you suspect unauthorised access. You are responsible for activity on your account.",
-          "One person may hold one account. Duplicate, shared or automated accounts may be suspended.",
+          "You must be at least 18 years old, and old enough to bet legally where you live. Betting by anyone under 18 is prohibited. We may ask for proof of age and identity at any time and may suspend the account until we receive it.",
+          "You must give accurate information, keep your login details secret, and tell us immediately if you suspect someone else has used your account. You are responsible for activity on your account.",
+          "One person may hold one account. Duplicate, shared or automated accounts may be closed and their bets cancelled.",
+          "You may not use Wealthora Bet where online betting is not lawful, or if you have asked to be excluded from betting.",
         ],
       },
       {
-        heading: "3. Verification (KYC)",
+        heading: "3. Your wallet",
         body: [
-          "We must verify your identity before you can invest or withdraw. We may ask for further documents at any time and may restrict your account until verification is complete. See our KYC Policy.",
+          "Your Funding wallet holds money you deposit and money you win. Your Reward wallet holds bonuses and referral rewards and is kept separate. Every movement is recorded in a ledger you can see under Transactions.",
+          "Deposits are credited only after the payment is confirmed. We do not offer credit. You can bet only with money already in your wallet.",
+          "From time to time the platform may offer a demo balance of play money for practice. Demo money has no cash value and cannot be deposited, withdrawn or exchanged.",
         ],
       },
       {
-        heading: "4. Wallets",
+        heading: "4. Placing a bet",
         body: [
-          "Your Funding Wallet, Reward Wallet and Investment Ledger are kept separate. Rewards are never mixed with your funding or investment balances.",
-          "Balances are derived from ledger entries. Deposits are credited only after the payment is confirmed by our payment partner. We may reverse credits made in error.",
+          "A bet is placed when we confirm it and show you a bet reference. The odds are fixed at that moment, and your stake is taken from your wallet straight away. A placed bet cannot be cancelled or changed by you.",
+          "Odds can change at any time before your bet is confirmed. If the odds change while you are choosing, we will show you the new odds and ask you to confirm again.",
+          "Betting on a fixture closes at its scheduled start time, or earlier if we stop betting on it. Minimum and maximum stakes, the maximum number of picks, and the maximum payout for a single bet are shown on the bet slip and may change.",
+          "An accumulator wins only if every pick in it wins. You can have one pick per fixture in a bet.",
         ],
       },
       {
-        heading: "5. Rewards",
+        heading: "5. How bets are settled",
         body: [
-          "Referral rewards are paid only after the person you referred verifies and completes a qualifying action. Self-referrals, duplicate accounts and manipulated activity are not eligible and may lead to forfeiture.",
-          "Read & Earn rewards require genuine reading, measured by time and scroll completion, and are subject to daily limits. Promotional rewards follow the eligibility and expiry dates stated for each campaign.",
+          "Bets are settled on the official result at the end of normal time unless the market says otherwise. Winnings, including your stake, are paid into your Funding wallet when the fixture is settled.",
+          "If a fixture is postponed, abandoned or cancelled, picks on it are made void. A single bet is refunded. In an accumulator the void pick is removed and the bet continues on the remaining picks at their odds.",
+          "If we make an obvious error, for example odds that are clearly wrong or a fixture offered after it has started, we may void the affected bets and return the stakes.",
         ],
       },
       {
-        heading: "6. Investments",
+        heading: "6. Withdrawals",
         body: [
-          "Each property offering has its own terms, which you must read before buying units. Projected or target returns are estimates, not guarantees. You may lose some or all of the money you invest. See our Risk Disclosure.",
+          "You can request a withdrawal of your Funding wallet balance once your identity has been verified. Withdrawals are reviewed before they are paid and are sent only to an account in your own name.",
+          "We may delay or refuse a withdrawal while we check for fraud, error, or a breach of these terms.",
         ],
       },
       {
-        heading: "7. Withdrawals",
+        heading: "7. Fair play",
         body: [
-          "Withdrawals are reviewed before payout. Funds are held from your Funding Wallet while a request is reviewed and are returned in full if it is rejected. Large withdrawals require approval by two members of our team.",
-          "We may delay or refuse a withdrawal where required by law, to prevent fraud, or while we complete verification.",
+          "You must not cheat, collude with others, use inside information, exploit errors, or try to manipulate the outcome of an event. We may void bets, withhold winnings and close accounts where we reasonably believe this has happened, and report it to the authorities.",
         ],
       },
       {
-        heading: "8. Suspension and closure",
-        body: ["We may suspend or close accounts that breach these terms, present a fraud or compliance risk, or where required by law. You may close your account at any time once outstanding transactions are settled."],
-      },
-      {
-        heading: "9. Liability",
+        heading: "8. Safer gambling",
         body: [
-          "To the extent permitted by law, we are not liable for indirect or consequential losses, or for losses caused by events outside our reasonable control. Nothing in these terms limits liability that cannot be limited by law.",
+          "Bet only what you can afford to lose. If betting stops being fun, stop. You can ask us at any time to pause or close your account. See our Responsible Gambling page for help.",
         ],
       },
       {
-        heading: "10. Changes and contact",
-        body: ["We may update these terms and will notify you of material changes. Continued use after the effective date means you accept the updated terms."],
+        heading: "9. Changes to these terms",
+        body: ["We may update these terms and will tell you about important changes. Bets are governed by the terms in force when they were placed."],
       },
     ],
   },
+
   privacy: {
     title: "Privacy Policy",
     updated: UPDATED,
-    summary: "How Wealthora collects, uses, stores and protects your personal data, including KYC documents.",
+    summary: "What personal information Wealthora Bet collects, why we collect it, and the choices you have.",
     sections: [
       {
-        heading: "1. Data we collect",
+        heading: "1. What we collect",
         body: [
-          "Account data: name, email, password (stored only as a one-way hash), referral relationships.",
-          "Verification data: ID type and identifying details needed for KYC. We store only the minimum needed; full document checks are handled by our verification partner.",
-          "Financial data: wallet ledger entries, deposits, investments and withdrawal requests.",
-          "Technical data: IP address, device and browser details, and security logs used to protect your account.",
+          "Account details: your name, email address, phone number and password (stored only as a one-way hash).",
+          "Identity checks: the type of ID you submit and the last four characters of its number, plus the result of the check.",
+          "Activity: deposits, withdrawals, bets and their results, rewards, support messages, and security records such as sign-in times and IP addresses.",
         ],
       },
       {
         heading: "2. Why we use it",
         body: [
-          "To provide the service, verify identity, prevent fraud and money laundering, meet legal and regulatory obligations, keep an audit trail of financial changes, and communicate with you about your account.",
+          "To run your account and wallet, take and settle your bets, and pay withdrawals.",
+          "To confirm you are 18 or over and who you say you are, to prevent fraud and money laundering, and to meet our legal and licence obligations.",
+          "To support safer gambling, for example by honouring a request to pause or close your account.",
+          "To contact you about your account. We send marketing only where you have agreed to it, and you can opt out at any time.",
         ],
       },
       {
-        heading: "3. Sharing",
+        heading: "3. Who we share it with",
         body: [
-          "We share data only with service providers acting for us (payment processors, verification partners, hosting and email providers), with authorities where the law requires, and with your consent. We do not sell personal data.",
+          "Payment providers that process your deposits and withdrawals, identity-verification providers, and service providers that host the platform for us.",
+          "Regulators, law enforcement and sports integrity bodies where the law or our licence requires it.",
+          "We do not sell your personal information.",
         ],
       },
       {
-        heading: "4. Retention",
-        body: ["We keep financial and verification records for as long as the law requires (often several years after an account closes) and delete or anonymise other data when no longer needed."],
+        heading: "4. How long we keep it",
+        body: ["We keep account, transaction and betting records for as long as your account is open and afterwards for the period the law requires."],
       },
       {
-        heading: "5. Security",
-        body: ["We use encryption in transit, hashed passwords, access controls by role, and an append-only audit log of financial and administrative actions."],
-      },
-      {
-        heading: "6. Your rights",
+        heading: "5. Your choices",
         body: [
-          "Depending on your country (for example under the Nigeria Data Protection Act or UK/EU GDPR), you may have rights to access, correct, delete or port your data, and to object to certain processing. Contact us to exercise them.",
+          "You can ask for a copy of your information, ask us to correct it, or ask us to close your account. Some records must be kept by law even after an account is closed.",
         ],
       },
     ],
   },
+
   "risk-disclosure": {
-    title: "Risk Disclosure",
+    title: "Betting Risk Notice",
     updated: UPDATED,
-    summary:
-      "Property and crypto-related investments carry risk, including loss of capital. Projected and target figures are estimates and not guaranteed. Past performance does not indicate future results. Availability depends on your country and verification status.",
+    summary: "Betting involves a real risk of losing money. Please read this before you place a bet.",
     sections: [
       {
-        heading: "Capital at risk",
-        body: ["The value of property units can fall as well as rise. You may get back less than you invested, or nothing."],
-      },
-      {
-        heading: "Projections are not guarantees",
+        heading: "1. You can lose your stake",
         body: [
-          "Target and projected returns shown on Wealthora, including the projected bars in your portfolio chart, are estimates based on assumptions that may not hold. They are clearly marked and must not be relied on as a promise of future returns.",
+          "Every bet can lose. When a bet loses, the whole stake is gone. Over time most people who bet lose more than they win.",
+          "Odds show what a bet pays, not how likely it is to win. Accumulators pay more because they are much less likely to win.",
         ],
       },
       {
-        heading: "Liquidity",
-        body: ["Property investments are illiquid. You may not be able to sell or exit before the end of an offering's stated period."],
-      },
-      {
-        heading: "Currency and crypto risk",
+        heading: "2. Betting is not income",
         body: [
-          "Exchange-rate movements between NGN, USD, GBP and EUR can affect the value of your holdings. Crypto deposits (BTC, ETH, USDT, USDC) are subject to price volatility, network fees and confirmation delays.",
+          "Betting is a form of entertainment. It is not an investment, a savings plan, or a way to pay debts or bills. Never bet with money you need for rent, food, school fees or other essentials, and never borrow to bet.",
         ],
       },
       {
-        heading: "Platform and counterparty risk",
-        body: ["Offerings depend on third parties such as developers, property managers and payment providers. Their failure can affect your investment."],
-      },
-      {
-        heading: "Availability",
-        body: ["Products are available only where permitted and only to users who have completed the required verification."],
+        heading: "3. Keep control",
+        body: [
+          "Decide how much time and money you will spend before you start, and stop when you reach it. Do not chase losses. Do not bet when you are upset, tired, or have been drinking.",
+          "If you are worried about your betting, see our Responsible Gambling page or contact support and ask us to pause or close your account.",
+        ],
       },
     ],
   },
-  "kyc-policy": {
-    title: "KYC Policy",
+
+  "responsible-gambling": {
+    title: "Responsible Gambling",
     updated: UPDATED,
-    summary: "Why and how we verify identity before investment and withdrawal, what documents we accept, and how long checks take.",
+    summary: "Betting should be fun. Here is how to stay in control, and what to do if it stops being fun.",
     sections: [
       {
-        heading: "Why we verify",
-        body: ["Know-Your-Customer checks are required by anti-money-laundering law and protect you from fraud and account takeover."],
-      },
-      {
-        heading: "When verification is required",
-        body: ["You can create an account and earn eligible rewards before verifying. Investing and withdrawals unlock only after your identity is verified."],
-      },
-      {
-        heading: "Accepted documents",
-        body: ["National Identification Number (NIN), Bank Verification Number (BVN), international passport, or driver's licence. We may ask for proof of address or source of funds for higher limits (Level 2)."],
-      },
-      {
-        heading: "How long it takes",
-        body: ["Most reviews finish within 24 hours. If we need more information, we'll tell you exactly what to provide."],
-      },
-      {
-        heading: "Decisions",
+        heading: "1. 18 and over only",
         body: [
-          "Every decision is made by an authorised reviewer, recorded with a reason in our audit log, and communicated to you. If your verification is not approved, you can resubmit.",
+          "You must be 18 or older to hold an account or place a bet. We check identity before paying withdrawals and may check at any other time. Accounts found to belong to anyone under 18 are closed.",
+          "If you share a phone or computer with children, sign out after each visit and do not save your password on the device.",
         ],
+      },
+      {
+        heading: "2. Staying in control",
+        body: [
+          "Set a budget before you start and treat it as the price of entertainment. Only bet what you can afford to lose.",
+          "Set a time limit too, and take breaks. Winning and losing streaks both make it harder to stop.",
+          "Never chase losses. Trying to win back what you lost usually leads to bigger losses.",
+        ],
+      },
+      {
+        heading: "3. Warning signs",
+        body: [
+          "Spending more money or time than you planned. Borrowing or selling things to bet. Hiding your betting from family or friends. Feeling anxious, guilty or irritable about betting. Missing work, school or family time because of it.",
+          "If any of these sound familiar, it is time to take a break and talk to someone.",
+        ],
+      },
+      {
+        heading: "4. Taking a break or closing your account",
+        body: [
+          "Contact support at any time and ask us to pause your account for a period you choose, or to close it for good. We will act on the request promptly, and we will not send you marketing while your account is paused or closed.",
+        ],
+      },
+      {
+        heading: "5. Getting help",
+        body: [
+          "Talk to someone you trust, your doctor, or a counsellor. Free, confidential support for gambling problems is available in many countries, including helplines and online groups. Ask our support team and we will point you to one that serves your area.",
+        ],
+      },
+    ],
+  },
+
+  "kyc-policy": {
+    title: "Identity Verification (KYC) Policy",
+    updated: UPDATED,
+    summary: "Why we verify age and identity, what we ask for, and what happens to your information.",
+    sections: [
+      {
+        heading: "1. Why we verify",
+        body: [
+          "To make sure every member is 18 or over, to protect accounts from fraud, and to meet anti-money-laundering rules that apply to betting operators.",
+        ],
+      },
+      {
+        heading: "2. What we ask for",
+        body: [
+          "A valid government-issued ID. We store the type of ID and the last four characters of its number, not the full number.",
+          "We may ask for more information for larger deposits or withdrawals, or if something about the account looks unusual.",
+        ],
+      },
+      {
+        heading: "3. When verification is needed",
+        body: [
+          "Before any withdrawal is paid. We may also require it before you bet, before certain payment methods are available, or at any time the law requires.",
+          "If you cannot be verified, or we find you are under 18, the account is closed. Deposits are returned as the law requires and winnings may be void.",
+        ],
+      },
+      {
+        heading: "4. The outcome",
+        body: ["You will see your verification status in your profile. If we cannot approve a submission we will tell you why and what to send instead."],
       },
     ],
   },
