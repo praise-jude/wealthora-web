@@ -43,6 +43,7 @@ export const userNav: NavItem[] = [
   { slug: "wallet", label: "Wallet", icon: <FaWallet /> },
   { slug: "rewards", label: "Rewards", icon: <FaGift /> },
   { slug: "referrals", label: "Referrals", icon: <FaUserPlus /> },
+  { slug: "agent", label: "Agent Portal", icon: <FaHandshake /> },
   { slug: "read-and-earn", label: "Read & Earn", icon: <FaBookOpen /> },
   { slug: "transactions", label: "Transactions", icon: <FaReceipt /> },
   { slug: "notifications", label: "Notifications", icon: <FaBell /> },

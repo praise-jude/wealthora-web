@@ -1,10 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { newId, nowIso, op, transact } from "@/server/appwrite";
+import { count, get, newId, nowIso, op, Q, transact } from "@/server/appwrite";
 import { auditOp } from "@/server/audit";
 import { MAX_AGENT_BPS, payAgent, PERIOD_RE } from "@/server/agents";
-import { clientIp, findUserByEmail, requireAdmin } from "@/server/auth";
+import { clientIp, findUserByEmail, requireAdmin, requireUser } from "@/server/auth";
 
 export type AgentState = { error?: string; success?: string } | undefined;
 
@@ -36,12 +36,13 @@ export async function setAgent(_prev: AgentState, form: FormData): Promise<Agent
     op.update("users", member.$id, { agent: true, agent_bps: bps }),
     op.create("notifications", newId(), {
       user_id: member.$id, title: "You are a Wealthora Bet agent",
-      body: `You earn ${bps / 100}% of the net revenue from members who join with your referral link, paid monthly into your Funding wallet. See your numbers under Referrals.`,
+      body: `You earn ${bps / 100}% of the net revenue from members who join with your referral link, paid monthly into your Funding wallet. See your numbers in the Agent Portal.`,
       read_at: null, created_at: nowIso(),
     }),
     auditOp({ actor: admin, action: `set ${member.email} as an agent at ${bps / 100}% commission`, target: member.$id, reason, ip }),
   ]);
   revalidatePath("/admin/agents");
+  revalidatePath("/dashboard", "layout");
   return { success: `${member.name} is an agent at ${bps / 100}%.` };
 }
 
@@ -55,4 +56,27 @@ export async function payAgentAction(agentId: string, period: string): Promise<A
   if (!r.ok) return { error: r.error };
   revalidatePath("/admin/agents");
   return { success: r.message };
+}
+
+const APPLICATION_SUBJECT = "Agent application";
+
+/** A member asks to become an agent. It lands in Admin → Support as a request; an admin decides in Admin → Agents. */
+export async function applyToBeAgent(_prev: AgentState, form: FormData): Promise<AgentState> {
+  const user = await requireUser();
+  const about = String(form.get("about") ?? "").trim();
+  if (about.length < 20 || about.length > 1500) return { error: "Tell us a little about how you'll bring in members (20 to 1,500 characters)." };
+  const me = await get<{ agent: boolean | null }>("users", user.id);
+  if (me?.agent) return { error: "You are already an agent." };
+  const open = await count("support_tickets", [Q.equal("user_id", user.id), Q.equal("subject", APPLICATION_SUBJECT), Q.notEqual("status", "closed")]);
+  if (open > 0) return { error: "We already have your application. We'll reply under Support." };
+  const id = newId();
+  const now = nowIso();
+  await transact([
+    op.create("support_tickets", id, { user_id: user.id, subject: APPLICATION_SUBJECT, status: "open", category: "My account", last_from: "member", updated_at: now, created_at: now }),
+    op.create("ticket_messages", newId(), { ticket_id: id, author_id: user.id, author_role: "member", body: `I would like to become an agent.\n\n${about}`, created_at: now }),
+    auditOp({ actor: user, action: "applied to become an agent", target: id, ip: await clientIp() }),
+  ]);
+  revalidatePath("/admin/support");
+  revalidatePath("/dashboard/agent");
+  return { success: "Application sent. We'll reply under Support, usually within a few days." };
 }

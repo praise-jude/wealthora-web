@@ -4,7 +4,7 @@ import { useState } from "react";
 import { FaWhatsapp } from "react-icons/fa6";
 
 /** Copy / share the member's personal sign-up link. */
-export function ShareReferral({ code, link, reward }: { code: string; link: string; reward: string }) {
+export function ShareReferral({ code, link, reward, note }: { code: string; link: string; reward: string; /** Replaces the default sentence about the referral reward. */ note?: string }) {
   const [copied, setCopied] = useState<"" | "link" | "code">("");
   const message = `Join me on Wealthora Bet and bet on the matches you follow. 18+ only. Sign up with my link: ${link}`;
 
@@ -22,7 +22,7 @@ export function ShareReferral({ code, link, reward }: { code: string; link: stri
     <div className="flex flex-col gap-4 rounded-lg bg-blue p-[22px] text-white">
       <h2 className="m-0 text-base font-bold">Your invite</h2>
       <p className="m-0 text-sm leading-relaxed text-gray-200">
-        Earn {reward} in your Reward wallet when a friend signs up with your link, gets verified and makes a deposit.
+        {note ?? `Earn ${reward} in your Reward wallet when a friend signs up with your link, gets verified and makes a deposit.`}
       </p>
       <div className="flex flex-col gap-2">
         <span className="text-xs text-gray-200">Your code</span>

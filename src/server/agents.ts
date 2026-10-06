@@ -85,3 +85,24 @@ export async function payAgent(agentId: string, period: string, paidBy: string |
   }
   return { ok: true, message: `Paid ${naira(m.commission)} to ${agent.name} for ${periodLabel(period)}.` };
 }
+
+export type AgentPlayer = { id: string; name: string; joinedAt: string; bets: number; staked: number; paidOut: number; net: number };
+
+/** The members an agent referred, with what each one's settled real-money bets came to in the month (kobo). Newest first. */
+export async function agentPlayers(agentId: string, period: string): Promise<AgentPlayer[]> {
+  const players = await listAll<{ name: string; created_at: string }>("users", [Q.equal("referred_by", agentId), Q.desc("created_at"), Q.select(["name", "created_at"])]);
+  if (!players.length) return [];
+  const [from, to] = bounds(period);
+  const r = await sql<{ user_id: string; bets: number; staked: number; paid: number }>(
+    `SELECT user_id, COUNT(*)::bigint AS bets, COALESCE(SUM(CASE WHEN free_bet_id IS NULL THEN stake ELSE 0 END), 0)::bigint AS staked, COALESCE(SUM(COALESCE(payout, 0)), 0)::bigint AS paid
+     FROM ${tableName("bets")} WHERE user_id = ANY($1) AND wallet = 'real' AND status IN ('won', 'lost', 'cashed') AND settled_at >= $2 AND settled_at < $3 GROUP BY user_id`,
+    [players.map((p) => p.$id), from, to],
+  );
+  const by = new Map(r.rows.map((x) => [x.user_id, x]));
+  return players.map((p) => {
+    const x = by.get(p.$id);
+    const staked = Number(x?.staked ?? 0);
+    const paidOut = Number(x?.paid ?? 0);
+    return { id: p.$id, name: p.name, joinedAt: p.created_at, bets: Number(x?.bets ?? 0), staked, paidOut, net: staked - paidOut };
+  });
+}

@@ -6,8 +6,8 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatMoney } from "@/lib/format";
 import { requireUser } from "@/server/auth";
 import { myReferrals } from "@/server/queries/memberRewards";
-import { agentMonth, periodLabel, periodOf, previousPeriod } from "@/server/agents";
-import { get, listAll, Q } from "@/server/appwrite";
+import Link from "next/link";
+import { get } from "@/server/appwrite";
 import { getSettings } from "@/server/settings";
 
 export const metadata: Metadata = { title: "Referrals" };
@@ -20,17 +20,7 @@ export default async function ReferralsPage() {
   const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
   const link = `${proto}://${host}/sign-up?ref=${encodeURIComponent(user.referralCode)}`;
 
-  // Agents also see their commission numbers.
-  const me = await get<{ agent: boolean | null; agent_bps: number | null }>("users", user.id);
-  const agent = me?.agent
-    ? {
-        bps: me.agent_bps ?? 0,
-        now: await agentMonth(user.id, periodOf(), me.agent_bps ?? 0),
-        last: await agentMonth(user.id, previousPeriod(), me.agent_bps ?? 0),
-        paid: await listAll<{ period: string; amount: number }>("agent_payouts", [Q.equal("agent_id", user.id), Q.desc("period")]),
-      }
-    : null;
-  const naira = (kobo: number) => formatMoney(kobo / 100);
+  const isAgent = Boolean((await get<{ agent: boolean | null }>("users", user.id))?.agent);
 
   return (
     <>
@@ -65,41 +55,14 @@ export default async function ReferralsPage() {
         </div>
       </div>
 
-      {agent && (
-        <Card className="flex flex-col gap-3 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle>Agent commission</CardTitle>
-            <StatusBadge tone="info">{agent.bps / 100}% of net revenue</StatusBadge>
-          </div>
-          <p className="m-0 max-w-3xl text-sm leading-relaxed text-body">
-            You earn {agent.bps / 100}% of the net revenue from the members you referred: their real-money stakes, less what was paid back to them, on bets settled in the month. It is paid into your Funding wallet after each month ends. A month
-            where your members won more than they staked pays nothing.
-          </p>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-3 text-sm">
-            {[
-              { m: agent.now, title: `${periodLabel(agent.now.period)} so far` },
-              { m: agent.last, title: periodLabel(agent.last.period) },
-            ].map(({ m, title }) => (
-              <div key={title} className="flex flex-col gap-1 rounded-md bg-field px-4 py-3">
-                <span className="text-xs font-semibold text-muted">{title}</span>
-                <span className="text-xl font-extrabold">{naira(m.commission)}</span>
-                <span className="text-xs text-muted">
-                  {m.active} of {m.players} members bet · staked {naira(m.staked)} · paid back {naira(m.paidOut)}
-                  {m.paid ? " · paid to you" : ""}
-                </span>
-              </div>
-            ))}
-          </div>
-          {agent.paid.length > 0 && (
-            <ul className="m-0 list-none p-0 text-sm">
-              {agent.paid.slice(0, 12).map((p) => (
-                <li key={p.$id} className="flex justify-between gap-3 border-t border-line-soft py-2 first:border-t-0">
-                  <span>{periodLabel(p.period)}</span>
-                  <span className="font-bold text-success">{naira(p.amount)} paid</span>
-                </li>
-              ))}
-            </ul>
-          )}
+      {isAgent && (
+        <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
+          <span className="text-sm text-body">
+            <strong className="text-ink">You are an agent.</strong> Your commission, members and payouts are in the Agent Portal.
+          </span>
+          <Link href="/dashboard/agent" className="text-sm font-semibold">
+            Open Agent Portal →
+          </Link>
         </Card>
       )}
 
