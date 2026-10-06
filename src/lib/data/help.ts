@@ -22,6 +22,17 @@ export const help: HelpTopic[] = [
     ],
   },
   {
+    topic: "Agents",
+    items: [
+      { q: "What is an agent?", a: "Someone who runs a Wealthora Bet counter. An agent can open an account for you, add cash you pay them to your wallet, place a bet for you and give you a ticket, and pay you cash from your wallet." },
+      { q: "How do I deposit cash with my agent?", a: "Pay the agent in cash and give them the phone number or email on your account. They send the same amount to your Funding wallet and you get a notification straight away. Don't leave the counter until you see it." },
+      { q: "How do I collect cash from my agent?", a: "Open Wallet, choose \"Collect cash from my agent\" and enter the amount. That amount is held from your wallet and you get an 8-digit code that lasts 30 minutes. Show it to your agent at the counter; when they accept it they pay you in cash. If the code isn't used, or you cancel it, the money comes back to your wallet. Your identity must be verified first, the same as for a bank withdrawal." },
+      { q: "Can an agent take money from my wallet?", a: "No. Money only leaves your wallet for an agent when you make a cash code and the agent enters that exact code. Never give a cash code to anyone before you are at the counter and ready to be paid." },
+      { q: "My agent registered my account. What should I do first?", a: "Sign in with the temporary password they gave you, change it in Settings straight away, and verify your identity from your Profile so you can withdraw." },
+      { q: "How do I become an agent?", a: "Open Agent Portal in your dashboard menu and send the application. Our team replies under Support." },
+    ],
+  },
+  {
     topic: "Bets, cash out and boosts",
     items: [
       { q: "What is cash out?", a: "Ending an open bet early for an amount we offer, instead of waiting for the result. The offer depends on how the odds have moved since you placed the bet, and can be more or less than your stake. Cashing out is final: you get nothing more if the bet would have won. Bets placed with a free bet can't be cashed out." },

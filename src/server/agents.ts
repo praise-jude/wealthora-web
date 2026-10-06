@@ -8,9 +8,12 @@
  */
 import { get, isConflict, listAll, newId, nowIso, op, Q, tableName, transact, type Op } from "./appwrite.ts";
 import { sql } from "./sql.ts";
+import { shopSales } from "./shop.ts";
 
 const naira = (kobo: number) => `₦${(kobo / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 export const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+/** Highest stake commission on counter bets: 5%. Keep it below your margin on the odds, or agents profit from betting against themselves. */
+export const MAX_SALES_BPS = 500;
 /** Highest share an agent can be given: 50%. */
 export const MAX_AGENT_BPS = 5000;
 
@@ -27,10 +30,19 @@ function bounds(period: string): [string, string] {
 }
 export const periodLabel = (period: string) => new Date(`${period}-15T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
 
-export type AgentMonth = { period: string; players: number; active: number; staked: number; paidOut: number; net: number; bps: number; commission: number; paid: boolean };
+export type AgentMonth = {
+  period: string; players: number; active: number; staked: number; paidOut: number; net: number; bps: number;
+  /** Share of net revenue from the agent's members. */
+  commission: number;
+  /** Stakes on the agent's own counter bets that count, the rate on them, and what that comes to. */
+  shopStaked: number; salesBps: number; salesCommission: number;
+  /** commission + salesCommission. */
+  total: number;
+  paid: boolean;
+};
 
 /** One agent's numbers for one month (kobo). */
-export async function agentMonth(agentId: string, period: string, bps: number): Promise<AgentMonth> {
+export async function agentMonth(agentId: string, period: string, bps: number, salesBps = 0): Promise<AgentMonth> {
   const players = await listAll<{ referred_by: string }>("users", [Q.equal("referred_by", agentId), Q.select(["referred_by"])]);
   const ids = players.map((p) => p.$id);
   const [from, to] = bounds(period);
@@ -49,7 +61,10 @@ export async function agentMonth(agentId: string, period: string, bps: number): 
   }
   const net = staked - paidOut;
   const paid = Boolean(await get("agent_payouts", payoutId(agentId, period)));
-  return { period, players: ids.length, active, staked, paidOut, net, bps, commission: net > 0 ? Math.floor((net * bps) / 10_000) : 0, paid };
+  const commission = net > 0 ? Math.floor((net * bps) / 10_000) : 0;
+  const shopStaked = salesBps > 0 ? await shopSales(agentId, from, to) : 0;
+  const salesCommission = Math.floor((shopStaked * salesBps) / 10_000);
+  return { period, players: ids.length, active, staked, paidOut, net, bps, commission, shopStaked, salesBps, salesCommission, total: commission + salesCommission, paid };
 }
 
 export const payoutId = (agentId: string, period: string) => `ac${agentId}${period.replace("-", "")}`;
@@ -60,30 +75,30 @@ export type PayResult = { ok: true; message: string } | { ok: false; error: stri
 export async function payAgent(agentId: string, period: string, paidBy: string | null, audit?: (action: string, target: string) => Op | null): Promise<PayResult> {
   if (!PERIOD_RE.test(period)) return { ok: false, error: "Choose a month." };
   if (period >= periodOf()) return { ok: false, error: "That month hasn't ended yet. Commission is paid after the month closes." };
-  const agent = await get<{ name: string; agent: boolean | null; agent_bps: number | null; disabled: boolean | null }>("users", agentId);
+  const agent = await get<{ name: string; agent: boolean | null; agent_bps: number | null; agent_sales_bps: number | null; disabled: boolean | null }>("users", agentId);
   if (!agent || !agent.agent) return { ok: false, error: "That member isn't an agent." };
   if (agent.disabled) return { ok: false, error: "This account is suspended." };
-  const m = await agentMonth(agentId, period, agent.agent_bps ?? 0);
+  const m = await agentMonth(agentId, period, agent.agent_bps ?? 0, agent.agent_sales_bps ?? 0);
   if (m.paid) return { ok: false, error: `${periodLabel(period)} has already been paid.` };
-  if (m.commission <= 0) return { ok: false, error: `There is no commission to pay for ${periodLabel(period)}.` };
+  if (m.total <= 0) return { ok: false, error: `There is no commission to pay for ${periodLabel(period)}.` };
   const id = payoutId(agentId, period);
   const now = nowIso();
-  const a = audit?.(`paid agent commission ${naira(m.commission)} to ${agent.name} for ${periodLabel(period)} (${m.bps / 100}% of ${naira(m.net)})`, agentId);
+  const a = audit?.(`paid agent commission ${naira(m.total)} to ${agent.name} for ${periodLabel(period)} (${m.bps / 100}% of net ${naira(m.net)}${m.salesCommission ? ` + ${m.salesBps / 100}% of counter stakes ${naira(m.shopStaked)}` : ""})`, agentId);
   try {
     await transact([
-      op.create("agent_payouts", id, { agent_id: agentId, period, players: m.players, staked: m.staked, paid_out: m.paidOut, net: m.net, bps: m.bps, amount: m.commission, paid_by: paidBy, created_at: now }),
+      op.create("agent_payouts", id, { agent_id: agentId, period, players: m.players, staked: m.staked, paid_out: m.paidOut, net: m.net, bps: m.bps, amount: m.total, paid_by: paidBy, created_at: now, shop_staked: m.shopStaked, sales_bps: m.salesBps, sales_amount: m.salesCommission }),
       op.create("ledger_entries", `l${id}`, {
-        user_id: agentId, wallet: "funding", amount: m.commission, kind: "commission", status: "completed", ref: `COM-${agentId.slice(0, 12).toUpperCase()}-${period.replace("-", "")}`,
+        user_id: agentId, wallet: "funding", amount: m.total, kind: "commission", status: "completed", ref: `COM-${agentId.slice(0, 12).toUpperCase()}-${period.replace("-", "")}`,
         description: `Agent commission · ${periodLabel(period)}`, provider: null, created_at: now,
       }),
-      op.create("notifications", newId(), { user_id: agentId, title: "Commission paid", body: `${naira(m.commission)} was added to your Funding wallet for ${periodLabel(period)}.`, read_at: null, created_at: now }),
+      op.create("notifications", newId(), { user_id: agentId, title: "Commission paid", body: `${naira(m.total)} was added to your Funding wallet for ${periodLabel(period)}.`, read_at: null, created_at: now }),
       ...(a ? [a] : []),
     ]);
   } catch (e) {
     if (isConflict(e)) return { ok: false, error: `${periodLabel(period)} has already been paid.` };
     throw e;
   }
-  return { ok: true, message: `Paid ${naira(m.commission)} to ${agent.name} for ${periodLabel(period)}.` };
+  return { ok: true, message: `Paid ${naira(m.total)} to ${agent.name} for ${periodLabel(period)}.` };
 }
 
 export type AgentPlayer = { id: string; name: string; joinedAt: string; bets: number; staked: number; paidOut: number; net: number };

@@ -48,7 +48,7 @@ const nextConfig: NextConfig = {
       { source: "/:path*", headers: securityHeaders },
       // Signed-in areas must never be cached by shared caches or indexed.
       {
-        source: "/:area(dashboard|admin)/:path*",
+        source: "/:area(dashboard|admin|agent)/:path*",
         headers: [
           { key: "Cache-Control", value: "private, no-store" },
           { key: "X-Robots-Tag", value: "noindex, nofollow" },

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { FaGift, FaWallet } from "react-icons/fa6";
 import { DepositTabs } from "@/components/dashboard/DepositTabs";
+import { CashCollect } from "@/components/dashboard/CashCollect";
 import { WithdrawForm } from "@/components/dashboard/WithdrawForm";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { MetricCard } from "@/components/ui/MetricCard";
@@ -8,7 +9,8 @@ import { StatusBadge, type Tone } from "@/components/ui/StatusBadge";
 import { assetMeta } from "@/lib/crypto";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { requireUser } from "@/server/auth";
-import { list, Q } from "@/server/appwrite";
+import { get, list, Q } from "@/server/appwrite";
+import { openCashRequest } from "@/server/shop";
 import { getDashboardData, kycOf } from "@/server/queries/dashboard";
 import { paystackEnabled } from "@/server/paystack";
 import { activeCurrencies, listMyBankDeposits } from "@/server/queries/bank";
@@ -29,6 +31,11 @@ export default async function WalletPage({ searchParams }: PageProps<"/dashboard
   const kyc = await kycOf(user.id);
   const { rows: withdrawals } = await list<{ ref: string; amount: number; method: string; status: string; reason: string | null; payout_ref: string | null; created_at: string }>("withdrawals", [Q.equal("user_id", user.id), Q.desc("created_at"), Q.limit(20)]);
   const cardEnabled = paystackEnabled();
+  // Members who belong to a shop agent can also collect cash from them.
+  const me = await get<{ referred_by: string | null }>("users", user.id);
+  const myAgent = me?.referred_by ? await get<{ name: string; agent: boolean | null; disabled: boolean | null }>("users", me.referred_by) : null;
+  const hasAgent = Boolean(myAgent?.agent && !myAgent.disabled);
+  const cashOpen = hasAgent ? await openCashRequest(user.id) : null;
   const [deposits, bankDeposits, currencies, assets, cardPayments] = await Promise.all([
     listMyCryptoDeposits(user.id),
     listMyBankDeposits(user.id),
@@ -57,6 +64,17 @@ export default async function WalletPage({ searchParams }: PageProps<"/dashboard
           <CardTitle>Withdraw</CardTitle>
           <WithdrawForm twoStep={user.twoStep} disabledReason={kyc.status !== "verified" ? "Withdrawals unlock once your KYC is verified. Complete verification from your Profile." : undefined} />
         </Card>
+        {hasAgent && (
+          <Card id="cash" className="flex flex-col gap-4 p-[22px]">
+            <CardTitle>Collect cash from my agent</CardTitle>
+            <p className="m-0 text-sm text-body">Your agent is {myAgent!.name}.</p>
+            <CashCollect
+              twoStep={user.twoStep}
+              open={cashOpen ? { amount: formatMoney(cashOpen.amount / 100), expires: formatDateTime(cashOpen.expiresAt) } : null}
+              disabledReason={kyc.status !== "verified" ? "Cash collection unlocks once your KYC is verified. Complete verification from your Profile." : undefined}
+            />
+          </Card>
+        )}
       </div>
 
       <Card className="flex flex-col gap-1.5 p-[22px]">

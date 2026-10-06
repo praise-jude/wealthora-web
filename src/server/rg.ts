@@ -183,7 +183,7 @@ export async function rgDepositBlock(userId: string, amount: number | null): Pro
     const limit = s.limits[key];
     if (limit === null) continue;
     const r = await sql<{ n: number }>(
-      `SELECT COALESCE(SUM(amount), 0)::bigint AS n FROM ${tableName("ledger_entries")} WHERE user_id = $1 AND wallet = 'funding' AND status = 'completed' AND kind IN ('deposit', 'crypto_deposit') AND created_at > $2`,
+      `SELECT COALESCE(SUM(amount), 0)::bigint AS n FROM ${tableName("ledger_entries")} WHERE user_id = $1 AND wallet = 'funding' AND status = 'completed' AND kind IN ('deposit', 'crypto_deposit', 'agent_deposit') AND created_at > $2`,
       [userId, new Date(Date.now() - days * DAY).toISOString()],
     );
     const used = Number(r.rows[0]?.n ?? 0);

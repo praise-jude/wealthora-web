@@ -51,7 +51,7 @@ export async function signIn(_prev: AuthState, form: FormData): Promise<AuthStat
 
   await createSession(user.$id);
   await audit({ actor: { id: user.$id, name: user.name, role: user.role }, action: isAdminRole(user.role) ? "signed in to Admin Centre" : "signed in", ip });
-  redirect(safeNext(form.get("next")) ?? (isAdminRole(user.role) ? "/admin" : "/dashboard"));
+  redirect(safeNext(form.get("next")) ?? (isAdminRole(user.role) ? "/admin" : user.agent ? "/agent" : "/dashboard"));
 }
 
 async function newReferralCode(name: string): Promise<string> {
@@ -143,7 +143,7 @@ export async function verifySignInCode(_prev: AuthState, form: FormData): Promis
     await clearChallenge();
     redirect("/sign-in?expired=1");
   }
-  const user = await get<{ email: string; name: string; role: Role; disabled: boolean | null }>("users", challenge.userId);
+  const user = await get<{ email: string; name: string; role: Role; disabled: boolean | null; agent: boolean | null }>("users", challenge.userId);
   if (!user || user.disabled) {
     await clearChallenge(challenge.id);
     redirect("/sign-in");
@@ -164,7 +164,7 @@ export async function verifySignInCode(_prev: AuthState, form: FormData): Promis
   await clearChallenge(challenge.id);
   await createSession(challenge.userId);
   await audit({ actor: { id: challenge.userId, name: user.name, role: user.role }, action: isAdminRole(user.role) ? "signed in to Admin Centre (two-step)" : "signed in (two-step)", ip });
-  redirect(safeNext(form.get("next")) ?? (isAdminRole(user.role) ? "/admin" : "/dashboard"));
+  redirect(safeNext(form.get("next")) ?? (isAdminRole(user.role) ? "/admin" : user.agent ? "/agent" : "/dashboard"));
 }
 
 export async function signOut() {

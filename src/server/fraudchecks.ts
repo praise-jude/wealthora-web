@@ -53,7 +53,7 @@ export async function bettingSignals(now: number = Date.now()): Promise<Signal[]
 
   const quiet = await sql<{ user_id: string; asked: number; deposits: number; staked: number }>(
     `SELECT w.user_id, SUM(w.amount)::bigint AS asked,
-            (SELECT COALESCE(SUM(amount), 0) FROM ${tableName("ledger_entries")} d WHERE d.user_id = w.user_id AND d.wallet = 'funding' AND d.status = 'completed' AND d.kind IN ('deposit', 'crypto_deposit'))::bigint AS deposits,
+            (SELECT COALESCE(SUM(amount), 0) FROM ${tableName("ledger_entries")} d WHERE d.user_id = w.user_id AND d.wallet = 'funding' AND d.status = 'completed' AND d.kind IN ('deposit', 'crypto_deposit', 'agent_deposit'))::bigint AS deposits,
             (SELECT COALESCE(SUM(stake), 0) FROM ${tableName("bets")} b WHERE b.user_id = w.user_id AND b.wallet = 'real' AND b.free_bet_id IS NULL AND b.status <> 'void')::bigint AS staked
      FROM ${tableName("withdrawals")} w WHERE w.created_at > $1 AND w.status NOT IN ('rejected', 'returned') GROUP BY w.user_id`,
     [since],

@@ -22,6 +22,8 @@ export type SessionUser = {
   phone: string | null;
   /** Two-step login (authenticator app) is switched on for this account. */
   twoStep: boolean;
+  /** This member is a shop agent (has the Agent area). */
+  agent: boolean;
 };
 
 type UserRow = {
@@ -36,6 +38,7 @@ type UserRow = {
   disabled: boolean | null;
   created_at: string;
   totp_on?: boolean | null;
+  agent?: boolean | null;
 };
 
 // 128 bits of the SHA-256 (Appwrite row ids max 36 chars). The raw token is never stored.
@@ -155,6 +158,7 @@ async function loadUser(token: string): Promise<SessionUser | null> {
     currency: user.currency ?? "NGN",
     phone: user.phone ?? null,
     twoStep: Boolean(user.totp_on),
+    agent: Boolean(user.agent),
   };
 }
 
@@ -179,6 +183,13 @@ export async function requireAdmin(permission: Permission = "admin.access"): Pro
   // When the platform requires it, an admin without two-step login is sent to set it up first.
   if (!user.twoStep && (await getSettings().catch(() => null))?.adminTwoStep) redirect("/dashboard/settings?twostep=required#two-step");
   if (!can(user.role, permission)) redirect("/admin");
+  return user;
+}
+
+/** Agent gate for the Agent area. Members who aren't agents go to the page where they can apply. */
+export async function requireAgent(): Promise<SessionUser> {
+  const user = await requireUser();
+  if (!user.agent) redirect("/dashboard/agent");
   return user;
 }
 

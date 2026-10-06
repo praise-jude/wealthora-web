@@ -7,7 +7,7 @@ import { SETTING_DEFS, type Settings } from "@/lib/settings";
 import { useFormAction } from "@/lib/useFormAction";
 
 const input = "h-10 w-full rounded-lg border border-line bg-field px-3 text-sm text-ink focus:border-orange focus:outline-none";
-const groups = ["Money rules", "Betting limits", "Promotions", "Rewards", "Read & Earn"] as const;
+const groups = ["Money rules", "Betting limits", "Promotions", "Agents", "Rewards", "Read & Earn"] as const;
 
 /** Edit the platform rules. Only a super admin reaches this screen; the server re-checks everything on save. */
 export function SettingsForm({ values }: { values: Settings }) {

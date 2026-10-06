@@ -98,7 +98,14 @@ Requires **Node 22.13+** (Node 24 recommended). The Postgres user needs rights t
 - **Risk** (Admin → Risk): what open bets could cost you by match and by pick, the largest open bets, and the limits in force. Set
   *Most you accept to owe on one pick* in Settings to refuse new real-money bets on an outcome once it reaches that amount.
 - **Agents** (Admin → Agents): a member can be made an agent with a commission rate. They earn that share of net revenue (real stakes less
-  payouts, on bets settled in the month) from members who joined with their referral link. Pay each closed month once from the same page.
+  payouts, on bets settled in the month) from their customers, and optionally a small percentage of the stakes on bets they place at their own
+  counter (bets at total odds of 1.50 or more only; keep the rate below your margin). Pay each closed month once from the same page.
+- **Agent area** (`/agent`, agents only, `src/server/shop.ts`): a separate address with its own header. An agent's Funding wallet is their
+  float. They can **register a customer** (temporary password shown once, no welcome bonus), **fund a customer** from their balance when the
+  customer pays cash (ledger kinds `agent_fund` / `agent_deposit`), **pay cash** when a customer shows a one-time code made in their own Wallet
+  (the amount is held when the code is made: `agent_cash_hold` / `agent_cash_in`; an agent can never pull money without the code), place bets
+  from their own balance for walk-ins and print a **ticket**, and see **daily sales**. Agents can only fund and pay their own customers.
+  Limits are in Admin → Settings → Agents. Members who aren't agents can apply from Dashboard → Agent Portal.
 
 Same-match "bet builder" combinations are **not** offered: pricing two outcomes of the same match together needs correlated odds from a
 data provider, and getting it wrong loses money. The engine keeps the one-pick-per-match rule.

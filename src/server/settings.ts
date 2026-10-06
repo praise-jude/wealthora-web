@@ -33,6 +33,8 @@ export function defaultSettings(): Settings {
     freeBetMinOdds: 150,
     freeBetDays: 7,
     agentRate: 20,
+    agentMaxTransfer: 200_000,
+    agentDailyTransfer: 2_000_000,
     signupsOpen: true,
     realBetting: false,
     cashOut: true,

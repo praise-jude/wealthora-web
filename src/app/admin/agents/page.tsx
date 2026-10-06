@@ -16,11 +16,11 @@ const money = (kobo: number) => formatMoney(kobo / 100);
 export default async function AdminAgentsPage() {
   await requireAdmin("rewards.manage");
   const cfg = await getSettings();
-  const agents = await listAll<{ name: string; email: string; referral_code: string; agent_bps: number | null; disabled: boolean | null }>("users", [Q.equal("agent", true), Q.asc("created_at")]);
+  const agents = await listAll<{ name: string; email: string; referral_code: string; agent_bps: number | null; agent_sales_bps: number | null; disabled: boolean | null }>("users", [Q.equal("agent", true), Q.asc("created_at")]);
   const now = periodOf();
   const last = previousPeriod(now);
-  const rows = await Promise.all(agents.map(async (a) => ({ a, cur: await agentMonth(a.$id, now, a.agent_bps ?? 0), prev: await agentMonth(a.$id, last, a.agent_bps ?? 0) })));
-  const due = rows.filter((r) => !r.prev.paid).reduce((s, r) => s + r.prev.commission, 0);
+  const rows = await Promise.all(agents.map(async (a) => ({ a, cur: await agentMonth(a.$id, now, a.agent_bps ?? 0, a.agent_sales_bps ?? 0), prev: await agentMonth(a.$id, last, a.agent_bps ?? 0, a.agent_sales_bps ?? 0) })));
+  const due = rows.filter((r) => !r.prev.paid).reduce((s, r) => s + r.prev.total, 0);
 
   return (
     <>
@@ -28,7 +28,7 @@ export default async function AdminAgentsPage() {
         <CardTitle>How agents are paid</CardTitle>
         <p className="m-0 max-w-3xl text-sm leading-relaxed text-body">
           An agent earns a share of the net revenue from the members who joined with their referral link: real-money stakes, less everything paid back, on bets settled in the month. A month that ends in a loss for you pays nothing and is not
-          carried forward. Commission is paid into the agent&apos;s Funding wallet once the month has ended, and each month can be paid only once. Members who joined with their link before they became an agent count too.
+          carried forward. An agent can also be given a small commission on the stakes of bets they place at their own counter (only bets at total odds of 1.50 or more count; keep the rate below your margin on the odds). Commission is paid into the agent&apos;s Funding wallet once the month has ended, and each month can be paid only once. Members who joined with their link before they became an agent count too.
         </p>
       </Card>
 
@@ -68,7 +68,7 @@ export default async function AdminAgentsPage() {
                   <span className="text-xs text-muted">
                     {cur.players} member{cur.players === 1 ? "" : "s"} referred
                   </span>
-                  <StatusBadge tone="info">{(a.agent_bps ?? 0) / 100}%</StatusBadge>
+                  <StatusBadge tone="info">{(a.agent_bps ?? 0) / 100}% of net{a.agent_sales_bps ? ` · ${a.agent_sales_bps / 100}% of counter stakes` : ""}</StatusBadge>
                   {a.disabled && <StatusBadge tone="danger">Suspended</StatusBadge>}
                 </div>
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-2 text-[13px]">
@@ -84,11 +84,16 @@ export default async function AdminAgentsPage() {
                       <span className="font-bold">
                         Net {m.net < 0 ? `−${money(-m.net)}` : money(m.net)} → commission {money(m.commission)}
                       </span>
+                      {m.salesBps > 0 && (
+                        <span>
+                          Counter stakes {money(m.shopStaked)} → {money(m.salesCommission)} · total <strong>{money(m.total)}</strong>
+                        </span>
+                      )}
                       {closed &&
                         (m.paid ? (
                           <span className="text-xs font-semibold text-success">Paid</span>
-                        ) : m.commission > 0 && !a.disabled ? (
-                          <PayAgentButton agentId={a.$id} period={m.period} amount={money(m.commission)} month={title} />
+                        ) : m.total > 0 && !a.disabled ? (
+                          <PayAgentButton agentId={a.$id} period={m.period} amount={money(m.total)} month={title} />
                         ) : (
                           <span className="text-xs text-muted">Nothing to pay</span>
                         ))}

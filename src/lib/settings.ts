@@ -21,7 +21,9 @@ export type NumberKey =
   | "welcomeFreeBet"
   | "freeBetMinOdds"
   | "freeBetDays"
-  | "agentRate";
+  | "agentRate"
+  | "agentMaxTransfer"
+  | "agentDailyTransfer";
 
 export type Settings = Record<NumberKey, number> & {
   signupsOpen: boolean;
@@ -44,7 +46,7 @@ export type Settings = Record<NumberKey, number> & {
 
 export type SettingDef = {
   key: NumberKey;
-  group: "Money rules" | "Betting limits" | "Promotions" | "Rewards" | "Read & Earn";
+  group: "Money rules" | "Betting limits" | "Promotions" | "Agents" | "Rewards" | "Read & Earn";
   label: string;
   help: string;
   unit: "₦" | "points" | "count" | "%" | "days" | "odds ×100";
@@ -69,7 +71,9 @@ export const SETTING_DEFS: SettingDef[] = [
   { key: "welcomeFreeBet", group: "Promotions", label: "Welcome free bet", help: "Given once, after a member's first deposit of at least the online payment minimum. If the free bet wins they keep the winnings, not the stake. 0 = off.", unit: "₦", min: 0, max: 1_000_000 },
   { key: "freeBetMinOdds", group: "Promotions", label: "Free bet minimum odds", help: "Total odds a bet needs before a free bet can be used on it. Enter the odds times 100: 150 means 1.50.", unit: "odds ×100", min: 101, max: 10_000 },
   { key: "freeBetDays", group: "Promotions", label: "Free bet lasts", help: "Days before an unused free bet expires.", unit: "days", min: 1, max: 365 },
-  { key: "agentRate", group: "Promotions", label: "Agent commission for new agents", help: "Share of net revenue (stakes less payouts) from the members an agent referred. You can set a different rate for each agent.", unit: "%", min: 0, max: 50 },
+  { key: "agentMaxTransfer", group: "Agents", label: "Most an agent can send or pay out at once", help: "The limit on one transfer from an agent to a customer, and on one cash collection by a customer.", unit: "₦", min: 100, max: 100_000_000 },
+  { key: "agentDailyTransfer", group: "Agents", label: "Most an agent can send to customers in 24 hours", help: "Caps how much one agent can move to customers' wallets in a day.", unit: "₦", min: 100, max: 1_000_000_000 },
+  { key: "agentRate", group: "Agents", label: "Agent commission for new agents", help: "Share of net revenue (stakes less payouts) from the members an agent referred. You can set a different rate for each agent.", unit: "%", min: 0, max: 50 },
   { key: "referralReward", group: "Rewards", label: "Referral reward", help: "Shown to members as what they earn when a friend verifies and deposits.", unit: "₦", min: 0, max: 1_000_000 },
   { key: "signupBonus", group: "Rewards", label: "Welcome bonus for new members", help: "Paid into the Reward wallet once, when someone signs up. Set to 0 to switch it off.", unit: "₦", min: 0, max: 1_000_000 },
   { key: "readPoints", group: "Read & Earn", label: "Points per new article", help: "The default for new posts. You can still set a different number on each post.", unit: "points", min: 1, max: 100 },

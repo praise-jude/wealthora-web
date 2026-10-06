@@ -22,7 +22,8 @@ export const tables: Record<string, TableDef> = {
       // Two-step login (authenticator app). totp_secret is stored encrypted when SECRETS_KEY is set; totp_codes = hashed one-time recovery codes.
       s("totp_secret", 200), b("totp_on"), i("totp_last"), s("totp_codes", 700),
       // Agents earn a share (basis points) of the net revenue from the members they referred.
-      b("agent"), i("agent_bps"),
+      // agent_sales_bps: commission on the stakes of bets the agent places at their own counter. registered_by: the agent who opened this account for a customer.
+      b("agent"), i("agent_bps"), i("agent_sales_bps"), s("registered_by", 40),
       // Which alerts the member asked for besides the in-app ones.
       b("notify_email"), b("notify_sms")],
     indexes: [u("email"), u("referral_code"), k("referred_by"), k("role"), k("phone"), k("created_at")],
@@ -168,8 +169,14 @@ export const tables: Record<string, TableDef> = {
   login_challenges: { columns: [s("user_id", 40, true), d("expires_at", true), i("attempts"), s("ip", 64)], indexes: [k("expires_at")] },
   // Commission paid to an agent for one calendar month. Row id = ac + agent id + YYYYMM, so a month can only be paid once.
   agent_payouts: {
-    columns: [s("agent_id", 40, true), s("period", 7, true), i("players", true), i("staked", true), i("paid_out", true), i("net", true), i("bps", true), i("amount", true), s("paid_by", 40), d("created_at", true)],
+    columns: [s("agent_id", 40, true), s("period", 7, true), i("players", true), i("staked", true), i("paid_out", true), i("net", true), i("bps", true), i("amount", true), s("paid_by", 40), d("created_at", true), i("shop_staked"), i("sales_bps"), i("sales_amount")],
     indexes: [k("agent_id"), k("period")],
+  },
+  // A customer asking to collect cash from an agent. The amount is held from their wallet when the code is made; the agent who enters the
+  // code (and the customer's phone or email) receives it and hands over the cash. status: open | paid | cancelled | expired.
+  agent_cashouts: {
+    columns: [s("user_id", 40, true), i("amount", true), s("code_hash", 64, true), s("status", 10, true), d("expires_at", true), i("attempts"), s("agent_id", 40), d("paid_at"), d("created_at", true)],
+    indexes: [k("user_id"), k("status"), k("agent_id"), k("created_at")],
   },
   // Browsers that asked for push alerts. Row id = hash of the endpoint.
   push_subscriptions: { columns: [s("user_id", 40, true), t("endpoint", true), s("p256dh", 200, true), s("auth", 100, true), d("created_at", true)], indexes: [k("user_id")] },

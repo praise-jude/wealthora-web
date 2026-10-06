@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { count, get, newId, nowIso, op, Q, transact } from "@/server/appwrite";
 import { auditOp } from "@/server/audit";
-import { MAX_AGENT_BPS, payAgent, PERIOD_RE } from "@/server/agents";
+import { MAX_AGENT_BPS, MAX_SALES_BPS, payAgent, PERIOD_RE } from "@/server/agents";
 import { clientIp, findUserByEmail, requireAdmin, requireUser } from "@/server/auth";
 
 export type AgentState = { error?: string; success?: string } | undefined;
@@ -32,14 +32,18 @@ export async function setAgent(_prev: AgentState, form: FormData): Promise<Agent
   if (!/^\d{1,2}(\.\d{1,2})?$/.test(rateText)) return { error: "Enter the commission as a percentage, for example 20." };
   const bps = Math.round(Number(rateText) * 100);
   if (bps < 0 || bps > MAX_AGENT_BPS) return { error: `Commission can be 0% to ${MAX_AGENT_BPS / 100}%.` };
+  const salesText = String(form.get("salesRate") ?? "").trim().replace("%", "") || "0";
+  if (!/^\d(\.\d{1,2})?$/.test(salesText)) return { error: "Enter the commission on counter stakes as a percentage, for example 2. Use 0 for none." };
+  const salesBps = Math.round(Number(salesText) * 100);
+  if (salesBps > MAX_SALES_BPS) return { error: `Commission on counter stakes can be 0% to ${MAX_SALES_BPS / 100}%.` };
   await transact([
-    op.update("users", member.$id, { agent: true, agent_bps: bps }),
+    op.update("users", member.$id, { agent: true, agent_bps: bps, agent_sales_bps: salesBps }),
     op.create("notifications", newId(), {
       user_id: member.$id, title: "You are a Wealthora Bet agent",
-      body: `You earn ${bps / 100}% of the net revenue from members who join with your referral link, paid monthly into your Funding wallet. See your numbers in the Agent Portal.`,
+      body: `You earn ${bps / 100}% of the net revenue from your customers${salesBps ? ` and ${salesBps / 100}% of the stakes on bets you place at your counter` : ""}, paid monthly into your Funding wallet. Open the Agent area to register and fund customers.`,
       read_at: null, created_at: nowIso(),
     }),
-    auditOp({ actor: admin, action: `set ${member.email} as an agent at ${bps / 100}% commission`, target: member.$id, reason, ip }),
+    auditOp({ actor: admin, action: `set ${member.email} as an agent at ${bps / 100}% of net revenue and ${salesBps / 100}% of counter stakes`, target: member.$id, reason, ip }),
   ]);
   revalidatePath("/admin/agents");
   revalidatePath("/dashboard", "layout");

@@ -41,6 +41,10 @@ export function AgentForm({ defaultRate }: { defaultRate: number }) {
           <input name="rate" inputMode="decimal" defaultValue={defaultRate} className={input} autoComplete="off" />
         </label>
         <label className={label}>
+          Commission on counter stakes (%)
+          <input name="salesRate" inputMode="decimal" defaultValue={0} className={input} autoComplete="off" />
+        </label>
+        <label className={label}>
           Reason (audit log)
           <input name="reason" required minLength={5} maxLength={300} className={input} placeholder="e.g. Signed agent agreement" autoComplete="off" />
         </label>
