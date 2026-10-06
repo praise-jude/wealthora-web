@@ -361,7 +361,11 @@ export async function loadBooking(code: string): Promise<{ picks: Record<string,
 
 // ---------- Fixtures (admin) ----------
 
-export type NewFixture = { sport: string; league: string; home: string; away: string; startsAt: string; odds: Record<string, number>; createdBy?: string | null };
+export type NewFixture = {
+  sport: string; league: string; home: string; away: string; startsAt: string; odds: Record<string, number>; createdBy?: string | null;
+  /** Set when the data feed imported it ("apif:<provider id>"). Unique, so a fixture can't be imported twice. */
+  extId?: string | null;
+};
 
 /** Create a fixture and its prices. `odds` keys are "market:outcome" (e.g. "1x2:home", "ou25:over"); see checkPrices for the rules. */
 export async function createFixture(f: NewFixture, audit: AuditFn = noAudit): Promise<string> {
@@ -373,7 +377,7 @@ export async function createFixture(f: NewFixture, audit: AuditFn = noAudit): Pr
   const ops: Op[] = [
     op.create("fixtures", id, {
       sport: f.sport, league: f.league, home: f.home, away: f.away, starts_at: f.startsAt, status: "open", home_score: null, away_score: null,
-      featured: false, created_by: f.createdBy ?? null, settled_at: null, created_at: nowIso(), in_play: false,
+      featured: false, created_by: f.createdBy ?? null, settled_at: null, created_at: nowIso(), in_play: false, ext_id: f.extId ?? null, odds_at: f.extId ? nowIso() : null,
     }),
   ];
   for (const [k, odds] of Object.entries(checked.prices)) {

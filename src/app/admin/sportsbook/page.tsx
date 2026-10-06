@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { FeedControls } from "@/components/admin/FeedCard";
 import { FixtureControls, NewFixtureForm } from "@/components/admin/SportsbookAdmin";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { StatusBadge, type Tone } from "@/components/ui/StatusBadge";
@@ -6,6 +7,8 @@ import { requireAdmin } from "@/server/auth";
 import { formatOdds, K, mainMarket, marketsIn, outcomesOf } from "@/lib/betting";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { listFixturesAdmin, realExposure } from "@/server/betting";
+import { dayOf } from "@/server/agents";
+import { feedEnabled, feedQueueSize, getFeedConfig, getFeedState, KNOWN_LEAGUES } from "@/server/feed";
 import { getSettings } from "@/server/settings";
 
 export const metadata: Metadata = { title: "Sportsbook" };
@@ -19,7 +22,9 @@ const badge: Record<string, [Tone, string]> = {
 
 export default async function AdminSportsbookPage() {
   await requireAdmin("sportsbook.manage");
-  const [rows, exposure, settings] = await Promise.all([listFixturesAdmin(), realExposure(), getSettings()]);
+  const [rows, exposure, settings, feedCfg, feed, queued] = await Promise.all([listFixturesAdmin(), realExposure(), getSettings(), getFeedConfig(), getFeedState(), feedQueueSize()]);
+  const connected = feedEnabled();
+  const today = dayOf();
   const waiting = rows.filter((r) => (r.status === "open" || r.status === "closed") && r.started && !r.liveOpen).length;
   const liveCount = rows.filter((r) => (r.status === "open" || r.status === "closed") && r.liveOpen).length;
 
@@ -35,6 +40,50 @@ export default async function AdminSportsbookPage() {
           {settings.realBetting ? "Members are betting with REAL money." : "Members are betting with demo money only (switch real money on in Settings)."}{" "}
           {exposure.bets > 0 && `Open real-money bets: ${exposure.bets}, staked ${formatMoney(exposure.staked / K)}, you owe up to ${formatMoney(exposure.potential / K)} if they all win.`}
         </p>
+      </Card>
+
+      <Card className="flex flex-col gap-3 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle>Sports data feed</CardTitle>
+          <StatusBadge tone={connected ? (feed.error ? "warning" : "success") : "neutral"}>{connected ? (feed.error ? "Connected · last sync failed" : "Connected") : "Not connected"}</StatusBadge>
+        </div>
+        {connected ? (
+          <>
+            <p className="m-0 text-sm leading-relaxed text-body">
+              Football fixtures, odds and results come in automatically from API-Football. Imported matches settle themselves after full time
+              {feedCfg.autoSettle ? "" : " (switched off: enter results yourself)"}. You can still change odds, stop betting or cancel any of them below.
+            </p>
+            <dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3 text-sm">
+              <div>
+                <dt className="text-xs text-muted">Last sync</dt>
+                <dd className="m-0 font-semibold">{feed.lastRun ? formatDateTime(feed.lastRun) : "Not yet"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">API calls today</dt>
+                <dd className="m-0 font-semibold">
+                  {feed.day === today ? feed.requests : 0} of {feedCfg.dailyRequests}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">Waiting for odds</dt>
+                <dd className="m-0 font-semibold">{queued} fixture{queued === 1 ? "" : "s"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">Leagues</dt>
+                <dd className="m-0 font-semibold">{feedCfg.leagues.length}</dd>
+              </div>
+            </dl>
+            {feed.summary && <p className="m-0 text-xs text-muted">Last sync: {feed.summary}</p>}
+            {feed.error && <p className="m-0 rounded-md bg-danger-tint px-3 py-2 text-xs text-danger">{feed.error}</p>}
+            <FeedControls cfg={feedCfg} known={KNOWN_LEAGUES} canSync />
+          </>
+        ) : (
+          <p className="m-0 text-sm leading-relaxed text-body">
+            Connect API-Football (api-football.com, free plan: 100 calls a day) to import football fixtures and odds and settle results automatically. Put your key in
+            <code className="mx-1 rounded bg-field px-1.5 py-0.5 text-xs">SPORTS_FEED_KEY</code> in your host&apos;s environment variables (Vercel → Settings → Environment Variables) and
+            redeploy. Until then, add fixtures by hand below.
+          </p>
+        )}
       </Card>
 
       <Card className="flex flex-col gap-4 p-5">

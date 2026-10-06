@@ -130,9 +130,13 @@ export const tables: Record<string, TableDef> = {
       // Live (in-play) betting: bets are taken after kick-off while in_play is on. live_* is the score shown to members during the match.
       b("in_play"), i("live_home"), i("live_away"), s("live_note", 40),
       // Half-time score, entered with the result when the fixture has first-half markets.
-      i("ht_home"), i("ht_away")],
-    indexes: [k("status"), k("starts_at")],
+      i("ht_home"), i("ht_away"),
+      // Imported from the data feed: the provider's id ("apif:<id>") and when its odds were last copied.
+      s("ext_id", 40), d("odds_at")],
+    indexes: [k("status"), k("starts_at"), u("ext_id")],
   },
+  // Fixtures the data feed found in the chosen leagues, waiting for the bookmaker to publish odds. Row id = the provider's fixture id.
+  feed_queue: { columns: [s("league", 100, true), s("home", 100, true), s("away", 100, true), d("starts_at", true), d("created_at", true)], indexes: [k("starts_at")] },
   // One price per outcome of a market. Row id = sel + fixtureId + market + outcome. Odds are decimal odds x100 (185 = 1.85).
   selections: {
     columns: [s("fixture_id", 40, true), s("market", 10, true), s("outcome", 10, true), i("odds", true), s("status", 10, true)],

@@ -1,0 +1,16 @@
+import { feedAudit } from "@/server/feedRunner";
+import { syncFeed } from "@/server/feed";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+/**
+ * Run a data-feed sync on a schedule. Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`; any other scheduler
+ * (for example cron-job.org every 5 minutes) can send the same header. Without CRON_SECRET set, this route is off.
+ */
+export async function GET(req: Request) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) return Response.json({ error: "Not allowed" }, { status: 401 });
+  const r = await syncFeed({ audit: feedAudit });
+  return Response.json(r, { headers: { "Cache-Control": "no-store" } });
+}

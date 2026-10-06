@@ -116,6 +116,25 @@ Requires **Node 22.13+** (Node 24 recommended). The Postgres user needs rights t
   from their own balance for walk-ins and print a **ticket**, and see **daily sales**. Agents can only fund and pay their own customers.
   Limits are in Admin → Settings → Agents. Members who aren't agents can apply from Dashboard → Agent Portal.
 
+## Sports data feed (automatic fixtures, odds and results)
+
+`src/server/feed.ts`. Off until `SPORTS_FEED_KEY` (an API-Football key from api-football.com; the free plan allows 100 calls a day) is set.
+Settings are in **Admin → Sportsbook → Sports data feed**: leagues, days ahead, bookmaker, an optional cut on imported odds, a daily
+call limit, and switches for import, auto-settle and live scores.
+
+- **Import**: every 6 hours the next days' football fixtures in the chosen leagues go into `feed_queue`. A fixture opens for betting only
+  once the bookmaker publishes match-result odds; double chance and draw no bet are worked out when the bookmaker has none. Imported
+  fixtures carry `ext_id = "apif:<id>"` (unique), so nothing is imported twice. Open fixtures get fresh odds every 6 hours.
+- **Results**: once an imported match is over (FT, AET, PEN) it is settled and paid on the 90-minute score, with the half-time score for
+  first-half bets. Postponed, cancelled or abandoned matches are cancelled and stakes returned. Auto-settle can be switched off.
+- **Live**: for imported matches with live betting on, a new score from the feed is recorded exactly as if an admin entered it, which pauses
+  betting until the odds are updated. This checks every minute, so it needs a paid plan. Live odds are still set by hand.
+- **When it runs**: pages already poll `/api/pulse`, which starts a sync in the background when one is due (every 10 minutes, every minute
+  while an imported live match is on). `/api/cron/feed` runs one for a scheduler that sends `Authorization: Bearer $CRON_SECRET`
+  (Vercel Cron does this daily, see `vercel.json`; cron-job.org can call it every 5 minutes). Admins also have **Sync now**.
+  Only one sync runs at a time, and every API call counts against the daily limit.
+- Basketball and tennis are still added by hand. API-Sports has separate APIs for them that work with the same key, if you want them later.
+
 Same-match "bet builder" combinations are **not** offered: pricing two outcomes of the same match together needs correlated odds from a
 data provider, and getting it wrong loses money. The engine keeps the one-pick-per-match rule.
 
