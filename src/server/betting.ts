@@ -33,7 +33,7 @@ export type SelectionRow = { fixture_id: string; market: string; outcome: string
 export type BetMode = "demo" | "real";
 export type BetRow = {
   wallet: string | null; user_id: string; ref: string; stake: number; odds: number; potential: number; legs: number; status: string; payout: number | null; settled_at: string | null; created_at: string;
-  boost_bps?: number | null; free_bet_id?: string | null;
+  boost_bps?: number | null; free_bet_id?: string | null; placed_by?: string | null;
 };
 export type LegRow = { bet_id: string; user_id: string; fixture_id: string; selection_id: string; market: string; outcome: string; label: string; odds: number; status: string; created_at: string; live?: boolean | null };
 export type FreeBetRow = { user_id: string; amount: number; status: string; min_odds: number; expires_at: string; source: string; note: string | null; bet_id: string | null; granted_by: string | null; created_at: string };
@@ -102,12 +102,22 @@ export type PlaceOptions = {
   liabilityCap?: number;
   /** How long a live bet waits before it is re-checked (tests pass 0). */
   inPlayDelayMs?: number;
+  /**
+   * An agent placing the bet for one of their customers at the counter: the stake comes out of the AGENT's balance (the customer
+   * paid them cash), the bet belongs to the customer, and anything it pays goes to the customer's wallet.
+   * The customer's own limits and breaks still apply. Free bets can't be used this way.
+   */
+  payerId?: string | null;
 };
 
 export async function placeBet(userId: string, picks: Pick[], stake: number, audit: AuditFn = noAudit, mode: BetMode = "demo", opts: PlaceOptions = {}): Promise<PlaceResult> {
   const real = mode === "real";
   const limits = opts.limits ?? DEFAULT_LIMITS;
   const freeBetId = opts.freeBetId || null;
+  const payer = opts.payerId && opts.payerId !== userId ? opts.payerId : null;
+  if (payer && freeBetId) return { ok: false, error: "A free bet can only be used by the customer themselves." };
+  /** Whose balance the stake comes from. */
+  const spender = payer ?? userId;
   if (!Array.isArray(picks) || picks.length < 1) return { ok: false, error: "Add at least one pick to your slip." };
   if (picks.length > MAX_LEGS) return { ok: false, error: `A bet can have at most ${MAX_LEGS} picks.` };
   const ids = picks.map((p) => String(p.selectionId));
@@ -124,7 +134,7 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
   if ([...earlyFixtures.values()].some((f) => started(f))) await sleep(opts.inPlayDelayMs ?? IN_PLAY_DELAY_MS);
 
   // Real money shares the lock withdrawals use, so a bet and a withdrawal can never spend the same balance.
-  return withLock(real ? `funding:${userId}` : `play:${userId}`, async (): Promise<PlaceResult> => {
+  return withLock(real ? `funding:${spender}` : `play:${spender}`, async (): Promise<PlaceResult> => {
     const sels = await getMany<SelectionRow>("selections", ids);
     if (sels.size !== ids.length) return { ok: false, error: "One of your picks is no longer offered. Remove it and try again." };
     const fixtures = await getMany<FixtureRow>("fixtures", [...sels.values()].map((s) => s.fixture_id));
@@ -163,7 +173,7 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
     const blocked = await rgBetBlock(userId, mode, stake, Boolean(freeBet));
     if (blocked) return { ok: false, error: blocked };
     if (!freeBet) {
-      const balance = await betBalance(userId, mode);
+      const balance = await betBalance(spender, mode);
       if (balance < stake) return { ok: false, error: real ? `Your wallet balance is ${naira(balance)}, which is less than this stake. Add funds first.` : `Your demo balance is ${naira(balance)}, which is less than this stake.` };
     }
     if (real && (opts.liabilityCap ?? 0) > 0) {
@@ -176,19 +186,25 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
     const betId = newId();
     const ref = `BET-${randomBytes(4).toString("hex").toUpperCase()}`;
     const at = nowIso();
-    const auditRow = audit(`placed bet ${ref} · ${legs.length} pick${legs.length > 1 ? "s" : ""} · ${freeBet ? "free bet" : "stake"} ${naira(stake)}${boost ? ` · boost ${boost / 100}%` : ""}${real ? "" : " (demo)"}`, ref);
+    const auditRow = audit(`placed bet ${ref}${payer ? ` for customer ${userId}` : ""} · ${legs.length} pick${legs.length > 1 ? "s" : ""} · ${freeBet ? "free bet" : "stake"} ${naira(stake)}${boost ? ` · boost ${boost / 100}%` : ""}${real ? "" : " (demo)"}`, ref);
     const what = (legs.length > 1 ? `Accumulator, ${legs.length} picks` : legs[0]!.label).slice(0, 280);
     await transact([
       ...(freeBet
         ? [op.update("free_bets", freeBet.$id, { status: "used", bet_id: betId })]
         : [
             real
-              ? op.create("ledger_entries", newId(), { user_id: userId, wallet: "funding", amount: -stake, kind: "bet_stake", status: "completed", ref, description: `Bet · ${what}`, provider: null, created_at: at })
-              : op.create("play_entries", newId(), { user_id: userId, amount: -stake, kind: "stake", ref, description: what, created_at: at }),
+              ? op.create("ledger_entries", newId(), {
+                  user_id: spender, wallet: "funding", amount: -stake, kind: payer ? "agent_bet_stake" : "bet_stake", status: "completed", ref,
+                  description: `${payer ? "Bet for a customer" : "Bet"} · ${what}`.slice(0, 290), provider: payer ? "agent" : null, created_at: at,
+                })
+              : op.create("play_entries", newId(), { user_id: spender, amount: -stake, kind: "stake", ref, description: what, created_at: at }),
           ]),
+      ...(payer
+        ? [op.create("notifications", newId(), { user_id: userId, title: "Your agent placed a bet for you", body: `Bet ${ref}: ${what}. Stake ${naira(stake)}${real ? "" : " (demo)"}. If it wins, ${naira(potential)} is paid into your wallet. See it under My Bets.`.slice(0, 990), read_at: null, created_at: at })]
+        : []),
       op.create("bets", betId, {
         wallet: mode, user_id: userId, ref, stake, odds: combinedOdds(odds), potential, legs: legs.length, status: "open", payout: null, settled_at: null, created_at: at,
-        boost_bps: boost || null, free_bet_id: freeBet?.$id ?? null,
+        boost_bps: boost || null, free_bet_id: freeBet?.$id ?? null, placed_by: payer,
       }),
       ...legs.map((l) =>
         op.create("bet_legs", newId(), {

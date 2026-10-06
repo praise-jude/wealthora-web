@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { PrintButton } from "@/components/agent/PrintButton";
 import { formatOdds } from "@/lib/betting";
 import { formatDateTime, formatMoney } from "@/lib/format";
-import { first, listAll, Q } from "@/server/appwrite";
+import { first, get, listAll, Q } from "@/server/appwrite";
 import { requireAgent } from "@/server/auth";
 import type { BetRow, LegRow } from "@/server/betting";
 
@@ -18,7 +18,10 @@ export default async function TicketPage({ params }: PageProps<"/agent/ticket/[r
   const { ref } = await params;
   if (!/^BET-[A-F0-9]{8}$/.test(ref)) notFound();
   const bet = await first<BetRow>("bets", [Q.equal("ref", ref)]);
-  if (!bet || bet.user_id !== agent.id) notFound();
+  // The agent's own bets, and the ones they placed for a customer.
+  const mine = bet && (bet.placed_by === agent.id || (bet.user_id === agent.id && !bet.placed_by));
+  if (!bet || !mine) notFound();
+  const customer = bet.placed_by === agent.id ? await get<{ name: string }>("users", bet.user_id) : null;
   const legs = await listAll<LegRow>("bet_legs", [Q.equal("bet_id", bet.$id), Q.asc("created_at")]);
 
   return (
@@ -33,6 +36,7 @@ export default async function TicketPage({ params }: PageProps<"/agent/ticket/[r
         <header className="flex flex-col items-center gap-0.5 border-b border-dashed border-gray-400 pb-3 text-center">
           <span className="text-base font-extrabold tracking-widest">WEALTHORA BET</span>
           <span>Agent: {agent.name}</span>
+          {customer && <span>Customer: {customer.name}</span>}
           <span>{formatDateTime(bet.created_at)}</span>
           <span className="text-sm font-bold">{bet.ref}</span>
         </header>
@@ -58,7 +62,7 @@ export default async function TicketPage({ params }: PageProps<"/agent/ticket/[r
           <dd className="m-0 font-bold">{result[bet.status] ?? bet.status}</dd>
         </dl>
         <p className="m-0 border-t border-dashed border-gray-400 pt-3 text-center text-[11px] leading-relaxed">
-          Keep this ticket. Winnings are paid in cash by the agent named above, on this ticket only. Cancelled matches are refunded or dropped from the bet. 18+ only. Bet responsibly.
+          {customer ? "This bet is in the customer's own account. Winnings are paid into their wallet." : "Keep this ticket. Winnings are paid in cash by the agent named above, on this ticket only."} Cancelled matches are refunded or dropped from the bet. 18+ only. Bet responsibly.
         </p>
       </article>
     </>

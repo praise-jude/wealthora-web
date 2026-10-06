@@ -140,8 +140,9 @@ export const tables: Record<string, TableDef> = {
   bets: {
     columns: [s("wallet", 10), s("user_id", 40, true), s("ref", 40, true), i("stake", true), i("odds", true), i("potential", true), i("legs", true), s("status", 10, true), i("payout"), d("settled_at"), d("created_at", true),
       // boost_bps > 0: an accumulator boost applies. free_bet_id: placed with a free bet (winnings only are paid). status also takes "cashed" (cashed out early).
-      i("boost_bps"), s("free_bet_id", 40)],
-    indexes: [u("ref"), k("user_id"), k("status"), k("created_at"), k("settled_at")],
+      // placed_by: the agent who placed (and paid for) this bet at their counter on the member's behalf.
+      i("boost_bps"), s("free_bet_id", 40), s("placed_by", 40)],
+    indexes: [u("ref"), k("user_id"), k("status"), k("created_at"), k("settled_at"), k("placed_by")],
   },
   bet_legs: {
     columns: [s("bet_id", 40, true), s("user_id", 40, true), s("fixture_id", 40, true), s("selection_id", 80, true), s("market", 10, true), s("outcome", 10, true), s("label", 250, true), i("odds", true), s("status", 10, true), d("created_at", true), b("live")],

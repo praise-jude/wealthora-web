@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { formatMoney } from "@/lib/format";
 import { K } from "@/lib/betting";
 import { auditOp } from "@/server/audit";
-import { clientIp, requireUser } from "@/server/auth";
+import { clientIp, requireAgent, requireUser } from "@/server/auth";
+import { findCustomer } from "@/server/shop";
 import { cashOut, createBooking, loadBooking, placeBet, type Pick } from "@/server/betting";
 import { betLimits, getSettings } from "@/server/settings";
 
@@ -36,7 +37,18 @@ export async function placeBetAction(_prev: BetState, form: FormData): Promise<B
     return { error: "Your bet slip couldn't be read. Refresh the page and try again." };
   }
 
-  const freeBetId = String(form.get("freeBet") ?? "");
+  // An agent at their counter placing the bet into one of their customers' accounts, paid from the agent's own balance.
+  const customerText = String(form.get("customer") ?? "").trim();
+  let customer: { id: string; name: string } | null = null;
+  if (form.has("customer")) {
+    const agent = await requireAgent();
+    const found = customerText ? await findCustomer(agent.id, customerText) : null;
+    if (!found) return { error: "That isn't one of your customers. Check the phone number or email, or register them first." };
+    if (found.disabled) return { error: "That customer's account is suspended." };
+    customer = { id: found.$id, name: found.name };
+  }
+
+  const freeBetId = customer ? "" : String(form.get("freeBet") ?? "");
   if (freeBetId && !/^[a-zA-Z0-9]{1,40}$/.test(freeBetId)) return { error: "That free bet isn't available any more." };
   let stake = 0;
   if (!freeBetId) {
@@ -48,16 +60,19 @@ export async function placeBetAction(_prev: BetState, form: FormData): Promise<B
   const ip = await clientIp();
   const cfg = await getSettings();
   const real = cfg.realBetting;
-  const r = await placeBet(user.id, picks, stake, (action, target) => auditOp({ actor: user, action, target, ip }), real ? "real" : "demo", {
+  const r = await placeBet(customer?.id ?? user.id, picks, stake, (action, target) => auditOp({ actor: user, action, target, ip }), real ? "real" : "demo", {
     limits: betLimits(cfg),
     freeBetId: freeBetId || null,
     boost: cfg.accaBoost,
     liabilityCap: cfg.maxPickLiability * K,
+    payerId: customer ? user.id : null,
   });
   if (!r.ok) return { error: r.error, oddsChanged: r.oddsChanged };
 
   refresh();
+  if (customer) revalidatePath("/agent", "layout");
   const pays = formatMoney(r.potential / K, "NGN", 2);
+  if (customer) return { success: `Bet placed for ${customer.name}. Reference ${r.ref}. If it wins, ${pays} is paid into their wallet${real ? "" : " (demo)"}.` };
   return { success: `Bet placed. Reference ${r.ref}. If it wins it pays ${pays}${r.boostBps ? ` (includes a ${r.boostBps / 100}% accumulator boost)` : ""}${freeBetId ? " in winnings" : ""}${real ? "" : " (demo)"}.` };
 }
 

@@ -283,7 +283,7 @@ export async function shopDays(agentId: string, days = 14): Promise<ShopDay[]> {
   const [bets, ledger] = await Promise.all([
     sql<{ day: string; bets: number; staked: number }>(
       `SELECT ${dayOf} AS day, COUNT(*)::bigint AS bets, COALESCE(SUM(stake), 0)::bigint AS staked FROM ${tableName("bets")}
-       WHERE user_id = $1 AND wallet = 'real' AND free_bet_id IS NULL AND status <> 'void' AND created_at > $2 GROUP BY 1`,
+       WHERE (placed_by = $1 OR (user_id = $1 AND placed_by IS NULL)) AND wallet = 'real' AND free_bet_id IS NULL AND status <> 'void' AND created_at > $2 GROUP BY 1`,
       [agentId, since],
     ),
     sql<{ day: string; kind: string; n: number }>(
@@ -311,10 +311,22 @@ export const SALES_MIN_ODDS = 150;
 export async function shopSales(agentId: string, from: string, to: string): Promise<number> {
   const r = await sql<{ n: number }>(
     `SELECT COALESCE(SUM(stake), 0)::bigint AS n FROM ${tableName("bets")}
-     WHERE user_id = $1 AND wallet = 'real' AND free_bet_id IS NULL AND status IN ('won', 'lost') AND odds >= $4 AND settled_at >= $2 AND settled_at < $3`,
+     WHERE (placed_by = $1 OR (user_id = $1 AND placed_by IS NULL)) AND wallet = 'real' AND free_bet_id IS NULL AND status IN ('won', 'lost') AND odds >= $4 AND settled_at >= $2 AND settled_at < $3`,
     [agentId, from, to, SALES_MIN_ODDS],
   );
   return Number(r.rows[0]?.n ?? 0);
+}
+
+export type CounterBet = { id: string; ref: string; userId: string; forCustomer: boolean; stake: number; odds: number; potential: number; status: string; payout: number | null; legs: number; createdAt: string };
+
+/** The agent's counter bets, newest first: the ones on their own account and the ones they placed for customers. */
+export async function counterBets(agentId: string, limit = 60): Promise<CounterBet[]> {
+  const r = await sql<{ id: string; ref: string; user_id: string; placed_by: string | null; stake: number; odds: number; potential: number; status: string; payout: number | null; legs: number; created_at: string }>(
+    `SELECT id, ref, user_id, placed_by, stake, odds, potential, status, payout, legs, created_at FROM ${tableName("bets")}
+     WHERE (placed_by = $1 OR (user_id = $1 AND placed_by IS NULL)) AND wallet = 'real' ORDER BY created_at DESC LIMIT ${Math.max(1, Math.min(200, limit))}`,
+    [agentId],
+  );
+  return r.rows.map((b) => ({ id: b.id, ref: b.ref, userId: b.user_id, forCustomer: b.placed_by === agentId, stake: Number(b.stake), odds: Number(b.odds), potential: Number(b.potential), status: b.status, payout: b.payout === null ? null : Number(b.payout), legs: Number(b.legs), createdAt: b.created_at }));
 }
 
 /** All of a customer's cash collections this agent paid, newest first (for the agent's records). */

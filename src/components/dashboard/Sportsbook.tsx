@@ -28,13 +28,16 @@ const small = "h-8 rounded-md border border-line px-3 text-xs font-semibold text
  * always come from the latest data, so after an odds change the slip shows (and sends) the new price. The server decides.
  */
 export function Sportsbook({
-  fixtures, balance, real, limits, boost, freeBets, initialCode,
+  fixtures, balance, real, limits, boost, freeBets, initialCode, forCustomer,
 }: {
   fixtures: SportsFixture[]; balance: number; real: boolean; limits: BetLimits; boost: boolean; freeBets: SlipFreeBet[]; initialCode?: string;
+  /** Agent counter: the slip asks whose account the bet goes into. The stake comes from the agent's balance. */
+  forCustomer?: boolean;
 }) {
   const router = useRouter();
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [stake, setStake] = useState("500");
+  const [customer, setCustomer] = useState("");
   const [freeBetId, setFreeBetId] = useState("");
   const [result, setResult] = useState<BetState>(undefined);
   const [pending, start] = useTransition();
@@ -94,6 +97,7 @@ export function Sportsbook({
     form.set("picks", JSON.stringify(legs.map((l) => ({ selectionId: l.selectionId, odds: l.odds }))));
     form.set("stake", stake);
     if (freeBet) form.set("freeBet", freeBet.id);
+    if (forCustomer) form.set("customer", customer);
     start(async () => {
       const r = await placeBetAction(undefined, form);
       setResult(r);
@@ -241,6 +245,14 @@ export function Sportsbook({
               ))}
             </ul>
 
+            {forCustomer && (
+              <label className="flex flex-col gap-1.5 text-sm font-semibold">
+                Customer&apos;s phone number or email
+                <input value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="0801 234 5678" autoComplete="off" className="h-11 w-full rounded-lg border border-line bg-field px-3 text-sm font-normal text-ink placeholder:text-muted focus:border-orange focus:outline-none" />
+                <span className="text-xs font-normal text-muted">The bet goes into their account and any winnings into their wallet. The stake comes out of your balance, so collect it from them in cash first.</span>
+              </label>
+            )}
+
             {freeBets.length > 0 && (
               <label className="flex flex-col gap-1.5 text-sm font-semibold">
                 <span className="flex items-center gap-1.5">
@@ -312,8 +324,8 @@ export function Sportsbook({
               </p>
             )}
 
-            <button type="button" disabled={pending || !stakeOk || tooBig || freeOddsShort || legs.length > MAX_LEGS} onClick={submit} className="h-11 rounded-lg bg-orange px-6 text-sm font-bold text-white hover:bg-blue disabled:opacity-60">
-              {pending ? "Placing…" : freeBet ? "Place free bet" : "Place bet"}
+            <button type="button" disabled={pending || !stakeOk || tooBig || freeOddsShort || legs.length > MAX_LEGS || (forCustomer && customer.trim().length < 5)} onClick={submit} className="h-11 rounded-lg bg-orange px-6 text-sm font-bold text-white hover:bg-blue disabled:opacity-60">
+              {pending ? "Placing…" : freeBet ? "Place free bet" : forCustomer ? "Place bet for customer" : "Place bet"}
             </button>
           </>
         )}
@@ -378,7 +390,12 @@ export function Sportsbook({
           )}
         </div>
 
-        {real ? (
+        {forCustomer ? (
+          <p className="m-0 border-t border-line pt-3 text-xs leading-relaxed text-muted">
+            Your balance: <strong className="text-ink">{money(balance)}</strong>
+            {real ? "" : " (demo)"}. Only take bets from people aged 18 or over, and never from a customer who is taking a break from betting.
+          </p>
+        ) : real ? (
           <p className="m-0 border-t border-line pt-3 text-xs leading-relaxed text-muted">
             Wallet balance: <strong className="text-ink">{money(balance)}</strong>.{" "}
             <Link prefetch={false} href="/dashboard/wallet#deposit" className="font-semibold">

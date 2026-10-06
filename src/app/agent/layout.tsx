@@ -30,8 +30,8 @@ export default async function AgentLayout({ children }: LayoutProps<"/agent">) {
           <Link prefetch={false} href="/dashboard/wallet#deposit" className="font-semibold text-orange hover:text-white">
             Top up
           </Link>
-          <Link prefetch={false} href="/dashboard/sports" className="font-semibold text-white hover:text-orange">
-            Place a bet
+          <Link prefetch={false} href="/dashboard" className="font-semibold text-white hover:text-orange">
+            My own account
           </Link>
           <form action={signOut}>
             <button type="submit" className="font-semibold text-gray-300 hover:text-white">

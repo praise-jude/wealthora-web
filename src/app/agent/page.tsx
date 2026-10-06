@@ -46,7 +46,7 @@ export default async function AgentHomePage() {
         {[
           ["/agent/customers", "Register or fund a customer", "Open an account at the counter, or add the cash a customer paid you to their wallet."],
           ["/agent/cash", "Pay a customer cash", "The customer shows you a cash code. Accept it here, then pay them."],
-          ["/dashboard/sports", "Place a bet for a walk-in", "Bet from your own balance and give the customer the ticket. You pay their winnings in cash."],
+          ["/agent/bet", "Place a bet for a customer", "Take the stake in cash and place the bet into the customer's own account. Winnings go to their wallet."],
           ["/agent/sales", "Sales and tickets", "Your counter bets day by day, with a ticket to print for each one."],
         ].map(([href, title, body]) => (
           <Link key={href} prefetch={false} href={href!} className="flex flex-col gap-1.5 rounded-lg border border-line bg-card p-5 text-ink hover:border-orange hover:text-ink">

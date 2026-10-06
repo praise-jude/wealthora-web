@@ -5,8 +5,8 @@ import { StatusBadge, type Tone } from "@/components/ui/StatusBadge";
 import { formatOdds } from "@/lib/betting";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { requireAgent } from "@/server/auth";
-import { listBets } from "@/server/betting";
-import { shopDays } from "@/server/shop";
+import { getMany } from "@/server/appwrite";
+import { counterBets, shopDays } from "@/server/shop";
 
 export const metadata: Metadata = { title: "Sales" };
 const naira = (kobo: number) => formatMoney(kobo / 100);
@@ -14,8 +14,8 @@ const badge: Record<string, [Tone, string]> = { open: ["info", "Open"], won: ["s
 
 export default async function AgentSalesPage() {
   const agent = await requireAgent();
-  const [days, bets] = await Promise.all([shopDays(agent.id, 30), listBets(agent.id, 50)]);
-  const real = bets.filter((b) => b.mode === "real");
+  const [days, real] = await Promise.all([shopDays(agent.id, 30), counterBets(agent.id, 60)]);
+  const users = await getMany<{ name: string }>("users", real.filter((b) => b.forCustomer).map((b) => b.userId));
   return (
     <>
       <h1 className="m-0 text-2xl font-extrabold">Sales</h1>
@@ -53,7 +53,7 @@ export default async function AgentSalesPage() {
         <CardTitle className="mb-2">Your counter bets</CardTitle>
         {real.length === 0 ? (
           <p className="m-0 py-4 text-sm text-muted">
-            No real-money bets yet. <Link href="/dashboard/sports">Place a bet</Link> for a walk-in customer and its ticket appears here.
+            No real-money bets yet. <Link href="/agent/bet">Place a bet</Link> for a customer and its ticket appears here.
           </p>
         ) : (
           <ul className="m-0 list-none p-0">
@@ -62,7 +62,9 @@ export default async function AgentSalesPage() {
               return (
                 <li key={b.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line-soft py-3 text-sm first:border-t-0">
                   <div className="flex min-w-0 flex-1 basis-52 flex-col">
-                    <span className="truncate font-semibold">{b.legs.length > 1 ? `Accumulator · ${b.legs.length} picks` : (b.legs[0]?.label ?? "Single")}</span>
+                    <span className="truncate font-semibold">
+                      {b.legs > 1 ? `Accumulator · ${b.legs} picks` : "Single"} · {b.forCustomer ? (users.get(b.userId)?.name ?? "Customer") : "your own account"}
+                    </span>
                     <span className="text-xs text-muted">
                       <span className="font-mono">{b.ref}</span> · {formatDateTime(b.createdAt)} · odds {formatOdds(b.odds)}
                     </span>

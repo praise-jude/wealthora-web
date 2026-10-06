@@ -7,6 +7,7 @@ import { cn } from "@/components/ui/cn";
 const tabs = [
   { href: "/agent", label: "Overview" },
   { href: "/agent/customers", label: "Customers" },
+  { href: "/agent/bet", label: "Place bet" },
   { href: "/agent/cash", label: "Pay cash" },
   { href: "/agent/sales", label: "Sales" },
   { href: "/agent/commission", label: "Commission" },
