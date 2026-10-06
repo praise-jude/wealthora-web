@@ -6,11 +6,12 @@ import { getCurrentUser } from "@/server/auth";
 import { isAdminRole } from "@/server/rbac";
 
 export const metadata: Metadata = { title: "Sign in", robots: { index: false } };
+const AFTER_SIGN_UP = ["/dashboard/agent"];
 
 export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {
   const { next, reset, expired } = await searchParams;
   const user = await getCurrentUser();
-  if (user) redirect(isAdminRole(user.role) ? "/admin" : "/dashboard");
+  if (user) redirect(typeof next === "string" && AFTER_SIGN_UP.includes(next) ? next : isAdminRole(user.role) ? "/admin" : "/dashboard");
 
   return (
     <section className="bg-page px-[clamp(20px,4vw,80px)] py-[clamp(48px,8vw,96px)]">

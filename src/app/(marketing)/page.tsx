@@ -18,6 +18,7 @@ import {
   FaUserLock,
   FaWallet,
 } from "react-icons/fa6";
+import { AgentSection } from "@/components/landing/AgentSection";
 import { FaqItem } from "@/components/landing/FaqItem";
 import { SupportBanner } from "@/components/landing/PhotoBanners";
 import { PitchArt } from "@/components/landing/PitchArt";
@@ -269,6 +270,8 @@ export default async function LandingPage() {
           </div>
         </div>
       </section>
+
+      <AgentSection rate={cfg.agentRate} />
 
       {/* Rewards */}
       <section id="rewards" className={`${section} scroll-mt-16 bg-blue text-white`}>

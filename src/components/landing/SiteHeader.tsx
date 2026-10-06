@@ -7,6 +7,7 @@ const links = [
   { href: "/#how", label: "How it works" },
   { href: "/#matches", label: "Matches" },
   { href: "/#rewards", label: "Bonuses" },
+  { href: "/#agents", label: "Become an agent" },
   { href: "/legal/responsible-gambling", label: "Bet responsibly" },
   { href: "/help", label: "Help" },
   { href: "/sign-in", label: "Sign in" },
