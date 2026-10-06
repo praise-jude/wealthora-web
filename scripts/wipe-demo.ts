@@ -1,6 +1,6 @@
 /**
  * Remove demo/test data from the LIVE database but keep the platform setup:
- * the owner account(s) with an admin role, company crypto wallets, settings, articles and the property catalogue.
+ * the owner account(s) with an admin role, company crypto wallets, settings and articles.
  *
  *   npm run wipe-demo               shows what would be deleted
  *   npm run wipe-demo -- --yes      deletes it
@@ -9,7 +9,7 @@ import "./load-env.ts";
 import { listAll, count, remove, Q } from "../src/server/appwrite.ts";
 import { tables } from "../src/server/schema.ts";
 
-const KEEP = new Set(["crypto_wallets", "settings", "articles", "properties"]);
+const KEEP = new Set(["crypto_wallets", "settings", "articles"]);
 const go = process.argv.includes("--yes");
 
 const admins = await listAll<{ email: string; role: string }>("users", [Q.notEqual("role", "user"), Q.select(["email", "role"])]);

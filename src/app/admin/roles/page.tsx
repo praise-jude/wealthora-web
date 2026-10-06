@@ -13,7 +13,7 @@ const what: Record<Exclude<Role, "user">, string> = {
   super_admin: "Everything, including platform rules, roles and exports",
   finance_admin: "Withdrawals, deposits, payments, reports",
   kyc_admin: "Identity verification and fraud review",
-  investment_admin: "Properties and investments",
+  investment_admin: "Sportsbook: fixtures, odds and results",
   support_admin: "Members, support, Read & Earn, content",
 };
 

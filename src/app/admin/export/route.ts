@@ -29,7 +29,7 @@ export async function GET(request: Request) {
     row(["Metric", "Value", "Change"]),
     ...o.metrics.map((m) => row([m.label, m.value, m.delta])),
     "",
-    row(["Period ending", "Deposits (NGN)", "Investments (NGN)", "Withdrawals (NGN)"]),
+    row(["Period ending", "Deposits (NGN)", "Bet stakes (NGN)", "Withdrawals (NGN)"]),
     ...o.moneyFlow.map((f) => row([f.period, f.deposits.toFixed(2), f.investments.toFixed(2), f.withdrawals.toFixed(2)])),
     "",
     row(["Withdrawal ref", "User", "KYC", "Amount (NGN)", "Method", "Risk", "Status", "Decided by", "Reason", "Requested"]),

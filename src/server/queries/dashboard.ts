@@ -1,7 +1,7 @@
 import "server-only";
 import { formatDayLabel } from "@/lib/format";
-import type { ChartPoint, DashboardData, KycStatus, Range, TxKind, TxStatus } from "@/lib/types";
-import { count, first, getMany, list, listAll, Q, type Row } from "../appwrite";
+import type { DashboardData, KycStatus, TxKind, TxStatus } from "@/lib/types";
+import { count, first, list, listAll, Q, type Row } from "../appwrite";
 import type { SessionUser } from "../auth";
 import { getSettings } from "../settings";
 
@@ -35,90 +35,34 @@ export async function fundingBalance(userId: string): Promise<number> {
 const kindMap: Record<string, TxKind> = {
   deposit: "deposit",
   crypto_deposit: "crypto",
-  investment: "investment",
   read: "read",
   referral: "referral",
   promo: "promo",
   withdrawal_hold: "withdrawal",
   withdrawal_release: "refund",
-  investment_payout: "investment",
-  market_buy: "investment",
-  market_sale: "investment",
+  bet_stake: "investment",
+  bet_win: "investment",
+  bet_refund: "refund",
 };
 const statusMap: Record<string, TxStatus> = { completed: "Completed", pending: "Pending", processing: "Processing", failed: "Failed" };
 
-const rangeDays: Record<Exclude<Range, "All">, number> = { "1M": 30, "6M": 182, "1Y": 365 };
-const POINTS = 12;
-
-type Snap = { date: string; value: number };
-
-function buildPerformance(snaps: Snap[]): DashboardData["performance"] {
-  const empty = { actual: [] };
-  if (snaps.length === 0) return { "1M": empty, "6M": empty, "1Y": empty, All: empty };
-
-  const today = new Date();
-  const firstDays = Math.max(1, Math.round((today.getTime() - new Date(snaps[0]!.date).getTime()) / 86_400_000));
-  const valueAt = (date: Date): number => {
-    const key = date.toISOString().slice(0, 10);
-    let v = 0;
-    for (const s of snaps) {
-      if (s.date > key) break;
-      v = s.value;
-    }
-    return v / K;
-  };
-
-  const build = (days: number) => {
-    const step = days / (POINTS - 1);
-    const actual: ChartPoint[] = [];
-    for (let i = POINTS - 1; i >= 0; i--) {
-      const d = new Date(today.getTime() - i * step * 86_400_000);
-      actual.push({ date: d.toISOString().slice(0, 10), value: valueAt(d) });
-    }
-    return { actual };
-  };
-
-  return { "1M": build(rangeDays["1M"]), "6M": build(rangeDays["6M"]), "1Y": build(rangeDays["1Y"]), All: build(firstDays) };
-}
-
-type InvRow = { property_id: string; units: number; amount: number; current_value: number; status: string };
-
 export async function getDashboardData(user: SessionUser): Promise<DashboardData> {
-  const [kyc, ledger, invs, snapRows, referred, unread] = await Promise.all([
+  const [kyc, ledger, referred, unread] = await Promise.all([
     kycOf(user.id),
     listAll<LedgerRow>("ledger_entries", [Q.equal("user_id", user.id)]),
-    listAll<InvRow>("investments", [Q.equal("user_id", user.id), Q.notEqual("status", "closed")]),
-    listAll<{ date: string; value: number }>("portfolio_snapshots", [Q.equal("user_id", user.id), Q.asc("date"), Q.select(["date", "value"])]),
     list<{ x: string }>("users", [Q.equal("referred_by", user.id), Q.limit(1000), Q.select([])]),
     count("notifications", [Q.equal("user_id", user.id), Q.isNull("read_at")]),
   ]);
 
-  const [props, verifiedReferrals] = await Promise.all([
-    getMany<{ name: string; target_annual_bps: number }>("properties", invs.map((i) => i.property_id)),
-    referred.rows.length ? count("kyc_submissions", [Q.equal("user_id", referred.rows.map((r) => r.$id)), Q.equal("status", "verified")]) : Promise.resolve(0),
-  ]);
+  const verifiedReferrals = referred.rows.length ? await count("kyc_submissions", [Q.equal("user_id", referred.rows.map((r) => r.$id)), Q.equal("status", "verified")]) : 0;
 
   const funding = fundingFrom(ledger) / K;
   const completedReward = ledger.filter((r) => r.wallet === "reward" && r.status === "completed").reduce((s, r) => s + r.amount, 0);
   const pendingReward = ledger.filter((r) => r.wallet === "reward" && (r.status === "pending" || r.status === "processing") && r.amount > 0).reduce((s, r) => s + r.amount, 0);
   const referralEarned = ledger.filter((r) => r.kind === "referral" && r.status === "completed").reduce((s, r) => s + r.amount, 0);
-  const investmentValue = invs.reduce((s, i) => s + i.current_value, 0) / K;
   const rewardBal = completedReward / K;
 
   const now = new Date();
-  const investments = [...invs]
-    .sort((a, b) => b.current_value - a.current_value)
-    .slice(0, 5)
-    .map((i, n) => ({
-      id: `${i.property_id}-${n}`,
-      name: props.get(i.property_id)?.name ?? "Property",
-      units: i.units,
-      status: i.status === "awaiting_payment" ? "Awaiting payment" : "Active",
-      value: i.current_value / K,
-      // Real figure: current valuation against what the member paid.
-      returnPct: i.amount ? ((i.current_value - i.amount) / i.amount) * 100 : 0,
-    }));
-
   const transactions = [...ledger]
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
     .slice(0, 5)
@@ -137,15 +81,11 @@ export async function getDashboardData(user: SessionUser): Promise<DashboardData
     currency: user.currency,
     hasUnread: unread > 0,
     balances: {
-      total: funding + investmentValue + rewardBal,
+      total: funding + rewardBal,
       funding,
-      investmentValue,
-      activeInvestments: invs.length,
       reward: rewardBal,
       rewardPending: pendingReward / K,
     },
-    performance: buildPerformance(snapRows),
-    investments,
     transactions,
     referral: { code: user.referralCode, rewardPerReferral: (await getSettings()).referralReward, referred: referred.total, verified: verifiedReferrals, earned: referralEarned / K },
   };

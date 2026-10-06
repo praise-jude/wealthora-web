@@ -26,14 +26,10 @@ export function defaultSettings(): Settings {
     signupsOpen: true,
     realBetting: false,
     cryptoTwoApprovers: false,
-    marketEnabled: true,
     maintenanceMode: false,
     maintenanceMessage: "",
     bannerText: "",
     bannerLevel: "info",
-    marketFeePct: 1,
-    marketBandPct: 30,
-    marketMinHoldDays: 0,
   };
 }
 
@@ -52,7 +48,6 @@ async function load(): Promise<Settings> {
   const two = byKey.get("cryptoTwoApprovers");
   if (two !== undefined) s.cryptoTwoApprovers = two === "true";
   const flag = (k: string) => byKey.get(k) === "true";
-  if (byKey.has("marketEnabled")) s.marketEnabled = byKey.get("marketEnabled") !== "false";
   s.maintenanceMode = flag("maintenanceMode");
   s.realBetting = flag("realBetting");
   s.maintenanceMessage = byKey.get("maintenanceMessage") ?? "";

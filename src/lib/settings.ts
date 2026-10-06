@@ -12,18 +12,13 @@ export type NumberKey =
   | "signupBonus"
   | "readPoints"
   | "readPointValue"
-  | "readDailyLimit"
-  | "marketFeePct"
-  | "marketBandPct"
-  | "marketMinHoldDays";
+  | "readDailyLimit";
 
 export type Settings = Record<NumberKey, number> & {
   signupsOpen: boolean;
   /** Members bet with their real Funding wallet. Off = demo (play) money only. */
   realBetting: boolean;
   cryptoTwoApprovers: boolean;
-  /** Members can list units for other members to buy. */
-  marketEnabled: boolean;
   /** Members see a "back soon" page; admins keep working. Payments still get recorded. */
   maintenanceMode: boolean;
   maintenanceMessage: string;
@@ -34,10 +29,10 @@ export type Settings = Record<NumberKey, number> & {
 
 export type SettingDef = {
   key: NumberKey;
-  group: "Money rules" | "Rewards" | "Read & Earn" | "Secondary market";
+  group: "Money rules" | "Rewards" | "Read & Earn";
   label: string;
   help: string;
-  unit: "₦" | "points" | "count" | "%" | "days";
+  unit: "₦" | "points" | "count";
   min: number;
   max: number;
 };
@@ -56,7 +51,4 @@ export const SETTING_DEFS: SettingDef[] = [
   { key: "readPoints", group: "Read & Earn", label: "Points per new article", help: "The default for new posts. You can still set a different number on each post.", unit: "points", min: 1, max: 100 },
   { key: "readPointValue", group: "Read & Earn", label: "Value of one point", help: "Points are paid into the Reward wallet at this rate. 8 points × ₦10 = ₦80.", unit: "₦", min: 1, max: 1_000 },
   { key: "readDailyLimit", group: "Read & Earn", label: "Articles a member can earn from per day", help: "Daily cap per member (Africa/Lagos day).", unit: "count", min: 1, max: 100 },
-  { key: "marketFeePct", group: "Secondary market", label: "Fee on each sale", help: "Taken from the seller's proceeds when units are sold to another member. 0 = no fee.", unit: "%", min: 0, max: 20 },
-  { key: "marketBandPct", group: "Secondary market", label: "How far from the current value a price may be", help: "A seller's price per unit must be within this many percent of the unit's current value, above or below. Stops absurd prices.", unit: "%", min: 5, max: 100 },
-  { key: "marketMinHoldDays", group: "Secondary market", label: "Days to hold before selling", help: "A member can list units only after holding them this many days. 0 = straight away.", unit: "days", min: 0, max: 365 },
 ];

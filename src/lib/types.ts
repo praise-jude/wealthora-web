@@ -19,14 +19,9 @@ export type DashboardData = {
   balances: {
     total: number;
     funding: number;
-    investmentValue: number;
-    activeInvestments: number;
     reward: number;
     rewardPending: number;
   };
-  /** Actual valuation-backed points over time. */
-  performance: Record<Range, { actual: ChartPoint[] }>;
-  investments: { id: string; name: string; units: number; status: string; value: number; returnPct: number }[];
   transactions: { id: string; kind: TxKind; label: string; ref: string; date: string; amount: number; status: TxStatus }[];
   referral: { code: string; rewardPerReferral: number; referred: number; verified: number; earned: number };
 };

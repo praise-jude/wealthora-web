@@ -10,9 +10,6 @@ export type Permission =
   | "withdrawals.review"
   | "deposits.review"
   | "payments.read"
-  | "properties.manage"
-  | "investments.read"
-  | "investments.manage"
   | "sportsbook.manage"
   | "rewards.manage"
   | "content.manage"
@@ -25,7 +22,7 @@ export type Permission =
   | "health.read";
 
 const all: Permission[] = [
-  "admin.access", "users.read", "users.manage", "kyc.review", "withdrawals.review", "deposits.review", "payments.read", "properties.manage", "investments.read", "investments.manage", "sportsbook.manage",
+  "admin.access", "users.read", "users.manage", "kyc.review", "withdrawals.review", "deposits.review", "payments.read", "sportsbook.manage",
   "rewards.manage", "content.manage", "support.manage", "fraud.review", "reports.export", "settings.manage", "roles.manage", "audit.read", "health.read",
 ];
 const base: Permission[] = ["admin.access", "users.read", "audit.read", "health.read"];
@@ -33,9 +30,9 @@ const base: Permission[] = ["admin.access", "users.read", "audit.read", "health.
 const grants: Record<Role, Permission[]> = {
   user: [],
   super_admin: all,
-  finance_admin: [...base, "withdrawals.review", "deposits.review", "payments.read", "investments.read", "reports.export", "fraud.review"],
+  finance_admin: [...base, "withdrawals.review", "deposits.review", "payments.read", "reports.export", "fraud.review"],
   kyc_admin: [...base, "kyc.review", "fraud.review"],
-  investment_admin: [...base, "properties.manage", "investments.read", "investments.manage", "sportsbook.manage", "reports.export"],
+  investment_admin: [...base, "sportsbook.manage", "reports.export"],
   support_admin: [...base, "users.manage", "support.manage", "content.manage", "rewards.manage"],
 };
 
@@ -44,7 +41,7 @@ export const roleLabel: Record<Role, string> = {
   super_admin: "Super Admin",
   finance_admin: "Finance Admin",
   kyc_admin: "KYC Admin",
-  investment_admin: "Investment Admin",
+  investment_admin: "Sportsbook Admin",
   support_admin: "Support Admin",
 };
 
@@ -60,9 +57,6 @@ export const sectionPermission: Record<string, Permission> = {
   users: "users.read",
   kyc: "kyc.review",
   sportsbook: "sportsbook.manage",
-  properties: "properties.manage",
-  investments: "investments.read",
-  market: "investments.read",
   payments: "deposits.review",
   crypto: "deposits.review",
   wallets: "payments.read",

@@ -6,9 +6,9 @@ import { requireAdmin } from "@/server/auth";
 export const metadata: Metadata = { title: "Reports" };
 
 const reports = [
-  ["ledger", "Every money movement", "Deposits, investments, payouts, withdrawals and rewards, with references."],
+  ["ledger", "Every money movement", "Deposits, bet stakes, winnings, withdrawals and rewards, with references."],
   ["withdrawals", "Withdrawals", "All requests with status, risk and the reason for each decision."],
-  ["investments", "Investments", "Every holding with what was paid and its current value."],
+  ["bets", "Bets", "Every bet with its stake, odds, result and payout, real and demo."],
   ["members", "Members", "Names, emails, roles and sign-up dates (no passwords, ever)."],
   ["support", "Support requests", "Who asked what and where it stands."],
 ] as const;

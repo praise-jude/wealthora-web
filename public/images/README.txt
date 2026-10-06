@@ -1,12 +1,5 @@
-Site pictures (served from /images/...). Replace any file with one of the same name to change it.
+Site pictures.
 
-  showcase-square.webp  landing page hero
-  uk-student.webp       'Opportunities' card + sign-in page
-  us-student.webp       'Opportunities' card
-  hotel.webp            'Opportunities' card + sign-up page
-  uk-us-hotels.webp     wide strip under the Opportunities cards
-  students-hotel.webp   'Your next chapter' banner
-  showcase-wide.webp    full original wide collage (spare)
-  support.webp          photo for the support banner
+logo-mark-sm.webp, logo-mark-md.webp  The Wealthora Bet logo mark (header, sidebars, emails).
 
-Only use pictures you made, own or are licensed to use. Do not copy images from other companies' websites.
+Only use pictures you made, own or are licensed to use.

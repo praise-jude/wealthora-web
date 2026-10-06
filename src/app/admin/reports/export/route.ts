@@ -38,12 +38,14 @@ const builders: Record<string, Builder> = {
     const users = await getMany<{ email: string }>("users", w.map((r) => r.user_id));
     return { head: ["Reference", "Member", "Amount (NGN)", "Method", "Risk", "Status", "Reason", "Requested"], rows: w.map((r) => [r.ref, users.get(r.user_id)?.email ?? "", (r.amount / K).toFixed(2), r.method, r.risk, r.status, r.reason ?? "", r.created_at]) };
   },
-  investments: async (since) => {
-    const i = await listAll<{ user_id: string; property_id: string; units: number; amount: number; current_value: number; status: string; created_at: string }>("investments", after(since));
-    const [users, props] = await Promise.all([getMany<{ email: string }>("users", i.map((r) => r.user_id)), getMany<{ name: string }>("properties", i.map((r) => r.property_id))]);
+  bets: async (since) => {
+    const b = await listAll<{ user_id: string; wallet: string | null; ref: string; stake: number; odds: number; legs: number; status: string; payout: number | null; created_at: string }>("bets", after(since));
+    const users = await getMany<{ email: string }>("users", b.map((r) => r.user_id));
     return {
-      head: ["Member", "Property", "Units", "Paid (NGN)", "Current value (NGN)", "Status", "Date"],
-      rows: i.map((r) => [users.get(r.user_id)?.email ?? "", props.get(r.property_id)?.name ?? "", r.units, (r.amount / K).toFixed(2), (r.current_value / K).toFixed(2), r.status, r.created_at]),
+      head: ["Reference", "Member", "Money", "Picks", "Stake (NGN)", "Odds", "Status", "Paid out (NGN)", "Placed"],
+      rows: b
+        .sort((x, y) => y.created_at.localeCompare(x.created_at))
+        .map((r) => [r.ref, users.get(r.user_id)?.email ?? "", r.wallet === "real" ? "real" : "demo", r.legs, (r.stake / K).toFixed(2), (r.odds / 100).toFixed(2), r.status, ((r.payout ?? 0) / K).toFixed(2), r.created_at]),
     };
   },
   support: async (since) => {

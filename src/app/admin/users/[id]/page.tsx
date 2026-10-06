@@ -60,7 +60,6 @@ export default async function AdminMemberPage({ params }: PageProps<"/admin/user
         {[
           ["Funding wallet", formatMoney(m.balances.funding), "available"],
           ["Reward wallet", formatMoney(m.balances.reward), `${formatMoney(m.balances.rewardPending)} pending`],
-          ["Investments", formatMoney(m.balances.investments), "current value"],
           ["Activity", `${m.counts.withdrawals} withdrawals`, `${m.counts.readsRewarded} articles read · ${m.counts.referrals} referrals`],
         ].map(([label, value, note]) => (
           <Card key={label} className="flex flex-col gap-1 p-4">

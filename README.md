@@ -1,4 +1,6 @@
-# Wealthora Web
+# Wealthora Bet
+
+A sports betting site: members register, fund a wallet, and bet on fixtures at fixed odds (singles and accumulators).
 
 Next.js 16 (App Router) + TypeScript + Tailwind CSS v4, backed by **Postgres** (Neon in production), with server actions,
 sessions, role-based access, an audit log and atomic transactions. Implements the design handoff in
@@ -25,7 +27,7 @@ Requires **Node 22.13+** (Node 24 recommended). The Postgres user needs rights t
 | `admin@wealthora.test` | Super Admin | Everything |
 | `finance@wealthora.test` | Finance Admin | Withdrawals, payments, reports |
 | `kyc@wealthora.test` | KYC Admin | KYC review, fraud |
-| `invest@wealthora.test` | Investment Admin | Properties, investments, reports |
+| `invest@wealthora.test` | Sportsbook Admin | Fixtures, odds, results, reports |
 | `support@wealthora.test` | Support Admin | Support, content, rewards |
 
 ## Scripts
@@ -48,7 +50,7 @@ Requires **Node 22.13+** (Node 24 recommended). The Postgres user needs rights t
 - **RBAC** (`src/server/rbac.ts`): roles map to permissions; admin navigation, pages and actions are filtered and
   enforced by permission. Users can't open `/admin`.
 - **Ledger** (`ledger_entries`): every money movement is a row in integer kobo. Funding and Reward wallets are
-  separate; balances are always derived, never stored. Investments are their own ledger.
+  separate; balances are always derived, never stored.
 - **Atomic changes**: every multi-step change (withdrawal decision, KYC review, sign-up, withdrawal request) is ONE
   Appwrite transaction, so a failure rolls everything back, and is guarded by that lock. Deterministic row ids on the audit entry and the
   held-funds release make a decision idempotent: a double click or two admins at once can't both win.
@@ -63,6 +65,22 @@ Requires **Node 22.13+** (Node 24 recommended). The Postgres user needs rights t
   Appwrite for the selected 7 / 30 / 90-day range. Export downloads a CSV (formula-injection safe).
 - **System health**: Appwrite latency is measured; payment/crypto/email/webhook providers show "Not configured"
   until their keys are set in the environment.
+
+## Sportsbook
+
+- **Fixtures and odds**: admins add fixtures in **Admin → Sportsbook** with decimal odds for match result (1X2), over/under 2.5 goals and
+  both teams to score. Betting closes by itself at kick-off. `npm run db:seed-fixtures` loads made-up demo fixtures.
+- **Bets**: singles and accumulators (up to 10 picks, one per fixture). Odds are locked when the bet is confirmed. Stake ₦100–₦5,000,
+  maximum payout ₦1,000,000 per bet (`src/lib/betting.ts`).
+- **Settlement**: an admin enters the final score (twice) after kick-off; winning bets are paid at once. A fixture can be cancelled instead,
+  which voids its picks (singles refunded, accumulators continue). Payouts use a fixed ledger row id, so a bet can never be paid twice,
+  and "Finish settling" safely resumes a settlement that was interrupted.
+- **Demo or real money**: **Admin → Settings → Real-money betting** is OFF by default, so members bet with play money (`play_entries`).
+  Switched on, stakes come from the Funding wallet and winnings go back to it (`ledger_entries` kinds `bet_stake`, `bet_win`, `bet_refund`).
+  It refuses to switch on while demo fixtures are open and requires confirming you hold a betting licence.
+- **On Vercel**, every deploy first runs `scripts/predeploy.ts`: it creates missing tables/columns and loads demo fixtures if there are none.
+- The engine is `src/server/betting.ts`. The old property tables (`properties`, `investments`, …) are still defined in the schema so no
+  data is dropped, but no screen uses them. `npm run db:seed` still loads the old demo data into them.
 
 ## Payments: how members pay
 
@@ -151,5 +169,4 @@ key that has ever been pasted into chat or committed.
 - **Email** (verification, password reset, notifications) and **2FA** are not built yet.
 - **Real KYC checks** need a verification partner (document + liveness). The current flow is the review workflow.
 - **Legal text** in `src/lib/data/legal.ts` is a draft. Have it reviewed by a lawyer.
-- **Logo and property photos**: set `image_url` on properties and `NEXT_PUBLIC_MEDIA_HOST` to show real photography.
-- Admin sections without a design (Users, Properties, Payments, etc.) show a placeholder page, gated by permission.
+- Admin sections without a design show a placeholder page, gated by permission.

@@ -79,7 +79,7 @@ export type MemberDetail = {
   suspended: boolean;
   createdAt: string;
   kyc: { status: KycStatus; level: number; reason: string | null };
-  balances: { funding: number; reward: number; rewardPending: number; investments: number };
+  balances: { funding: number; reward: number; rewardPending: number };
   activeSessions: number;
   recent: { id: string; ref: string; description: string; amount: number; wallet: string; status: string; date: string }[];
   counts: { withdrawals: number; readsRewarded: number; referrals: number };
@@ -89,10 +89,9 @@ export async function memberDetail(id: string): Promise<MemberDetail | null> {
   if (!/^[a-zA-Z0-9]{1,36}$/.test(id)) return null;
   const u = await get<UserRow>("users", id);
   if (!u) return null;
-  const [kyc, ledger, invs, sessions, wds, reads, referred] = await Promise.all([
+  const [kyc, ledger, sessions, wds, reads, referred] = await Promise.all([
     list<{ status: KycStatus; level: number | null; reason: string | null }>("kyc_submissions", [Q.equal("user_id", id), Q.desc("created_at"), Q.limit(1)]),
     listAll<{ wallet: string; amount: number; status: string; ref: string; description: string; created_at: string }>("ledger_entries", [Q.equal("user_id", id)]),
-    listAll<{ current_value: number }>("investments", [Q.equal("user_id", id), Q.notEqual("status", "closed"), Q.select(["current_value"])]),
     list("sessions", [Q.equal("user_id", id), Q.gt("expires_at", new Date().toISOString()), Q.limit(1), Q.select([])]),
     list("withdrawals", [Q.equal("user_id", id), Q.limit(1), Q.select([])]),
     list("article_reads", [Q.equal("user_id", id), Q.equal("rewarded", true), Q.limit(1), Q.select([])]),
@@ -115,7 +114,7 @@ export async function memberDetail(id: string): Promise<MemberDetail | null> {
     suspended: !!u.disabled,
     createdAt: formatDateTime(u.created_at),
     kyc: k ? { status: k.status, level: k.level ?? 1, reason: k.reason } : { status: "not_started", level: 0, reason: null },
-    balances: { funding: funding / K, reward: reward / K, rewardPending: rewardPending / K, investments: invs.reduce((s, i) => s + i.current_value, 0) / K },
+    balances: { funding: funding / K, reward: reward / K, rewardPending: rewardPending / K },
     activeSessions: sessions.total,
     recent: [...ledger]
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())

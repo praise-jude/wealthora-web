@@ -130,13 +130,12 @@ export async function getAdminOverview(viewer: SessionUser, days: number): Promi
   const since = sinceIso(days);
   const sinceMs = Date.now() - days * 86_400_000;
 
-  const [users, usersNew, verified, verifiedNew, investments, ledger, wdApproved, fraudOpen, fraudToday, fraudKinds, oldestKyc, badges, openWd, failedByProvider, awaitingYou, wdOpen, audit, health] =
+  const [users, usersNew, verified, verifiedNew, ledger, wdApproved, fraudOpen, fraudToday, fraudKinds, oldestKyc, badges, openWd, failedByProvider, awaitingYou, wdOpen, audit, health] =
     await Promise.all([
       count("users", [Q.equal("role", "user")]),
       count("users", [Q.equal("role", "user"), Q.gt("created_at", since)]),
       count("kyc_submissions", [Q.equal("status", "verified")]),
       count("kyc_submissions", [Q.equal("status", "verified"), Q.gt("reviewed_at", since)]),
-      listAll<{ user_id: string; amount: number; created_at: string }>("investments", [Q.notEqual("status", "closed"), Q.select(["user_id", "amount", "created_at"])]),
       listAll<LedgerLite>("ledger_entries", [Q.equal("status", "completed"), Q.select(["kind", "wallet", "amount", "created_at"])]),
       listAll<{ amount: number; decided_at: string }>("withdrawals", [Q.equal("status", ["approved", "paid"]), Q.select(["amount", "decided_at"])]),
       count("fraud_flags", [Q.equal("status", "open")]),
@@ -161,7 +160,6 @@ export async function getAdminOverview(viewer: SessionUser, days: number): Promi
   // Real-money betting only (demo bets never touch the ledger).
   const stakes = ledger.filter((r) => r.kind === "bet_stake");
   const wins = ledger.filter((r) => r.kind === "bet_win");
-  void investments;
 
   const depTotal = sum(deposits);
   const wdTotal = sum(wdApproved);
