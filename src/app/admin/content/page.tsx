@@ -4,12 +4,13 @@ import { MediaLibrary } from "@/components/admin/MediaLibrary";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { requireAdmin } from "@/server/auth";
 import { listMedia } from "@/server/media";
+import { getSettings } from "@/server/settings";
 
 export const metadata: Metadata = { title: "Content" };
 
 export default async function AdminContentPage() {
   await requireAdmin("content.manage");
-  const items = await listMedia().catch(() => []);
+  const [items, cfg] = await Promise.all([listMedia().catch(() => []), getSettings()]);
   return (
     <>
       <Card className="flex flex-col gap-4 p-5">
@@ -17,7 +18,11 @@ export default async function AdminContentPage() {
         <p className="m-0 max-w-2xl text-sm leading-relaxed text-body">
           Upload pictures for the site here. Uploaded photos are public on the website. Only upload pictures you own or have the right to use.
         </p>
-        <MediaLibrary items={items} />
+        <p className="m-0 max-w-2xl text-sm leading-relaxed text-body">
+          <strong>Landing page:</strong> press <em>Main picture</em> on one photo to show it behind the headline, and <em>Banner</em> on up to three more for the sliding banner. Wide photos (landscape) work best. With no photos chosen, the
+          landing page shows its built-in football artwork. Avoid photos showing club badges, kit sponsors or recognisable players: those need the club&apos;s or the player&apos;s permission for a betting site.
+        </p>
+        <MediaLibrary items={items} hero={cfg.heroImage} banners={cfg.bannerImages} />
       </Card>
       <Card className="flex flex-col gap-2 p-5">
         <CardTitle>More content</CardTitle>

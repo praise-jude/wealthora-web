@@ -42,6 +42,9 @@ export type Settings = Record<NumberKey, number> & {
   /** A notice bar shown across the site. Empty = no bar. */
   bannerText: string;
   bannerLevel: "info" | "warning";
+  /** Landing page pictures chosen in Admin → Content (addresses like /media/<id>). Empty = the built-in artwork. */
+  heroImage: string;
+  bannerImages: string[];
 };
 
 export type SettingDef = {

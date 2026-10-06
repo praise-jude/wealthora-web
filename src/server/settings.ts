@@ -45,6 +45,8 @@ export function defaultSettings(): Settings {
     maintenanceMessage: "",
     bannerText: "",
     bannerLevel: "info",
+    heroImage: "",
+    bannerImages: [],
   };
 }
 
@@ -72,6 +74,9 @@ async function load(): Promise<Settings> {
   s.maintenanceMessage = byKey.get("maintenanceMessage") ?? "";
   s.bannerText = byKey.get("bannerText") ?? "";
   s.bannerLevel = byKey.get("bannerLevel") === "warning" ? "warning" : "info";
+  const photo = (v: string | undefined) => (v && /^\/media\/[a-f0-9]{20}$/.test(v) ? v : "");
+  s.heroImage = photo(byKey.get("landingHero"));
+  s.bannerImages = (byKey.get("landingBanners") ?? "").split(",").map((v) => photo(v.trim())).filter(Boolean).slice(0, 3);
   return s;
 }
 

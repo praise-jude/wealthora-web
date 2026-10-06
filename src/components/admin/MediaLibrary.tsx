@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { deletePhoto } from "@/app/actions/media";
+import { deletePhoto, setLandingPhoto } from "@/app/actions/media";
 import type { MediaItem } from "@/server/media";
 
 async function shrink(file: File): Promise<File> {
@@ -18,8 +18,10 @@ async function shrink(file: File): Promise<File> {
   return blob ? new File([blob], "photo.jpg", { type: "image/jpeg" }) : file;
 }
 
-/** Upload photos and manage them. Uploaded photos are public at /media/<id> and can be picked in the property form. */
-export function MediaLibrary({ items }: { items: MediaItem[] }) {
+const pick = "h-8 rounded-md border border-line px-2 text-xs font-semibold hover:border-orange hover:text-orange disabled:opacity-60";
+
+/** Upload photos, manage them, and choose which ones show on the landing page. Uploaded photos are public at /media/<id>. */
+export function MediaLibrary({ items, hero, banners }: { items: MediaItem[]; hero: string; banners: string[] }) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -47,6 +49,14 @@ export function MediaLibrary({ items }: { items: MediaItem[] }) {
     router.refresh();
   }
 
+  async function place(id: string, slot: "hero" | "banner" | "none") {
+    setBusy(true);
+    const r = await setLandingPhoto(id, slot);
+    setBusy(false);
+    setMsg({ ok: !r.error, text: r.error ?? r.success ?? "" });
+    router.refresh();
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -69,7 +79,23 @@ export function MediaLibrary({ items }: { items: MediaItem[] }) {
             <li key={m.id} className="flex flex-col gap-2 rounded-lg border border-line p-2">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={m.url} alt="" className="h-28 w-full rounded-md object-cover" loading="lazy" />
-              <span className="truncate font-mono text-[11px] text-muted">{m.url}</span>
+              <span className="truncate text-[11px] font-semibold text-orange">{hero === m.url ? "Main picture on the landing page" : banners.includes(m.url) ? `Banner slide ${banners.indexOf(m.url) + 1}` : " "}</span>
+              <div className="flex flex-wrap gap-2">
+                {hero === m.url || banners.includes(m.url) ? (
+                  <button type="button" disabled={busy} className={`${pick} flex-1`} onClick={() => place(m.id, "none")}>
+                    Take off landing page
+                  </button>
+                ) : (
+                  <>
+                    <button type="button" disabled={busy} className={`${pick} flex-1`} onClick={() => place(m.id, "hero")}>
+                      Main picture
+                    </button>
+                    <button type="button" disabled={busy} className={`${pick} flex-1`} onClick={() => place(m.id, "banner")}>
+                      Banner
+                    </button>
+                  </>
+                )}
+              </div>
               <div className="flex gap-2">
                 <button
                   type="button"

@@ -20,6 +20,9 @@ import {
 } from "react-icons/fa6";
 import { FaqItem } from "@/components/landing/FaqItem";
 import { SupportBanner } from "@/components/landing/PhotoBanners";
+import { PitchArt } from "@/components/landing/PitchArt";
+import { PromoBanner, type PromoSlide } from "@/components/landing/PromoBanner";
+import { defaultSettings, getSettings } from "@/server/settings";
 import { ButtonLink } from "@/components/ui/Button";
 import { formatOdds, MARKETS } from "@/lib/betting";
 import { faq, features, rewards, security, steps } from "@/lib/data/landing";
@@ -56,11 +59,29 @@ const result = MARKETS[0]!;
 export default async function LandingPage() {
   const fixtures = (await listOpenFixtures().catch(() => [])).slice(0, 6);
   const lead = fixtures[0];
+  const cfg = await getSettings().catch(() => defaultSettings());
+  // Only promote what is actually switched on.
+  const slides: PromoSlide[] = [
+    { tag: "NEW HERE?", title: "Back your team in minutes", body: "Create your account, add funds and place your first bet. Odds are locked the moment you bet.", cta: "Create Account", href: "/sign-up" },
+    ...(cfg.accaBoost ? [{ tag: "ACCUMULATOR BOOST", title: "Up to 25% extra on your accumulator winnings", body: "5 picks or more at odds of 1.20 and above. The more picks, the bigger the boost, shown in your slip before you bet.", cta: "Build an accumulator", href: "/sign-up" }] : []),
+    ...(cfg.cashOut ? [{ tag: "CASH OUT", title: "Seen enough? Cash out early", body: "Settle an open bet for the amount offered while betting on its matches is still open.", cta: "See how it works", href: "/help" }] : []),
+    { tag: "BOOKING CODES", title: "Share your slip with one code", body: "Turn your picks into a 6-character code. Friends load the same picks into their own slip.", cta: "Get started", href: "/sign-up" },
+  ]
+    .slice(0, 4)
+    .map((s, i) => ({ ...s, image: cfg.bannerImages[i % Math.max(1, cfg.bannerImages.length)] }));
 
   return (
     <>
       {/* Hero */}
-      <section className="bg-black px-[clamp(20px,4vw,80px)] py-[clamp(48px,8vw,110px)] text-white">
+      <section className="relative isolate overflow-hidden bg-black px-[clamp(20px,4vw,80px)] py-[clamp(48px,8vw,110px)] text-white">
+        {cfg.heroImage ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={cfg.heroImage} alt="" fetchPriority="high" className="absolute inset-0 -z-20 size-full object-cover" />
+        ) : (
+          <PitchArt className="absolute inset-0 -z-20 size-full" />
+        )}
+        {/* Keeps the headline readable over any picture. */}
+        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-black/90 via-black/70 to-black/35" />
         <div className="mx-auto grid max-w-[1200px] grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] items-center gap-14">
           <div className="flex flex-col gap-6">
             <span className="text-[13px] font-semibold tracking-[.2em] text-orange">WEALTHORA BET</span>
@@ -117,6 +138,13 @@ export default async function LandingPage() {
               <span>Example only. Your slip shows your stake and return.</span>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Banner */}
+      <section className="px-[clamp(20px,4vw,80px)] pt-[clamp(28px,4vw,48px)]">
+        <div className="mx-auto max-w-[1200px]">
+          <PromoBanner slides={slides} art={<PitchArt className="size-full" ball={false} />} />
         </div>
       </section>
 
