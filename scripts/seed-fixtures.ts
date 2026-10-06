@@ -1,10 +1,17 @@
 /**
  * Load a few DEMO fixtures so the sportsbook isn't empty while you test. Team names are made up.
  *   npm run db:seed-fixtures
- * Run `npm run db:setup` first so the betting tables exist. Safe to run more than once (it adds another set each time).
+ * Run `npm run db:setup` first so the betting tables exist. Each run adds another set; add `-- --once` to add them only when there are none.
  */
 import "./load-env.ts";
+import { count } from "../src/server/appwrite.ts";
 import { createFixture } from "../src/server/betting.ts";
+
+// --once: only when the sportsbook is empty (used by the automatic deploy step).
+if (process.argv.includes("--once") && (await count("fixtures")) > 0) {
+  console.log("Fixtures already exist, nothing added.");
+  process.exit(0);
+}
 
 const HOUR = 3_600_000;
 const demo: [string, string, string, number, number[]][] = [
