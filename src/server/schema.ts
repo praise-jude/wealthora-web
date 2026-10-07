@@ -215,6 +215,17 @@ export const tables: Record<string, TableDef> = {
     columns: [s("user_id", 40, true), i("stake", true), i("mines", true), t("mines_at", true), t("revealed", true), s("status", 10, true), i("mult"), i("payout"), s("ref", 40, true), d("created_at", true), d("settled_at")],
     indexes: [k("user_id"), k("status"), k("created_at"), u("ref")],
   },
+  // Card games in progress and finished: game = hilo | blackjack. state = JSON (cards, guesses); the dealer's hidden card and the
+  // next cards are drawn only when needed, so nothing secret is stored ahead. stake includes a Blackjack double.
+  card_games: {
+    columns: [s("user_id", 40, true), s("game", 10, true), i("stake", true), t("state", true), s("status", 10, true), i("mult"), i("payout"), s("ref", 40, true), d("created_at", true), d("settled_at")],
+    indexes: [k("user_id"), k("game"), k("status"), k("created_at"), u("ref")],
+  },
+  // The growing games jackpot (one row, id "games"), and who won it.
+  jackpot: { columns: [i("amount", true), d("updated_at", true)], indexes: [] },
+  jackpot_wins: { columns: [s("user_id", 40, true), i("amount", true), s("game_ref", 40, true), d("created_at", true)], indexes: [k("created_at")] },
+  // Daily free spin: row id = "fs" + user id + YYYYMMDD (once a day). reward = free bet amount won (0 for none).
+  free_spins: { columns: [s("user_id", 40, true), i("segment", true), i("reward", true), d("created_at", true)], indexes: [k("user_id"), k("created_at")] },
   // Days a member opened the dashboard (for streaks). Row id = ud + user id + YYYYMMDD.
   user_days: { columns: [s("user_id", 40, true), s("day", 10, true), d("created_at", true)], indexes: [k("user_id"), k("day")] },
   // Mission rewards claimed. Row id = mc + user id + mission + period, so each can be claimed once per day or week.

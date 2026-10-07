@@ -35,6 +35,8 @@ import { listOpenFixtures } from "@/server/betting";
 import { getCurrentUser } from "@/server/auth";
 import { listTips } from "@/server/tips";
 import { currentRound } from "@/server/predict";
+import { bigWins } from "@/server/extras";
+import { BigWinsTicker } from "@/components/dashboard/GamesExtras";
 import { describeCampaign, liveCampaigns } from "@/server/promos";
 import { PredictPromo } from "@/components/landing/PredictPromo";
 import { TipsStrip } from "@/components/TipsStrip";
@@ -67,8 +69,9 @@ const section = "px-[clamp(20px,4vw,80px)] py-[clamp(56px,8vw,96px)]";
 const h2 = "m-0 text-[clamp(28px,3.5vw,40px)] font-extrabold leading-tight";
 
 export default async function LandingPage() {
-  const [open, tips, viewer, round, campaigns] = await Promise.all([
+  const [open, tips, viewer, round, campaigns, wins] = await Promise.all([
     listOpenFixtures().catch(() => []), listTips(3).catch(() => []), getCurrentUser().catch(() => null), currentRound().catch(() => null), liveCampaigns().catch(() => []),
+    bigWins(20).catch(() => []),
   ]);
   const fixtures = open.slice(0, 6);
   const openBySport = (sport: string) => open.filter((f) => f.sport === sport).length;
@@ -210,6 +213,13 @@ export default async function LandingPage() {
         </section>
       )}
 
+      {wins.length > 0 && (
+        <div className="px-[clamp(20px,4vw,80px)] pt-6">
+          <div className="mx-auto max-w-[1200px]">
+            <BigWinsTicker wins={wins} />
+          </div>
+        </div>
+      )}
       {round?.editable && <PredictPromo round={round} signedIn={Boolean(viewer)} />}
 
       {/* How it works */}

@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { RgNotice } from "@/components/dashboard/RgNotice";
+import { BlackjackGame, HiloGame, RouletteGame } from "@/components/dashboard/CardGames";
 import { CoinGame, DiceGame, KenoGame, MinesGame, PlinkoGame, RaceGame, SlotsGame, WheelGame } from "@/components/dashboard/InstantGames";
 import { clockNow } from "@/lib/virtual";
 import { requireUser } from "@/server/auth";
 import { betBalance } from "@/server/betting";
+import { lastCardGame } from "@/server/cards";
 import { lastMines } from "@/server/games";
 import { getRg } from "@/server/rg";
 import { betLimits, getSettings } from "@/server/settings";
@@ -20,6 +22,9 @@ const INFO: Record<string, { name: string; how: string }> = {
   keno: { name: "Keno", how: "Pick 1 to 10 lucky numbers from 1 to 40. Ten numbers are drawn: the more you match, the more you win, up to 10,000x." },
   slots: { name: "Slots", how: "Spin three reels. Three of a kind pays up to 1000x for 7-7-7, and any two cherries pays too." },
   race: { name: "Horse Racing", how: "Six horses, each with its own odds. Back the winner and watch the race. A new race card every 20 seconds." },
+  roulette: { name: "Roulette", how: "European roulette with one zero. Bet on red or black, odd or even, a dozen, a column, or a single number for 36x." },
+  hilo: { name: "Hi-Lo", how: "Guess whether the next card is higher or lower (a tie counts for you). Every right guess raises the multiplier; cash out whenever you like." },
+  blackjack: { name: "Blackjack", how: "Get closer to 21 than the dealer without going over. Blackjack pays 3 to 2, wins pay 2x, and you can double on your first two cards." },
   coin: { name: "Heads or Tails", how: "Call heads or tails and flip. Call it right and win 1.94x your stake." },
 };
 
@@ -36,7 +41,12 @@ export default async function GamePage({ params }: PageProps<"/dashboard/games/[
   const cfg = await getSettings();
   if (!cfg.realBetting || !cfg.virtualReal) redirect("/dashboard/games");
   const limits = betLimits(cfg);
-  const [balance, rg, mines] = await Promise.all([betBalance(user.id, "real"), getRg(user.id), game === "mines" ? lastMines(user.id) : Promise.resolve(null)]);
+  const [balance, rg, mines, hilo, bj] = await Promise.all([
+    betBalance(user.id, "real"), getRg(user.id),
+    game === "mines" ? lastMines(user.id) : Promise.resolve(null),
+    game === "hilo" ? lastCardGame(user.id, "hilo") : Promise.resolve(null),
+    game === "blackjack" ? lastCardGame(user.id, "blackjack") : Promise.resolve(null),
+  ]);
   const serverNow = clockNow();
   const props = { balance, limits: { minStake: limits.minStake, maxStake: limits.maxStake } };
 
@@ -58,6 +68,9 @@ export default async function GamePage({ params }: PageProps<"/dashboard/games/[
       {game === "slots" && <SlotsGame {...props} />}
       {game === "race" && <RaceGame {...props} serverNow={serverNow} />}
       {game === "coin" && <CoinGame {...props} />}
+      {game === "roulette" && <RouletteGame {...props} />}
+      {game === "hilo" && <HiloGame {...props} initial={hilo?.status === "open" ? hilo : null} />}
+      {game === "blackjack" && <BlackjackGame {...props} initial={bj?.status === "open" ? bj : null} />}
     </>
   );
 }

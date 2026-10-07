@@ -13,10 +13,16 @@ type Limits = { minStake: number; maxStake: number };
 type Msg = { error?: string; success?: string } | null;
 
 const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** Round SVG coordinates so the server and the browser write exactly the same numbers. */
+const f2 = (n: number) => n.toFixed(2);
 const input = "h-11 w-full rounded-lg border border-line bg-field px-3 text-sm text-ink placeholder:text-muted focus:border-orange focus:outline-none";
 const playBtn = "h-12 w-full rounded-xl bg-orange text-base font-extrabold text-white hover:bg-blue disabled:opacity-60";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const outcome = (r: GameResult): Msg => (!r.ok ? { error: r.error } : r.payout > 0 ? { success: `You won ${naira(r.payout)} (${formatMult(r.mult)}).` } : { error: "No win this time." });
+const outcome = (r: GameResult & { jackpot?: number }): Msg => {
+  if (!r.ok) return { error: r.error };
+  if (r.jackpot) return { success: `🎉 JACKPOT! ${naira(r.jackpot)} added to your wallet.${r.payout > 0 ? ` Plus ${naira(r.payout)} from this play.` : ""}` };
+  return r.payout > 0 ? { success: `You won ${naira(r.payout)} (${formatMult(r.mult)}).` } : { error: "No win this time." };
+};
 
 /** Board on the left, controls on the right (stacked on phones). */
 function Layout({ board, children, balance, msg }: { board: ReactNode; children: ReactNode; balance: number; msg: Msg }) {
@@ -224,7 +230,7 @@ export function WheelGame({ balance: start, limits }: { balance: number; limits:
   const R = 140;
   const arc = (i: number) => {
     const a0 = ((i * seg - 90) * Math.PI) / 180, a1 = (((i + 1) * seg - 90) * Math.PI) / 180;
-    return `M0,0 L${R * Math.cos(a0)},${R * Math.sin(a0)} A${R},${R} 0 0,1 ${R * Math.cos(a1)},${R * Math.sin(a1)} Z`;
+    return `M0,0 L${f2(R * Math.cos(a0))},${f2(R * Math.sin(a0))} A${R},${R} 0 0,1 ${f2(R * Math.cos(a1))},${f2(R * Math.sin(a1))} Z`;
   };
   const board = (
     <div className="relative w-full max-w-xs">

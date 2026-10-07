@@ -3,7 +3,7 @@
  * Heads or Tails. Multipliers are kept x100 (194 = 1.94x). Every game returns about 97% of stakes over time (Wheel 96.5%);
  * the server draws all randomness.
  */
-export const GAMES = ["dice", "plinko", "wheel", "mines", "keno", "slots", "race", "coin"] as const;
+export const GAMES = ["dice", "plinko", "wheel", "mines", "keno", "slots", "race", "coin", "roulette", "hilo", "blackjack"] as const;
 export type Game = (typeof GAMES)[number];
 export const RTP = 97;
 
@@ -97,5 +97,53 @@ export function raceCard(n: number): Runner[] {
 
 // ---------- Heads or Tails ----------
 export const COIN_MULT = 194;
+
+// ---------- Roulette: European wheel, 0–36 ----------
+export const RED = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36];
+/** Wheel order of a European wheel, for drawing it. */
+export const WHEEL_ORDER = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
+export const ROULETTE_BETS = ["red", "black", "odd", "even", "low", "high", "d1", "d2", "d3", "c1", "c2", "c3"] as const;
+export const rouletteLabel = (b: string) =>
+  b.startsWith("n:") ? `Number ${b.slice(2)}` : ({ red: "Red", black: "Black", odd: "Odd", even: "Even", low: "1–18", high: "19–36", d1: "1st 12", d2: "2nd 12", d3: "3rd 12", c1: "Column 1", c2: "Column 2", c3: "Column 3" } as Record<string, string>)[b] ?? b;
+/** Is `b` a bet we take? "n:0".."n:36" or one of ROULETTE_BETS. */
+export const rouletteValid = (b: string) => (ROULETTE_BETS as readonly string[]).includes(b) || /^n:(\d|[12]\d|3[0-6])$/.test(b);
+/** Multiplier x100 for bet `b` when the ball lands on `n` (0 loses every outside bet). Pays 36/37 = 97.3%. */
+export function rouletteMultiplier(b: string, n: number): number {
+  if (b.startsWith("n:")) return Number(b.slice(2)) === n ? 3600 : 0;
+  if (n === 0) return 0;
+  const hit =
+    b === "red" ? RED.includes(n) : b === "black" ? !RED.includes(n) : b === "odd" ? n % 2 === 1 : b === "even" ? n % 2 === 0 : b === "low" ? n <= 18 : b === "high" ? n >= 19
+    : b[0] === "d" ? Math.ceil(n / 12) === Number(b[1]) : b[0] === "c" ? ((n - 1) % 3) + 1 === Number(b[1]) : false;
+  return hit ? (b[0] === "d" || b[0] === "c" ? 300 : 200) : 0;
+}
+
+// ---------- Cards (Hi-Lo and Blackjack): ranks 1 (ace) to 13 (king), suits 0–3; an endless shoe ----------
+export type Card = { r: number; s: number };
+export const RANK = ["", "A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+export const SUIT = ["♠", "♥", "♦", "♣"];
+
+/** Hi-Lo: chance (out of 13) that the next card is higher-or-same / lower-or-same than `r`. */
+export const hiloChance = (r: number, guess: "hi" | "lo") => (guess === "hi" ? 14 - r : r);
+/** Hi-Lo multiplier x100 after a run of right guesses: 97% of the fair odds of the whole run (the edge is taken once). */
+export function hiloMultiplier(steps: { from: number; guess: "hi" | "lo" }[]): number {
+  let m = RTP / 100;
+  for (const st of steps) m *= 13 / hiloChance(st.from, st.guess);
+  return Math.floor(m * 100 + 1e-6);
+}
+
+/** Blackjack hand value; aces count 11 when that doesn't bust. */
+export function handValue(cards: Card[]): { total: number; soft: boolean } {
+  let total = 0, aces = 0;
+  for (const c of cards) {
+    total += c.r === 1 ? 11 : Math.min(10, c.r);
+    if (c.r === 1) aces++;
+  }
+  while (total > 21 && aces > 0) {
+    total -= 10;
+    aces--;
+  }
+  return { total, soft: aces > 0 };
+}
+export const isBlackjack = (cards: Card[]) => cards.length === 2 && handValue(cards).total === 21;
 
 export const formatMult = (x: number) => `${(x / 100).toFixed(2)}x`;

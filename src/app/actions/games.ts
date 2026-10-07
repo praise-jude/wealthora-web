@@ -3,6 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireUser } from "@/server/auth";
+import { betBalance } from "@/server/betting";
+import { blackjackMove, hiloMove, startBlackjack, startHilo, type BjView, type CardResult, type HiloView } from "@/server/cards";
+import { jackpotAfterPlay, takeFreeSpin, type SpinResult } from "@/server/extras";
 import { cashOutMines, INSTANT, playInstant, revealMine, startMines, type GameResult, type InstantGame, type MinesResult } from "@/server/games";
 import { betLimits, getSettings } from "@/server/settings";
 
@@ -16,10 +19,18 @@ const kobo = (text: string) => {
   const n = Number(String(text ?? "").replace(/[,\s₦]/g, ""));
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
 };
+/** Every result can carry a jackpot win (0 almost always) and the wallet balance after it. */
+type WithJackpot<T> = T & { jackpot?: number };
+async function jackpot<T extends { ok: boolean }>(r: T, userId: string, stake: number, gameRef: string | undefined, seedNaira: number): Promise<WithJackpot<T>> {
+  if (!r.ok || !gameRef) return r;
+  const won = await jackpotAfterPlay(userId, stake, gameRef, seedNaira * 100);
+  if (!won) return r;
+  return { ...r, jackpot: won, balance: await betBalance(userId, "real") };
+}
 
-type Params = { target?: number; over?: boolean; picks?: number[]; card?: number; horse?: number; side?: string };
+type Params = { target?: number; over?: boolean; picks?: number[]; card?: number; horse?: number; side?: string; bet?: string };
 
-export async function playGameAction(game: string, stakeText: string, params: Params): Promise<GameResult> {
+export async function playGameAction(game: string, stakeText: string, params: Params): Promise<WithJackpot<GameResult>> {
   const user = await requireUser();
   const cfg = await open();
   if (!cfg) return OFF;
@@ -35,20 +46,22 @@ export async function playGameAction(game: string, stakeText: string, params: Pa
     card: Number(params?.card),
     horse: Number(params?.horse),
     side: String(params?.side ?? ""),
+    bet: String(params?.bet ?? "").slice(0, 10),
   };
   const r = await playInstant(user.id, game as InstantGame, stake, clean, betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
   revalidatePath("/dashboard/games");
-  return r;
+  return jackpot(r, user.id, stake, r.ok ? r.ref : undefined, cfg.jackpotSeed);
 }
 
-export async function minesStartAction(stakeText: string, mines: number): Promise<MinesResult> {
+export async function minesStartAction(stakeText: string, mines: number): Promise<WithJackpot<MinesResult>> {
   const user = await requireUser();
   const cfg = await open();
   if (!cfg) return OFF;
   const stake = kobo(stakeText);
   if (!stake) return { ok: false, error: "Enter your stake." };
   const ip = await clientIp();
-  return startMines(user.id, stake, Number(mines), betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
+  const r = await startMines(user.id, stake, Number(mines), betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
+  return jackpot(r, user.id, stake, r.ok ? r.game.ref : undefined, cfg.jackpotSeed);
 }
 
 export async function minesRevealAction(tile: number): Promise<MinesResult> {
@@ -63,6 +76,47 @@ export async function minesCashOutAction(): Promise<MinesResult> {
   const cfg = await open();
   if (!cfg) return OFF;
   const r = await cashOutMines(user.id, betLimits(cfg));
+  revalidatePath("/dashboard/games");
+  return r;
+}
+
+// ---------- Hi-Lo and Blackjack ----------
+
+export async function cardStartAction(game: "hilo" | "blackjack", stakeText: string): Promise<WithJackpot<CardResult<HiloView | BjView>>> {
+  const user = await requireUser();
+  const cfg = await open();
+  if (!cfg) return OFF;
+  const stake = kobo(stakeText);
+  if (!stake) return { ok: false, error: "Enter your stake." };
+  const ip = await clientIp();
+  const audit = (action: string, target?: string) => auditOp({ actor: user, action, target, ip });
+  const r = game === "hilo" ? await startHilo(user.id, stake, betLimits(cfg), audit) : await startBlackjack(user.id, stake, betLimits(cfg), audit);
+  return jackpot(r, user.id, stake, r.ok ? r.game.ref : undefined, cfg.jackpotSeed);
+}
+
+export async function hiloAction(move: "hi" | "lo" | "skip" | "cash"): Promise<CardResult<HiloView>> {
+  const user = await requireUser();
+  const cfg = await open();
+  if (!cfg) return OFF;
+  if (!["hi", "lo", "skip", "cash"].includes(move)) return { ok: false, error: "Unknown move." };
+  return hiloMove(user.id, move, betLimits(cfg));
+}
+
+export async function blackjackAction(move: "hit" | "stand" | "double"): Promise<CardResult<BjView>> {
+  const user = await requireUser();
+  const cfg = await open();
+  if (!cfg) return OFF;
+  if (!["hit", "stand", "double"].includes(move)) return { ok: false, error: "Unknown move." };
+  return blackjackMove(user.id, move, betLimits(cfg));
+}
+
+// ---------- Daily free spin ----------
+
+export async function freeSpinAction(): Promise<SpinResult> {
+  const user = await requireUser();
+  const cfg = await getSettings();
+  if (!cfg.realBetting) return { ok: false, error: "The daily free spin isn't available right now." };
+  const r = await takeFreeSpin(user.id, cfg.dailySpinBase * 100);
   revalidatePath("/dashboard/games");
   return r;
 }

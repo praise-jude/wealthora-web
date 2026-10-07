@@ -82,7 +82,7 @@ export function SupportChat() {
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Chat with support"
-          className="fixed bottom-[calc(76px+env(safe-area-inset-bottom))] right-4 z-30 grid size-14 place-items-center rounded-full bg-orange text-2xl text-white shadow-card hover:bg-blue lg:bottom-6 lg:right-6"
+          className="fixed bottom-[calc(76px+env(safe-area-inset-bottom))] right-3 z-30 grid size-11 place-items-center rounded-full bg-orange text-lg text-white shadow-card hover:bg-blue lg:bottom-5 lg:right-5"
         >
           <FaCommentDots aria-hidden />
         </button>

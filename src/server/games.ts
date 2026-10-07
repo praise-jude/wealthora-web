@@ -13,15 +13,18 @@ import { first, get, isConflict, list, newId, nowIso, op, Q, transact, withLock,
 import { betBalance, type AuditFn } from "./betting.ts";
 import { rgBetBlock } from "./rg.ts";
 import { DEFAULT_LIMITS, type BetLimits } from "../lib/betting.ts";
+import { rouletteLabel } from "../lib/games.ts";
 import {
-  COIN_MULT, diceMultiplier, diceWins, formatMult, KENO_DRAWN, KENO_NUMBERS, KENO_PAYS, MINES_TILES, minesMultiplier, PLINKO_ROWS, PLINKO_SLOTS, raceCard, raceCardAt,
+  COIN_MULT, rouletteMultiplier, rouletteValid, diceMultiplier, diceWins, formatMult, KENO_DRAWN, KENO_NUMBERS, KENO_PAYS, MINES_TILES, minesMultiplier, PLINKO_ROWS, PLINKO_SLOTS, raceCard, raceCardAt,
   SLOT_WEIGHTS, slotMultiplier, WHEEL, type Game,
 } from "../lib/games.ts";
 
 const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
-const NAMES: Record<Game, string> = { dice: "Dice", plinko: "Plinko", wheel: "Wheel", mines: "Mines", keno: "Keno", slots: "Slots", race: "Horse Racing", coin: "Heads or Tails" };
-export type InstantGame = "dice" | "plinko" | "wheel" | "keno" | "slots" | "race" | "coin";
-export const INSTANT: InstantGame[] = ["dice", "plinko", "wheel", "keno", "slots", "race", "coin"];
+export const NAMES: Record<Game, string> = {
+  dice: "Dice", plinko: "Plinko", wheel: "Wheel", mines: "Mines", keno: "Keno", slots: "Slots", race: "Horse Racing", coin: "Heads or Tails", roulette: "Roulette", hilo: "Hi-Lo", blackjack: "Blackjack",
+};
+export type InstantGame = "dice" | "plinko" | "wheel" | "keno" | "slots" | "race" | "coin" | "roulette";
+export const INSTANT: InstantGame[] = ["dice", "plinko", "wheel", "keno", "slots", "race", "coin", "roulette"];
 /** Crypto shuffle of 0..n-1. */
 function shuffled(n: number): number[] {
   const all = Array.from({ length: n }, (_, i) => i);
@@ -37,12 +40,12 @@ function weighted(weights: number[]): number {
   for (let i = 0; i < weights.length; i++) if ((x -= weights[i]!) < 0) return i;
   return weights.length - 1;
 }
-const ref = (g: Game) => `${g.slice(0, 3).toUpperCase()}-${randomBytes(4).toString("hex").toUpperCase()}`;
+export const ref = (g: Game) => `${g.slice(0, 3).toUpperCase()}-${randomBytes(4).toString("hex").toUpperCase()}`;
 
 export type GameResult = { ok: false; error: string } | { ok: true; ref: string; mult: number; payout: number; balance: number; result: Record<string, unknown> };
 
 /** Checks shared by every game before money moves: stake range, limits and self-exclusion. */
-async function precheck(userId: string, stake: number, limits: BetLimits): Promise<string | null> {
+export async function precheck(userId: string, stake: number, limits: BetLimits): Promise<string | null> {
   if (!Number.isInteger(stake) || stake < limits.minStake || stake > limits.maxStake) return `Stake ${naira(limits.minStake)} to ${naira(limits.maxStake)}.`;
   return rgBetBlock(userId, "real", stake, false);
 }
@@ -82,6 +85,12 @@ function draw(game: InstantGame, params: Record<string, unknown>, now = Date.now
     // The rest of the finishing order is for show: shuffled, after the winner.
     const order = [winner, ...shuffled(6).filter((i) => i !== winner)];
     return { mult: winner === horse ? runners[horse]!.odds : 0, result: { winner, order }, params: { card, horse } };
+  }
+  if (game === "roulette") {
+    const bet = String(params.bet ?? "");
+    if (!rouletteValid(bet)) return null;
+    const n = randomInt(0, 37);
+    return { mult: rouletteMultiplier(bet, n), result: { n }, params: { bet } };
   }
   if (game === "coin") {
     const side = params.side === "tails" ? "tails" : params.side === "heads" ? "heads" : null;
@@ -236,9 +245,12 @@ export type GameHistoryRow = { ref: string; game: Game; stake: number; mult: num
 
 /** A member's latest games of every kind, newest first. Mines games in progress are left out. */
 export async function gameHistory(userId: string, limit = 15): Promise<GameHistoryRow[]> {
-  const [bets, mines] = await Promise.all([
+  const [bets, mines, cards] = await Promise.all([
     list<{ game: Game; stake: number; params: string; result: string; mult: number; payout: number; ref: string; created_at: string }>("game_bets", [Q.equal("user_id", userId), Q.desc("created_at"), Q.limit(limit)]),
     list<MinesRow>("mines_games", [Q.equal("user_id", userId), Q.notEqual("status", "open"), Q.desc("created_at"), Q.limit(limit)]),
+    list<{ game: "hilo" | "blackjack"; stake: number; status: string; mult: number | null; payout: number | null; ref: string; created_at: string }>("card_games", [
+      Q.equal("user_id", userId), Q.notEqual("status", "open"), Q.desc("created_at"), Q.limit(limit),
+    ]),
   ]);
   const rows: GameHistoryRow[] = [
     ...bets.rows.map((b) => {
@@ -251,9 +263,11 @@ export async function gameHistory(userId: string, limit = 15): Promise<GameHisto
         : b.game === "slots" ? "spun the reels"
         : b.game === "race" ? `backed ${raceCard(p.card ?? 0)[p.horse ?? 0]?.name ?? "a horse"}, ${raceCard(p.card ?? 0)[r.winner ?? 0]?.name ?? "?"} won`
         : b.game === "coin" ? `called ${p.side}, landed ${r.landed}`
+        : b.game === "roulette" ? `${rouletteLabel(String((p as { bet?: string }).bet ?? ""))}, ball on ${(r as { n?: number }).n}`
         : "spun the wheel";
       return { ref: b.ref, game: b.game, stake: b.stake, mult: b.mult, payout: b.payout, createdAt: b.created_at, detail };
     }),
+    ...cards.rows.map((g) => ({ ref: g.ref, game: g.game, stake: g.stake, mult: g.mult ?? 0, payout: g.payout ?? 0, createdAt: g.created_at, detail: g.status === "push" ? "push, stake back" : g.status })),
     ...mines.rows.map((g) => ({ ref: g.ref, game: "mines" as const, stake: g.stake, mult: g.mult ?? 0, payout: g.payout ?? 0, createdAt: g.created_at, detail: `${g.mines} mine${g.mines === 1 ? "" : "s"}, ${tiles(g.revealed).length - (g.status === "lost" ? 1 : 0)} safe` })),
   ];
   return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);

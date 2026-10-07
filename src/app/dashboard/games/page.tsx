@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { FaBomb, FaCircleDot, FaCoins, FaDice, FaFutbol, FaHorse, FaRocket, FaSpinner, FaTableCells, Fa7 } from "react-icons/fa6";
+import { FaArrowsUpDown, FaBomb, FaCircleDot, FaCoins, FaDharmachakra, FaDice, FaFutbol, FaHorse, FaRocket, FaSpinner, FaTableCells, Fa7, FaClone } from "react-icons/fa6";
+import { BigWinsTicker, FreeSpinCard, JackpotBanner, TournamentCard } from "@/components/dashboard/GamesExtras";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -9,7 +10,10 @@ import { K } from "@/lib/betting";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { formatMult } from "@/lib/games";
 import { requireUser } from "@/server/auth";
+import { bigWins, jackpotAmount, payTournamentIfDue, spinStatus, tournamentBoard } from "@/server/extras";
 import { gameHistory } from "@/server/games";
+import { weekStart } from "@/lib/vip";
+import { clockNow } from "@/lib/virtual";
 import { getSettings } from "@/server/settings";
 
 export const metadata: Metadata = { title: "Games" };
@@ -20,6 +24,9 @@ const money = (kobo: number) => formatMoney(kobo / K, "NGN", 2);
 const LIST: { href: string; name: string; blurb: string; icon: ReactNode; tag: string }[] = [
   { href: "/dashboard/rocket", name: "Rocket", blurb: "Cash out before the rocket flies away. Up to 1000x.", icon: <FaRocket />, tag: "Live rounds" },
   { href: "/dashboard/games/mines", name: "Mines", blurb: "Find the gems, dodge the mines, cash out any time.", icon: <FaBomb />, tag: "Up to 24x+" },
+  { href: "/dashboard/games/blackjack", name: "Blackjack", blurb: "Beat the dealer to 21. Blackjack pays 3 to 2.", icon: <FaClone />, tag: "Classic" },
+  { href: "/dashboard/games/roulette", name: "Roulette", blurb: "European wheel: red, black, dozens or a single number.", icon: <FaDharmachakra />, tag: "Up to 36x" },
+  { href: "/dashboard/games/hilo", name: "Hi-Lo", blurb: "Higher or lower? Build a run and cash out.", icon: <FaArrowsUpDown />, tag: "No limit" },
   { href: "/dashboard/games/race", name: "Horse Racing", blurb: "Back the winner of a six-horse race and watch it run.", icon: <FaHorse />, tag: "Odds to 19x" },
   { href: "/dashboard/games/slots", name: "Slots", blurb: "Spin three reels. 7-7-7 pays 1000x.", icon: <Fa7 />, tag: "Up to 1000x" },
   { href: "/dashboard/games/keno", name: "Keno", blurb: "Pick your lucky numbers. Match 10 for 10,000x.", icon: <FaTableCells />, tag: "Up to 10,000x" },
@@ -29,7 +36,9 @@ const LIST: { href: string; name: string; blurb: string; icon: ReactNode; tag: s
   { href: "/dashboard/games/coin", name: "Heads or Tails", blurb: "Call it and flip. The simplest bet there is.", icon: <FaCoins />, tag: "1.94x" },
   { href: "/dashboard/virtual", name: "Virtual Football", blurb: "A new round of 8 matches every 3 minutes.", icon: <FaFutbol />, tag: "Every 3 min" },
 ];
-const NAMES: Record<string, string> = { dice: "Dice", plinko: "Plinko", wheel: "Wheel", mines: "Mines", keno: "Keno", slots: "Slots", race: "Horse Racing", coin: "Heads or Tails" };
+const NAMES: Record<string, string> = {
+  dice: "Dice", plinko: "Plinko", wheel: "Wheel", mines: "Mines", keno: "Keno", slots: "Slots", race: "Horse Racing", coin: "Heads or Tails", roulette: "Roulette", hilo: "Hi-Lo", blackjack: "Blackjack",
+};
 
 export default async function GamesPage() {
   const user = await requireUser();
@@ -41,7 +50,13 @@ export default async function GamesPage() {
         <EmptyState icon={<FaDice />} title="Games are coming soon" body="Rocket, Mines, Horse Racing, Slots, Keno and more open here soon. Check back shortly." />
       </>
     );
-  const history = await gameHistory(user.id, 15);
+  const prizes = [cfg.tournamentFirst, cfg.tournamentSecond, cfg.tournamentThird].map((n) => n * 100);
+  // Last week's tournament prizes are paid by the first visit after the week ends (once: fixed ids).
+  await payTournamentIfDue(prizes).catch(() => 0);
+  const week = weekStart(clockNow());
+  const [history, jackpot, wins, spin, board] = await Promise.all([
+    gameHistory(user.id, 15), jackpotAmount(cfg.jackpotSeed * 100), bigWins(20), spinStatus(user.id, cfg.dailySpinBase * 100), tournamentBoard(week, 10),
+  ]);
 
   return (
     <>
@@ -49,6 +64,9 @@ export default async function GamesPage() {
         <h1 className="m-0 text-2xl font-extrabold">Games</h1>
         <p className="m-0 max-w-2xl text-sm leading-relaxed text-body">Quick games with real money, played in seconds. Set your limits under Settings → Responsible gambling. 18+ only.</p>
       </div>
+      <BigWinsTicker wins={wins} />
+      <JackpotBanner amount={jackpot} />
+      <FreeSpinCard status={spin} />
       <section aria-label="Games" className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-3">
         {LIST.map((g) => (
           <Link key={g.href} href={g.href} prefetch={false} className="group flex flex-col gap-2 rounded-2xl bg-black p-5 text-white no-underline shadow-card hover:ring-2 hover:ring-orange">
@@ -62,6 +80,7 @@ export default async function GamesPage() {
           </Link>
         ))}
       </section>
+      <TournamentCard rows={board} prizes={prizes} me={user.id} endsAt={formatDateTime(new Date(week + 7 * 86_400_000 - 1000).toISOString())} />
       <Card className="flex flex-col gap-3 p-5">
         <CardTitle>My recent games</CardTitle>
         {history.length === 0 ? (

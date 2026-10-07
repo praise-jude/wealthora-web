@@ -26,7 +26,12 @@ export type NumberKey =
   | "instantPayoutMax"
   | "agentRate"
   | "agentMaxTransfer"
-  | "agentDailyTransfer";
+  | "agentDailyTransfer"
+  | "jackpotSeed"
+  | "dailySpinBase"
+  | "tournamentFirst"
+  | "tournamentSecond"
+  | "tournamentThird";
 
 export type Settings = Record<NumberKey, number> & {
   signupsOpen: boolean;
@@ -60,7 +65,7 @@ export type Settings = Record<NumberKey, number> & {
 
 export type SettingDef = {
   key: NumberKey;
-  group: "Money rules" | "Betting limits" | "Promotions" | "Agents" | "Rewards" | "Read & Earn";
+  group: "Money rules" | "Betting limits" | "Promotions" | "Games" | "Agents" | "Rewards" | "Read & Earn";
   label: string;
   help: string;
   unit: "₦" | "points" | "count" | "%" | "days" | "odds ×100";
@@ -87,6 +92,11 @@ export const SETTING_DEFS: SettingDef[] = [
   { key: "freeBetMinOdds", group: "Promotions", label: "Free bet minimum odds", help: "Total odds a bet needs before a free bet can be used on it. Enter the odds times 100: 150 means 1.50.", unit: "odds ×100", min: 101, max: 10_000 },
   { key: "freeBetDays", group: "Promotions", label: "Free bet lasts", help: "Days before an unused free bet expires.", unit: "days", min: 1, max: 365 },
   { key: "insuranceMinLegs", group: "Promotions", label: "Acca insurance: fewest picks", help: "Accumulators with at least this many picks, each at odds of 1.20 or more, are insured.", unit: "count", min: 3, max: 20 },
+  { key: "jackpotSeed", group: "Games", label: "Games jackpot: starting amount", help: "The jackpot starts at this amount, grows by 1% of every games stake, and goes back to it after a win (about 1 play in 50,000 wins it). 0 switches the jackpot off.", unit: "₦", min: 0, max: 100_000_000 },
+  { key: "dailySpinBase", group: "Games", label: "Daily free spin: base amount", help: "Once a day each member who has deposited can spin the wheel free. The segment's multiplier × this amount is given as a free bet (most spins win nothing). 0 switches it off.", unit: "₦", min: 0, max: 100_000 },
+  { key: "tournamentFirst", group: "Games", label: "Weekly games tournament: 1st prize", help: "The member with the biggest win multiplier in the games this week (Monday to Sunday, stake ₦200 or more) wins this, paid into their wallet automatically. 0 switches the tournament off.", unit: "₦", min: 0, max: 100_000_000 },
+  { key: "tournamentSecond", group: "Games", label: "Weekly games tournament: 2nd prize", help: "Paid to the second-biggest multiplier.", unit: "₦", min: 0, max: 100_000_000 },
+  { key: "tournamentThird", group: "Games", label: "Weekly games tournament: 3rd prize", help: "Paid to the third-biggest multiplier.", unit: "₦", min: 0, max: 100_000_000 },
   { key: "insuranceCap", group: "Promotions", label: "Acca insurance: most paid back", help: "If exactly one pick loses, the stake comes back as a free bet, up to this amount.", unit: "₦", min: 0, max: 10_000_000 },
   { key: "agentMaxTransfer", group: "Agents", label: "Most an agent can send or pay out at once", help: "The limit on one transfer from an agent to a customer, and on one cash collection by a customer.", unit: "₦", min: 100, max: 100_000_000 },
   { key: "agentDailyTransfer", group: "Agents", label: "Most an agent can send to customers in 24 hours", help: "Caps how much one agent can move to customers' wallets in a day.", unit: "₦", min: 100, max: 1_000_000_000 },
