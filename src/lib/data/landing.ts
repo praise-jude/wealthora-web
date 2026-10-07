@@ -1,6 +1,7 @@
-/** Marketing copy for the public landing page. Upcoming matches come from the database (server/betting.ts). */
-
-export const steps = ["Create your account", "Add funds to your wallet", "Pick your matches", "Place your bet", "Get paid when you win"];
+/**
+ * Which features, rewards and safety points the landing page shows, in order (each key has an icon there). Their words are in
+ * src/lib/i18n, one file per language. Upcoming matches come from the database (server/betting.ts).
+ */
 
 export const features = [
   { key: "odds", title: "Clear odds", body: "See the price before you bet. Your odds are locked the moment your bet is confirmed." },
@@ -25,10 +26,3 @@ export const security = [
   { key: "audit", title: "Audited decisions", body: "Results, payouts and admin actions are logged." },
 ] as const;
 
-export const faq = [
-  { q: "Who can open an account?", a: "Anyone aged 18 or over, where online betting is legal. We check identity before paying withdrawals." },
-  { q: "When are my odds fixed?", a: "At the moment your bet is confirmed. If the odds change while you are choosing, we show you the new odds first." },
-  { q: "What happens if a match is postponed?", a: "Picks on it are made void. A single bet is refunded, and an accumulator continues on its other picks." },
-  { q: "How do I get my winnings?", a: "Winnings are paid into your wallet when the match is settled. You can then request a withdrawal to your own bank account." },
-  { q: "Is there a limit on how much I can bet?", a: "Yes. The minimum and maximum stake and the maximum payout are shown on your bet slip." },
-];

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { FaCashRegister, FaHandHoldingDollar, FaTicket, FaUserPlus } from "react-icons/fa6";
 import { photos } from "@/lib/data/photos";
+import { en, type Dict } from "@/lib/i18n/en";
 
 const section = "px-[clamp(20px,4vw,80px)] py-[clamp(56px,8vw,96px)]";
 
@@ -12,7 +13,7 @@ const perks = [
 ];
 
 /** "Become an agent" on the landing page. Agents apply from their dashboard after signing up; an admin approves them. */
-export function AgentSection({ rate }: { rate: number }) {
+export function AgentSection({ rate, t = en.agent }: { rate: number; t?: Dict["agent"] }) {
   return (
     <section id="agents" aria-labelledby="agents-title" className={`${section} scroll-mt-16`}>
       <div className="mx-auto grid max-w-[1200px] items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
@@ -30,13 +31,12 @@ export function AgentSection({ rate }: { rate: number }) {
 
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-3">
-            <span className="text-[13px] font-semibold tracking-[.2em] text-orange">WEALTHORA BET AGENTS</span>
+            <span className="text-[13px] font-semibold tracking-[.2em] text-orange">{t.eyebrow}</span>
             <h2 id="agents-title" className="m-0 text-[clamp(28px,3.5vw,40px)] font-extrabold leading-tight text-balance">
-              Run a Wealthora Bet point in your area
+              {t.title}
             </h2>
             <p className="m-0 max-w-[560px] leading-relaxed text-body text-pretty">
-              Have a shop, a kiosk or a crowd that loves football? Become an agent and earn from every customer you serve. You get your own agent
-              area to run it all from your phone.
+              {t.body}
             </p>
           </div>
           <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,230px),1fr))] gap-4 p-0">
@@ -66,10 +66,10 @@ export function AgentSection({ rate }: { rate: number }) {
             </ol>
             <div className="flex flex-wrap items-center gap-4">
               <Link href="/sign-up?next=/dashboard/agent" className="inline-flex h-12 items-center rounded-full bg-orange px-7 font-bold text-white no-underline hover:bg-blue">
-                Apply to become an agent
+                {t.apply}
               </Link>
               <Link href="/sign-in?next=/dashboard/agent" className="text-sm font-semibold">
-                Already a member? Sign in to apply
+                {t.signInApply}
               </Link>
             </div>
             <p className="m-0 text-xs text-muted">Agents must be 18 or over. Only serve customers who are 18 or over and never one who is taking a break from betting.</p>

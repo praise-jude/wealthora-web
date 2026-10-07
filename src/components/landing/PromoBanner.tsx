@@ -34,7 +34,7 @@ export function PromoBanner({ slides, art }: { slides: PromoSlide[]; art: ReactN
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
     >
-      <div className="relative min-h-[clamp(240px,34vw,360px)]">
+      <div className="relative min-h-[400px] sm:min-h-[clamp(260px,34vw,360px)]">
         {slides.map((s, i) => (
           <div
             key={s.title}

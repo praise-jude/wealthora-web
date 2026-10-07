@@ -4,11 +4,13 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { signIn, signUp, type AuthState } from "@/app/actions/auth";
 import { Button } from "@/components/ui/Button";
+import { en, type Dict } from "@/lib/i18n/en";
 
 export const fieldClass =
   "h-12 w-full rounded-xl border border-line bg-field px-4 text-[15px] font-normal text-ink placeholder:text-muted focus:border-orange focus:outline-none";
 
-export function AuthForm({ mode, next, referral, notice }: { mode: "sign-in" | "sign-up"; next?: string; referral?: string; notice?: string }) {
+/** Sign-in and sign-up form. `t` holds its words in the visitor's chosen language (English by default). */
+export function AuthForm({ mode, next, referral, notice, t = en.auth }: { mode: "sign-in" | "sign-up"; next?: string; referral?: string; notice?: string; t?: Dict["auth"] }) {
   const isSignUp = mode === "sign-up";
   const [state, action, pending] = useActionState<AuthState, FormData>(isSignUp ? signUp : signIn, undefined);
   const f = state?.fields ?? {};
@@ -28,23 +30,23 @@ export function AuthForm({ mode, next, referral, notice }: { mode: "sign-in" | "
       )}
       {isSignUp && (
         <label className="flex flex-col gap-1.5 text-sm font-semibold">
-          Full name
-          <input name="name" required autoComplete="name" defaultValue={f.name} className={fieldClass} placeholder="As shown on your ID" maxLength={100} />
+          {t.fullName}
+          <input name="name" required autoComplete="name" defaultValue={f.name} className={fieldClass} placeholder={t.namePh} maxLength={100} />
         </label>
       )}
       <label className="flex flex-col gap-1.5 text-sm font-semibold">
-        Email
+        {t.email}
         <input name="email" type="email" required autoComplete="email" defaultValue={f.email} className={fieldClass} placeholder="you@example.com" />
       </label>
       {isSignUp && (
         <label className="flex flex-col gap-1.5 text-sm font-semibold">
-          Phone number
+          {t.phone}
           <input name="phone" type="tel" required autoComplete="tel" inputMode="tel" defaultValue={f.phone} className={fieldClass} placeholder="0801 234 5678" maxLength={20} />
-          <span className="text-xs font-normal text-muted">Nigerian numbers work as written. Outside Nigeria, start with + and your country code (for example +44 7700 900123).</span>
+          <span className="text-xs font-normal text-muted">{t.phoneHelp}</span>
         </label>
       )}
       <label className="flex flex-col gap-1.5 text-sm font-semibold">
-        Password
+        {t.password}
         <input
           name="password"
           type="password"
@@ -53,16 +55,18 @@ export function AuthForm({ mode, next, referral, notice }: { mode: "sign-in" | "
           autoComplete={isSignUp ? "new-password" : "current-password"}
           className={fieldClass}
         />
-        {isSignUp && <span className="text-xs font-normal text-muted">At least 10 characters. Don&apos;t use your name or email.</span>}
+        {isSignUp && <span className="text-xs font-normal text-muted">{t.passwordHelp}</span>}
         {!isSignUp && (
           <Link href="/forgot-password" className="w-fit text-xs font-semibold">
-            Forgot password?
+            {t.forgot}
           </Link>
         )}
       </label>
       {isSignUp && (
         <label className="flex flex-col gap-1.5 text-sm font-semibold">
-          Referral code <span className="font-normal text-muted">(optional)</span>
+          <span>
+            {t.referral} <span className="font-normal text-muted">{t.optional}</span>
+          </span>
           <input name="referral" defaultValue={f.referral ?? referral} className={`${fieldClass} uppercase`} placeholder="WEALTH-XXX00" maxLength={20} />
         </label>
       )}
@@ -70,7 +74,7 @@ export function AuthForm({ mode, next, referral, notice }: { mode: "sign-in" | "
         <label className="flex items-start gap-2.5 text-[13px] leading-relaxed text-body">
           <input type="checkbox" name="adult" required className="mt-1 size-4 accent-orange" />
           <span>
-            <strong className="text-ink">I am 18 years old or older.</strong> I understand my identity and age will be checked before any withdrawal is paid.
+            <strong className="text-ink">{t.adultStrong}</strong> {t.adultRest}
           </span>
         </label>
       )}
@@ -78,22 +82,28 @@ export function AuthForm({ mode, next, referral, notice }: { mode: "sign-in" | "
         <label className="flex items-start gap-2.5 text-[13px] leading-relaxed text-body">
           <input type="checkbox" name="terms" required className="mt-1 size-4 accent-orange" />
           <span>
-            I agree to the <Link href="/legal/terms">Terms</Link> and <Link href="/legal/privacy">Privacy policy</Link>, and I have read the{" "}
-            <Link href="/legal/risk-disclosure">betting risk notice</Link>.
+            {t.termsA} <Link href="/legal/terms">{t.terms}</Link> {t.termsAnd} <Link href="/legal/privacy">{t.privacy}</Link>
+            {t.termsB} <Link href="/legal/risk-disclosure">{t.risk}</Link>.
           </span>
         </label>
       )}
       <Button type="submit" size="lg" disabled={pending} className="mt-2 w-full hover:scale-100">
-        {pending ? "Please wait…" : isSignUp ? "Create Account" : "Sign in"}
+        {pending ? t.wait : isSignUp ? t.submitUp : t.submitIn}
       </Button>
       <p className="m-0 text-center text-sm text-body">
         {isSignUp ? (
           <>
-            Already have an account? <Link href="/sign-in" className="font-semibold">Sign in</Link>
+            {t.haveAccount}{" "}
+            <Link href="/sign-in" className="font-semibold">
+              {t.submitIn}
+            </Link>
           </>
         ) : (
           <>
-            New to Wealthora Bet? <Link href="/sign-up" className="font-semibold">Create an account</Link>
+            {t.newHere}{" "}
+            <Link href="/sign-up" className="font-semibold">
+              {t.createAnAccount}
+            </Link>
           </>
         )}
       </p>
