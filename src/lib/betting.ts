@@ -283,7 +283,11 @@ export function withBoost(stake: number, payout: number, bps: number): number {
   return payout + toNumber((BigInt(payout - stake) * BigInt(bps)) / BigInt(10_000));
 }
 
-export type BetKind = { /** Placed with a free bet: winnings are paid, the stake is not. */ free?: boolean; /** Accumulator boost applies. */ boosted?: boolean };
+export type BetKind = {
+  /** Placed with a free bet: winnings are paid, the stake is not. */ free?: boolean;
+  /** Accumulator boost applies. */ boosted?: boolean;
+  /** Bet Builder: one price (x100) for all the picks together, paid only if every pick wins. */ builderOdds?: number | null;
+};
 
 /** What a bet would pay if every pick won, before the maximum-payout check. */
 export function potentialFor(stake: number, odds: number[], kind: BetKind = {}): number {
@@ -300,6 +304,11 @@ export function potentialFor(stake: number, odds: number[], kind: BetKind = {}):
 export function betOutcome(stake: number, legs: { odds: number; status: string }[], kind: BetKind = {}, cap: number = MAX_PAYOUT): { status: "won" | "lost" | "void"; payout: number } | null {
   if (legs.some((l) => l.status === "lost")) return { status: "lost", payout: 0 };
   if (legs.some((l) => l.status !== "won" && l.status !== "void")) return null;
+  // Bet Builder: the picks were priced together, so they win together; a cancelled pick cancels the whole bet.
+  if (kind.builderOdds) {
+    if (legs.every((l) => l.status === "won")) return { status: "won", payout: Math.min(potentialFor(stake, [kind.builderOdds], { free: kind.free }), cap) };
+    return { status: "void", payout: kind.free ? 0 : stake };
+  }
   const won = legs.filter((l) => l.status === "won").map((l) => l.odds);
   if (won.length === 0) return { status: "void", payout: kind.free ? 0 : stake };
   return { status: "won", payout: Math.min(potentialFor(stake, won, kind), cap) };

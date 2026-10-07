@@ -157,7 +157,9 @@ export const tables: Record<string, TableDef> = {
       // insured: what acca insurance pays back if exactly one pick loses (0/null = not insured).
       // part_bps: share of the bet still running after partial cash-outs (null = all of it); cashed_part: paid out so far by them.
       // auto_cashout: cash the rest out automatically once the offer reaches this (kobo). status "edited": replaced by an edited bet.
-      i("insured"), i("part_bps"), i("cashed_part"), i("auto_cashout")],
+      i("insured"), i("part_bps"), i("cashed_part"), i("auto_cashout"),
+      // builder_odds: a Bet Builder (picks from one match priced together, x100); paid only if every pick wins.
+      i("builder_odds")],
     indexes: [u("ref"), k("user_id"), k("status"), k("created_at"), k("settled_at"), k("placed_by")],
   },
   bet_legs: {

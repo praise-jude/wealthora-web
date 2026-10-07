@@ -21,6 +21,7 @@ import {
   betOutcome, boostBps, cashOutValue, checkPrices, combinedOdds, DEFAULT_LIMITS, IN_PLAY_DELAY_MS, K, LIVE_WINDOW_MIN, mainMarket, MAX_LEGS, parseMarket, pickLabel, PLAY_GRANT, potentialFor,
   insuredAmount, resolveOutcome, selectionId, type BetLimits, type HalfTime, type Insurance, type LegResult,
 } from "../lib/betting.ts";
+import { builderPrice } from "../lib/builder.ts";
 import { rgBetBlock } from "./rg.ts";
 import { freeBetOps } from "./promos.ts";
 import { notifyFavourites } from "./favourites.ts";
@@ -38,6 +39,8 @@ export type BetRow = {
   wallet: string | null; user_id: string; ref: string; stake: number; odds: number; potential: number; legs: number; status: string; payout: number | null; settled_at: string | null; created_at: string;
   boost_bps?: number | null; free_bet_id?: string | null; placed_by?: string | null;
   insured?: number | null; part_bps?: number | null; cashed_part?: number | null; auto_cashout?: number | null;
+  /** Bet Builder price (x100) when the picks are from one match and priced together. */
+  builder_odds?: number | null;
 };
 /** Share of a bet still running after partial cash-outs, in basis points. */
 const partOf = (bet: { part_bps?: number | null }) => bet.part_bps ?? 10_000;
@@ -86,7 +89,7 @@ const modeOf = (bet: { wallet: string | null }): BetMode => (bet.wallet === "rea
 // ---------- Placing a bet ----------
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const kindOf = (bet: { free_bet_id?: string | null; boost_bps?: number | null }) => ({ free: Boolean(bet.free_bet_id), boosted: (bet.boost_bps ?? 0) > 0 });
+const kindOf = (bet: { free_bet_id?: string | null; boost_bps?: number | null; builder_odds?: number | null }) => ({ free: Boolean(bet.free_bet_id), boosted: (bet.boost_bps ?? 0) > 0, builderOdds: bet.builder_odds ?? null });
 
 /** Has the match kicked off? */
 const started = (f: { starts_at: string }, now = Date.now()) => new Date(f.starts_at).getTime() <= now;
@@ -123,6 +126,11 @@ export type PlaceOptions = {
    * counts towards the balance check. Only before any of the old bet's matches has started.
    */
   replaceBetId?: string | null;
+  /**
+   * Bet Builder: every pick is from the same football match (before kick-off) and the bet is priced as one, from a model fitted
+   * to that match (lib/builder.ts). `odds` is the price the member saw; if it moved, the bet is refused like any odds change.
+   */
+  builder?: { odds: number } | null;
 };
 
 export async function placeBet(userId: string, picks: Pick[], stake: number, audit: AuditFn = noAudit, mode: BetMode = "demo", opts: PlaceOptions = {}): Promise<PlaceResult> {
@@ -164,14 +172,29 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
       const name = `${f.home} v ${f.away}`;
       if (f.status !== "open" || sel.status !== "open") return { ok: false, error: `Betting is closed for ${name}. Remove it and try again.` };
       if (!takingBets(f, now)) return { ok: false, error: `${name} has already started. Remove it and try again.` };
-      if (seen.has(sel.fixture_id)) return { ok: false, error: `You can only have one pick per match (${name}).` };
+      if (seen.has(sel.fixture_id) && !opts.builder) return { ok: false, error: `You can only have one pick per match (${name}).` };
       seen.add(sel.fixture_id);
       if (sel.odds !== p.odds) changed = true;
       legs.push({ sel, label: `${name}: ${pickLabel(sel.market, sel.outcome, f.home, f.away, f.sport)}`, live: started(f, now) });
     }
     if (changed) return { ok: false, oddsChanged: true, error: "The odds changed while you were choosing. Check the new odds and place the bet again." };
 
-    const odds = legs.map((l) => l.sel.odds);
+    let builderOdds: number | null = null;
+    if (opts.builder) {
+      if (seen.size !== 1) return { ok: false, error: "A Bet Builder takes picks from one match only." };
+      const f = fixtures.get([...seen][0]!)!;
+      if (f.sport !== "Football") return { ok: false, error: "Bet Builder is for football matches." };
+      if (started(f, now)) return { ok: false, error: "Bet Builder closes at kick-off." };
+      if (opts.freeBetId) return { ok: false, error: "Free bets can't be used on a Bet Builder." };
+      const all = await listAll<SelectionRow>("selections", [Q.equal("fixture_id", f.$id), Q.equal("status", "open")]);
+      const priced = builderPrice(Object.fromEntries(all.map((x) => [`${x.market}:${x.outcome}`, x.odds])), legs.map((l) => ({ market: l.sel.market, outcome: l.sel.outcome, odds: l.sel.odds })));
+      if ("error" in priced) return { ok: false, error: priced.error };
+      if (priced.odds !== opts.builder.odds) return { ok: false, oddsChanged: true, error: "The Bet Builder price changed. Check the new price and place the bet again." };
+      builderOdds = priced.odds;
+    }
+
+    // A Bet Builder is paid at its own price, as if it were one pick.
+    const odds = builderOdds ? [builderOdds] : legs.map((l) => l.sel.odds);
     let freeBet: Row<FreeBetRow> | null = null;
     if (freeBetId) {
       freeBet = await get<FreeBetRow>("free_bets", freeBetId);
@@ -180,7 +203,7 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
       if (combinedOdds(odds) < freeBet.min_odds) return { ok: false, error: `This free bet needs total odds of at least ${(freeBet.min_odds / 100).toFixed(2)}.` };
       stake = freeBet.amount;
     }
-    const boost = opts.boost && !freeBet ? boostBps(odds) : 0;
+    const boost = opts.boost && !freeBet && !builderOdds ? boostBps(odds) : 0;
     const potential = potentialFor(stake, odds, { free: Boolean(freeBet), boosted: boost > 0 });
     if (potential > limits.maxPayout) {
       return { ok: false, error: `This bet would pay more than the ${naira(limits.maxPayout)} limit. ${freeBet ? "Remove a pick." : "Lower your stake or remove a pick."}` };
@@ -208,7 +231,7 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
       const balance = (await betBalance(spender, mode)) + (replaced?.bet.stake ?? 0);
       if (balance < stake) return { ok: false, error: real ? `Your wallet balance is ${naira(balance)}, which is less than this stake. Add funds first.` : `Your demo balance is ${naira(balance)}, which is less than this stake.` };
     }
-    const insured = !freeBet && !payer ? insuredAmount(stake, odds, opts.insurance) : 0;
+    const insured = !freeBet && !payer && !builderOdds ? insuredAmount(stake, odds, opts.insurance) : 0;
     if (real && (opts.liabilityCap ?? 0) > 0) {
       // A soft cap: it is checked just before the bet is written, so two members betting in the same instant can pass it together.
       const owed = await liabilityBySelection(ids);
@@ -220,7 +243,7 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
     const ref = `BET-${randomBytes(4).toString("hex").toUpperCase()}`;
     const at = nowIso();
     const auditRow = audit(`${opts.replaceBetId ? `edited bet ${opts.replaceBetId} into` : "placed bet"} ${ref}${payer ? ` for customer ${userId}` : ""} · ${legs.length} pick${legs.length > 1 ? "s" : ""} · ${freeBet ? "free bet" : "stake"} ${naira(stake)}${boost ? ` · boost ${boost / 100}%` : ""}${insured ? ` · insured ${naira(insured)}` : ""}${real ? "" : " (demo)"}`, ref);
-    const what = (legs.length > 1 ? `Accumulator, ${legs.length} picks` : legs[0]!.label).slice(0, 280);
+    const what = (builderOdds ? `Bet Builder, ${legs.length} picks` : legs.length > 1 ? `Accumulator, ${legs.length} picks` : legs[0]!.label).slice(0, 280);
     const old = replaced?.bet;
     await transact([
       ...(replaced && old
@@ -248,7 +271,7 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
         : []),
       op.create("bets", betId, {
         wallet: mode, user_id: userId, ref, stake, odds: combinedOdds(odds), potential, legs: legs.length, status: "open", payout: null, settled_at: null, created_at: at,
-        boost_bps: boost || null, free_bet_id: freeBet?.$id ?? null, placed_by: payer, insured: insured || null,
+        boost_bps: boost || null, free_bet_id: freeBet?.$id ?? null, placed_by: payer, insured: insured || null, builder_odds: builderOdds,
       }),
       ...legs.map((l) =>
         op.create("bet_legs", newId(), {
@@ -292,7 +315,8 @@ async function currentOdds(legs: Row<LegRow>[]): Promise<Map<string, number>> {
 
 function quote(bet: BetRow, legs: Row<LegRow>[], current: Map<string, number>, marginPct: number): number | null {
   // A free bet was never the member's money, so it can't be cashed out. The offer never exceeds what the bet could pay.
-  if (bet.status !== "open" || bet.free_bet_id) return null;
+  // A Bet Builder's picks were priced together, so the per-pick cash-out sum would be wrong: no cash-out.
+  if (bet.status !== "open" || bet.free_bet_id || bet.builder_odds) return null;
   const whole = cashOutValue(bet.stake, legs.map((l) => ({ odds: l.odds, status: l.status, current: current.get(l.$id) })), marginPct, bet.potential);
   // After a partial cash-out only part of the bet is still running, so only that part is offered.
   return whole === null ? null : Math.floor((whole * partOf(bet)) / 10_000) || null;
@@ -822,7 +846,7 @@ export async function listBets(userId: string, limit = 50, mode?: BetMode): Prom
     boostBps: b.boost_bps ?? 0, freeBet: Boolean(b.free_bet_id),
     insured: b.insured ?? 0, partBps: partOf(b), cashedPart: b.cashed_part ?? 0, autoCashout: b.auto_cashout ?? null,
     editable:
-      b.status === "open" && !b.free_bet_id && !b.placed_by && !(b.cashed_part ?? 0) &&
+      b.status === "open" && !b.free_bet_id && !b.placed_by && !(b.cashed_part ?? 0) && !b.builder_odds &&
       legs.filter((l) => l.bet_id === b.$id).every((l) => l.status === "open" && fixtures.get(l.fixture_id) !== undefined && !started(fixtures.get(l.fixture_id)!, now)),
     legs: legs.filter((l) => l.bet_id === b.$id).map((l) => ({ label: l.label, odds: l.odds, status: l.status, selectionId: l.selection_id, live: Boolean(l.live) })),
   }));
@@ -894,7 +918,7 @@ export async function leaderboard(mode: BetMode, days = 7, limit = 20): Promise<
 /** A member's own bet ready to edit in the slip: its picks (fixture id → "market:outcome") and stake. Null if it can't be edited. */
 export async function editableBet(userId: string, betId: string): Promise<{ id: string; ref: string; stake: number; picks: Record<string, string> } | null> {
   const bet = await get<BetRow>("bets", betId);
-  if (!bet || bet.user_id !== userId || bet.status !== "open" || bet.free_bet_id || bet.placed_by || (bet.cashed_part ?? 0) > 0) return null;
+  if (!bet || bet.user_id !== userId || bet.status !== "open" || bet.free_bet_id || bet.placed_by || bet.builder_odds || (bet.cashed_part ?? 0) > 0) return null;
   const legs = await listAll<LegRow>("bet_legs", [Q.equal("bet_id", betId)]);
   const fixtures = await getMany<FixtureRow>("fixtures", legs.map((l) => l.fixture_id));
   const now = Date.now();

@@ -220,6 +220,11 @@ export function Sportsbook({
                               Stats
                             </Link>
                           )}
+                          {!forCustomer && f.sport === "Football" && (
+                            <Link href={`/dashboard/match/${f.id}#builder`} prefetch={false} className="rounded-full bg-orange-tint px-2 py-0.5 font-bold text-orange">
+                              Bet Builder
+                            </Link>
+                          )}
                         </span>
                       )}
                     </div>

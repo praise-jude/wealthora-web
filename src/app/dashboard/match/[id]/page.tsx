@@ -4,10 +4,16 @@ import { notFound } from "next/navigation";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { formatOdds, marketLabel, marketsIn, outcomesOf } from "@/lib/betting";
+import { BetBuilder, type BuilderMarket } from "@/components/dashboard/BetBuilder";
+import { LiveTracker } from "@/components/dashboard/LiveTracker";
+import { formatOdds, marketLabel, marketsIn, outcomesOf, parseMarket, pickLabel } from "@/lib/betting";
+import { BUILDER_FAMILIES } from "@/lib/builder";
+import { clockNow } from "@/lib/virtual";
 import { formatDateTime } from "@/lib/format";
 import { get, listAll, Q } from "@/server/appwrite";
 import { requireUser } from "@/server/auth";
+import { betBalance } from "@/server/betting";
+import { betLimits, getSettings } from "@/server/settings";
 import type { FixtureRow, SelectionRow } from "@/server/betting";
 import { isLiveStatus, matchInfo } from "@/server/matchinfo";
 
@@ -17,13 +23,33 @@ export const dynamic = "force-dynamic";
 const icon: Record<string, string> = { Goal: "⚽", Card: "🟨", subst: "🔁", Var: "📺" };
 
 export default async function MatchPage({ params }: PageProps<"/dashboard/match/[id]">) {
-  await requireUser();
+  const user = await requireUser();
   const { id } = await params;
   const f = /^[a-zA-Z0-9]{1,40}$/.test(id) ? await get<FixtureRow & { ext_id?: string | null }>("fixtures", id) : null;
   if (!f) notFound();
   const [sels, info] = await Promise.all([listAll<SelectionRow>("selections", [Q.equal("fixture_id", id)]), matchInfo(f).catch(() => null)]);
   const prices = Object.fromEntries(sels.map((s) => [`${s.market}:${s.outcome}`, s]));
   const live = info ? isLiveStatus(info.status) : false;
+  // Bet Builder: football, real money on, before kick-off, with the match result priced.
+  const cfg = await getSettings();
+  const preMatch = f.status === "open" && new Date(f.starts_at).getTime() > clockNow();
+  const builderMarkets: BuilderMarket[] =
+    f.sport === "Football" && cfg.realBetting && preMatch && prices["1x2:home"]
+      ? marketsIn(Object.keys(prices))
+          .filter((m) => BUILDER_FAMILIES.includes(parseMarket(m)?.family ?? ""))
+          .map((m) => ({
+            market: m,
+            label: marketLabel(m, f.sport),
+            outcomes: outcomesOf(m, f.sport)
+              .filter((o) => prices[`${m}:${o.key}`]?.status === "open")
+              .map((o) => ({ id: prices[`${m}:${o.key}`]!.$id, label: o.label, pick: pickLabel(m, o.key, f.home, f.away, f.sport), odds: prices[`${m}:${o.key}`]!.odds })),
+          }))
+          .filter((m) => m.outcomes.length > 0)
+      : [];
+  const balance = builderMarkets.length ? await betBalance(user.id, "real") : 0;
+  const limits = betLimits(cfg);
+  const possession = info?.stats.find((x) => x.label === "Ball Possession");
+  const homePossession = possession ? Number.parseInt(possession.home, 10) : NaN;
   const score = info?.score.home != null ? `${info.score.home} – ${info.score.away}` : f.status === "settled" ? `${f.home_score} – ${f.away_score}` : f.live_home != null ? `${f.live_home} – ${f.live_away}` : null;
 
   return (
@@ -49,6 +75,21 @@ export default async function MatchPage({ params }: PageProps<"/dashboard/match/
           </Link>
         )}
       </Card>
+
+      {live && info && f.sport === "Football" && (
+        <Card className="flex flex-col gap-2 p-4">
+          <CardTitle>Live tracker</CardTitle>
+          <LiveTracker home={f.home} away={f.away} score={score} elapsed={info.elapsed} status={info.status} events={info.events} possession={Number.isFinite(homePossession) ? homePossession : null} />
+        </Card>
+      )}
+
+      {builderMarkets.length >= 2 && (
+        <Card id="builder" className="flex scroll-mt-4 flex-col gap-3 p-5">
+          <CardTitle>Bet Builder</CardTitle>
+          <p className="m-0 text-sm text-body">Combine picks from this match, like a win and over 2.5 goals, into one bet with one price.</p>
+          <BetBuilder markets={builderMarkets} balance={balance} minStake={limits.minStake} maxStake={limits.maxStake} />
+        </Card>
+      )}
 
       {info && info.events.length > 0 && (
         <Card className="flex flex-col gap-2 p-5">

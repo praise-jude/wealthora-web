@@ -1,0 +1,103 @@
+/**
+ * Bet Builder pricing: several picks from ONE football match in one bet. The picks are not independent ("home win" and "over
+ * 2.5 goals" tend to happen together), so multiplying their odds would be wrong and exploitable. Instead:
+ *  1. fit a scoring model (independent Poisson goals for each team) to the match's own prices: the match result, and the
+ *     2.5 goals line when there is one, with the bookmaker margin taken out;
+ *  2. add up the model's chance of every final score at which ALL the picks win;
+ *  3. price that chance with the Bet Builder margin, never above what the picks would pay as separate odds multiplied.
+ * Only full-time football markets that the final score settles cleanly: result, double chance, totals, both teams to score,
+ * handicap and correct score.
+ */
+import { parseMarket, resolveOutcome } from "./betting.ts";
+
+export const BUILDER_MARGIN = 0.1;
+export const BUILDER_MAX_PICKS = 6;
+export const BUILDER_FAMILIES = ["1x2", "dc", "ou", "btts", "hc", "cs"];
+const MAX_GOALS = 10;
+
+const pois = (l: number, k: number) => {
+  let p = Math.exp(-l);
+  for (let i = 1; i <= k; i++) p *= l / i;
+  return p;
+};
+function grid(lh: number, la: number): number[][] {
+  const g: number[][] = [];
+  for (let i = 0; i <= MAX_GOALS; i++) {
+    g.push([]);
+    for (let j = 0; j <= MAX_GOALS; j++) g[i]!.push(pois(lh, i) * pois(la, j));
+  }
+  return g;
+}
+
+/**
+ * Expected goals (home, away) that best match the prices. `result` = odds x100 for home/draw/away; `ou25` = over/under 2.5
+ * odds x100 if offered. Margins are removed by normalising.
+ */
+export function fitGoals(result: { home: number; draw: number; away: number }, ou25?: { over: number; under: number } | null): { lh: number; la: number } {
+  const norm = (xs: number[]) => {
+    const inv = xs.map((x) => 1 / x);
+    const s = inv.reduce((a, b) => a + b, 0);
+    return inv.map((x) => x / s);
+  };
+  const [ph, pd, pa] = norm([result.home, result.draw, result.away]) as [number, number, number];
+  const po = ou25 ? norm([ou25.over, ou25.under])[0]! : null;
+  const err = (lh: number, la: number) => {
+    const g = grid(lh, la);
+    let h = 0, d = 0, a = 0, over = 0;
+    for (let i = 0; i <= MAX_GOALS; i++)
+      for (let j = 0; j <= MAX_GOALS; j++) {
+        const p = g[i]![j]!;
+        if (i > j) h += p;
+        else if (i === j) d += p;
+        else a += p;
+        if (i + j > 2.5) over += p;
+      }
+    return (h - ph) ** 2 + (d - pd) ** 2 + (a - pa) ** 2 + (po === null ? 0 : (over - po) ** 2);
+  };
+  // Coarse search, then a finer one around the best point.
+  let best = { lh: 1.3, la: 1.1, e: Infinity };
+  for (let lh = 0.15; lh <= 4.01; lh += 0.1)
+    for (let la = 0.15; la <= 4.01; la += 0.1) {
+      const e = err(lh, la);
+      if (e < best.e) best = { lh, la, e };
+    }
+  const c = best;
+  for (let lh = c.lh - 0.1; lh <= c.lh + 0.1; lh += 0.01)
+    for (let la = c.la - 0.1; la <= c.la + 0.1; la += 0.01) {
+      if (lh <= 0.05 || la <= 0.05) continue;
+      const e = err(lh, la);
+      if (e < best.e) best = { lh, la, e };
+    }
+  return { lh: best.lh, la: best.la };
+}
+
+/** The model's chance that every pick wins. */
+export function jointChance(picks: { market: string; outcome: string }[], goals: { lh: number; la: number }): number {
+  const g = grid(goals.lh, goals.la);
+  let p = 0;
+  for (let i = 0; i <= MAX_GOALS; i++)
+    for (let j = 0; j <= MAX_GOALS; j++) if (picks.every((k) => resolveOutcome(k.market, k.outcome, i, j) === "won")) p += g[i]![j]!;
+  return p;
+}
+
+/**
+ * Price a Bet Builder (odds x100), or an error. `prices` = every open price of the match, "market:outcome" → odds x100.
+ * `picks` = the chosen selections with their own odds.
+ */
+export function builderPrice(prices: Record<string, number>, picks: { market: string; outcome: string; odds: number }[]): { odds: number } | { error: string } {
+  if (picks.length < 2) return { error: "Pick at least two selections from this match." };
+  if (picks.length > BUILDER_MAX_PICKS) return { error: `A Bet Builder can have up to ${BUILDER_MAX_PICKS} picks.` };
+  if (new Set(picks.map((p) => p.market)).size !== picks.length) return { error: "Only one pick per market." };
+  if (picks.some((p) => !BUILDER_FAMILIES.includes(parseMarket(p.market)?.family ?? ""))) return { error: "Bet Builder takes full-time result, double chance, goals, both teams to score, handicap and correct score picks." };
+  const home = prices["1x2:home"], draw = prices["1x2:draw"], away = prices["1x2:away"];
+  if (!home || !draw || !away) return { error: "Bet Builder needs the match result market." };
+  const ou = prices["ou25:over"] && prices["ou25:under"] ? { over: prices["ou25:over"]!, under: prices["ou25:under"]! } : null;
+  const goals = fitGoals({ home, draw, away }, ou);
+  const p = jointChance(picks, goals);
+  if (p < 0.002) return { error: "These picks can't all win together (or almost never do). Change one of them." };
+  const fair = Math.floor(100 / (p * (1 + BUILDER_MARGIN)));
+  // Never pay more than the same picks as separate odds multiplied.
+  const product = picks.reduce((acc, k) => acc * (k.odds / 100), 1) * 100;
+  const odds = Math.max(101, Math.min(fair, Math.floor(product), 100_000));
+  return { odds };
+}
