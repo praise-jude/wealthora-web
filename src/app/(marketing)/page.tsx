@@ -33,6 +33,8 @@ import { formatDateTime } from "@/lib/format";
 import { listOpenFixtures } from "@/server/betting";
 import { getCurrentUser } from "@/server/auth";
 import { listTips } from "@/server/tips";
+import { currentRound } from "@/server/predict";
+import { PredictPromo } from "@/components/landing/PredictPromo";
 import { TipsStrip } from "@/components/TipsStrip";
 import { paystackEnabled } from "@/server/paystack";
 
@@ -63,7 +65,7 @@ const section = "px-[clamp(20px,4vw,80px)] py-[clamp(56px,8vw,96px)]";
 const h2 = "m-0 text-[clamp(28px,3.5vw,40px)] font-extrabold leading-tight";
 
 export default async function LandingPage() {
-  const [open, tips, viewer] = await Promise.all([listOpenFixtures().catch(() => []), listTips(3).catch(() => []), getCurrentUser().catch(() => null)]);
+  const [open, tips, viewer, round] = await Promise.all([listOpenFixtures().catch(() => []), listTips(3).catch(() => []), getCurrentUser().catch(() => null), currentRound().catch(() => null)]);
   const fixtures = open.slice(0, 6);
   const openBySport = (sport: string) => open.filter((f) => f.sport === sport).length;
   const lead = fixtures[0];
@@ -203,6 +205,8 @@ export default async function LandingPage() {
           </div>
         </section>
       )}
+
+      {round?.editable && <PredictPromo round={round} signedIn={Boolean(viewer)} />}
 
       {/* How it works */}
       <section id="how" className={`${section} scroll-mt-16`}>
