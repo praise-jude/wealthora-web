@@ -122,3 +122,14 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Data saver (cookie "lite"): photos inside the page are hidden and nothing animates. Logos in the header stay. */
+[data-lite] main img {
+  display: none !important;
+}
+[data-lite] *,
+[data-lite] *::before,
+[data-lite] *::after {
+  animation: none !important;
+  transition: none !important;
+}

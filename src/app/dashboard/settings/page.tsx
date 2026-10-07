@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { DataSaverToggle } from "@/components/DataSaver";
+import { isLite } from "@/server/lite";
 import { FaBell, FaLock, FaShieldHalved } from "react-icons/fa6";
 import { AlertsCard } from "@/components/dashboard/AlertsCard";
 import { TwoStepCard } from "@/components/dashboard/TwoStepCard";
@@ -23,10 +25,15 @@ export default async function SettingsPage({ searchParams }: PageProps<"/dashboa
     get<{ notify_email: boolean | null; notify_sms: boolean | null }>("users", user.id),
     vapidKeys().catch(() => null),
   ]);
+  const lite = await isLite();
 
   return (
     <>
       <h1 className="m-0 text-2xl font-extrabold">Settings</h1>
+      <Card className="flex flex-col gap-2 p-[22px]">
+        <CardTitle>Data saver</CardTitle>
+        <DataSaverToggle on={lite} />
+      </Card>
       {twostep === "required" && !two.on && (
         <p role="alert" className="m-0 rounded-lg border border-peach bg-orange-tint px-4 py-3 text-sm text-body">
           <strong>Set up two-step login to open the Admin Centre.</strong> This platform requires it for every admin account. It takes about two minutes.

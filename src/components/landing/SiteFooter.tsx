@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { FaEnvelope, FaWhatsapp } from "react-icons/fa6";
+import { DataSaverToggle } from "@/components/DataSaver";
 import { formatPhone, site, whatsappUrl } from "@/lib/site";
+import { isLite } from "@/server/lite";
 
 const links = [
   { href: "/help", label: "Help centre" },
@@ -11,7 +13,8 @@ const links = [
   { href: "/legal/kyc-policy", label: "KYC policy" },
 ];
 
-export function SiteFooter() {
+export async function SiteFooter() {
+  const lite = await isLite();
   return (
     <footer className="bg-gray-950 px-[clamp(20px,4vw,80px)] py-7 text-[13px] text-gray-400">
       <div className="mx-auto flex max-w-[1200px] flex-col gap-5">
@@ -25,6 +28,9 @@ export function SiteFooter() {
             <FaWhatsapp className="text-orange" aria-hidden />
             WhatsApp {formatPhone(site.supportWhatsapp)}
           </a>
+          <span className="ml-auto text-gray-300">
+            <DataSaverToggle on={lite} compact />
+          </span>
         </div>
         <div className="flex flex-wrap justify-between gap-4 border-t border-white/8 pt-5">
           <span>© {new Date().getFullYear()} Wealthora Bet. 18+ only. Betting can be addictive. Please bet responsibly.</span>

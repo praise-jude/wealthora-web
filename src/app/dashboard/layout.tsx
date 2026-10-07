@@ -12,6 +12,7 @@ import { requireUser } from "@/server/auth";
 import { pendingPairingsFor } from "@/server/queries/bank";
 import { getHasUnread } from "@/server/queries/dashboard";
 import { isAdminRole } from "@/server/rbac";
+import { isLite } from "@/server/lite";
 
 export const metadata: Metadata = {
   title: { default: "Dashboard", template: "%s · Wealthora Bet" },
@@ -20,11 +21,11 @@ export const metadata: Metadata = {
 
 export default async function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
   const user = await requireUser();
-  const [unread, pairings] = await Promise.all([getHasUnread(user.id), pendingPairingsFor(user).catch(() => [])]);
+  const [unread, pairings, lite] = await Promise.all([getHasUnread(user.id), pendingPairingsFor(user).catch(() => []), isLite()]);
 
   return (
-    <div className="flex min-h-dvh bg-page">
-      <LivePulse />
+    <div data-lite={lite || undefined} className="flex min-h-dvh bg-page">
+      <LivePulse every={lite ? 60_000 : 10_000} />
       <PairingPrompt pairings={pairings} />
       <SupportChat />
       <DashboardSidebar />
