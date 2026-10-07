@@ -205,6 +205,16 @@ export const tables: Record<string, TableDef> = {
     columns: [s("user_id", 40, true), i("round", true), i("stake", true), i("auto"), s("status", 10, true), i("cashout"), i("payout"), s("ref", 40, true), d("created_at", true), d("settled_at")],
     indexes: [k("user_id"), k("round"), k("status"), u("ref")],
   },
+  // Instant games (Dice, Plinko, Wheel), real money only. Settled the moment they are played. params/result are JSON.
+  game_bets: {
+    columns: [s("user_id", 40, true), s("game", 10, true), i("stake", true), t("params", true), t("result", true), i("mult", true), i("payout", true), s("ref", 40, true), d("created_at", true)],
+    indexes: [k("user_id"), k("game"), k("created_at"), u("ref")],
+  },
+  // Mines games. mines_at = JSON tile numbers of the mines, never sent to the browser while the game is open. revealed = JSON safe tiles.
+  mines_games: {
+    columns: [s("user_id", 40, true), i("stake", true), i("mines", true), t("mines_at", true), t("revealed", true), s("status", 10, true), i("mult"), i("payout"), s("ref", 40, true), d("created_at", true), d("settled_at")],
+    indexes: [k("user_id"), k("status"), k("created_at"), u("ref")],
+  },
   // Days a member opened the dashboard (for streaks). Row id = ud + user id + YYYYMMDD.
   user_days: { columns: [s("user_id", 40, true), s("day", 10, true), d("created_at", true)], indexes: [k("user_id"), k("day")] },
   // Mission rewards claimed. Row id = mc + user id + mission + period, so each can be claimed once per day or week.

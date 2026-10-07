@@ -1,0 +1,85 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { FaBomb, FaCircleDot, FaDice, FaFutbol, FaRocket, FaSpinner } from "react-icons/fa6";
+import { Card, CardTitle } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { K } from "@/lib/betting";
+import { formatDateTime, formatMoney } from "@/lib/format";
+import { formatMult } from "@/lib/games";
+import { requireUser } from "@/server/auth";
+import { gameHistory } from "@/server/games";
+import { getSettings } from "@/server/settings";
+
+export const metadata: Metadata = { title: "Games" };
+export const dynamic = "force-dynamic";
+
+const money = (kobo: number) => formatMoney(kobo / K, "NGN", 2);
+
+const LIST: { href: string; name: string; blurb: string; icon: ReactNode; tag: string }[] = [
+  { href: "/dashboard/rocket", name: "Rocket", blurb: "Cash out before the rocket flies away. Up to 1000x.", icon: <FaRocket />, tag: "Live rounds" },
+  { href: "/dashboard/games/mines", name: "Mines", blurb: "Find the gems, dodge the mines, cash out any time.", icon: <FaBomb />, tag: "Up to 24x+" },
+  { href: "/dashboard/games/plinko", name: "Plinko", blurb: "Drop the ball and watch it bounce to a multiplier.", icon: <FaCircleDot />, tag: "Up to 5.6x" },
+  { href: "/dashboard/games/dice", name: "Dice", blurb: "Pick your chance: roll over or under your number.", icon: <FaDice />, tag: "Up to 48.5x" },
+  { href: "/dashboard/games/wheel", name: "Wheel", blurb: "Spin the wheel for up to 6x your stake.", icon: <FaSpinner />, tag: "Up to 6x" },
+  { href: "/dashboard/virtual", name: "Virtual Football", blurb: "A new round of 8 matches every 3 minutes.", icon: <FaFutbol />, tag: "Every 3 min" },
+];
+const NAMES: Record<string, string> = { dice: "Dice", plinko: "Plinko", wheel: "Wheel", mines: "Mines" };
+
+export default async function GamesPage() {
+  const user = await requireUser();
+  const cfg = await getSettings();
+  if (!cfg.realBetting || !cfg.virtualReal)
+    return (
+      <>
+        <h1 className="m-0 text-2xl font-extrabold">Games</h1>
+        <EmptyState icon={<FaDice />} title="Games are coming soon" body="Rocket, Mines, Plinko, Dice and Wheel open here soon. Check back shortly." />
+      </>
+    );
+  const history = await gameHistory(user.id, 15);
+
+  return (
+    <>
+      <div className="flex flex-col gap-1">
+        <h1 className="m-0 text-2xl font-extrabold">Games</h1>
+        <p className="m-0 max-w-2xl text-sm leading-relaxed text-body">Quick games with real money, played in seconds. Set your limits under Settings → Responsible gambling. 18+ only.</p>
+      </div>
+      <section aria-label="Games" className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-3">
+        {LIST.map((g) => (
+          <Link key={g.href} href={g.href} prefetch={false} className="group flex flex-col gap-2 rounded-2xl bg-black p-5 text-white no-underline shadow-card hover:ring-2 hover:ring-orange">
+            <span className="flex items-center justify-between">
+              <span className="text-3xl text-orange">{g.icon}</span>
+              <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold">{g.tag}</span>
+            </span>
+            <span className="text-lg font-extrabold">{g.name}</span>
+            <span className="text-sm text-gray-300">{g.blurb}</span>
+            <span className="mt-1 text-sm font-bold text-orange group-hover:underline">Play now →</span>
+          </Link>
+        ))}
+      </section>
+      <Card className="flex flex-col gap-3 p-5">
+        <CardTitle>My recent games</CardTitle>
+        {history.length === 0 ? (
+          <p className="m-0 text-sm text-muted">No games played yet.</p>
+        ) : (
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            {history.map((h) => (
+              <li key={h.ref} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-field p-3 text-sm">
+                <span className="flex flex-col">
+                  <span className="font-semibold">
+                    {NAMES[h.game]} <span className="text-xs font-normal text-muted">· {h.detail}</span>
+                  </span>
+                  <span className="text-xs text-muted">
+                    {h.ref} · {formatDateTime(h.createdAt)} · stake {money(h.stake)}
+                  </span>
+                </span>
+                <StatusBadge tone={h.payout > 0 ? "success" : "danger"}>{h.payout > 0 ? `Won ${money(h.payout)} · ${formatMult(h.mult)}` : "Lost"}</StatusBadge>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </>
+  );
+}
