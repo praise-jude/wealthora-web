@@ -2,13 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { formatMoney } from "@/lib/format";
-import { CASHOUT_PORTIONS, K } from "@/lib/betting";
+import { CASHOUT_PORTIONS, combinedOdds, K } from "@/lib/betting";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireAgent, requireUser } from "@/server/auth";
 import { findCustomer } from "@/server/shop";
 import { cashOut, createBooking, loadBooking, placeBet, setAutoCashOut, type Pick } from "@/server/betting";
 import { betLimits, getSettings } from "@/server/settings";
 import { shareBet } from "@/server/shares";
+import { notifyFollowers } from "@/server/tipsters";
 
 export type BetState = { error?: string; success?: string; oddsChanged?: boolean } | undefined;
 
@@ -76,6 +77,8 @@ export async function placeBetAction(_prev: BetState, form: FormData): Promise<B
   if (!r.ok) return { error: r.error, oddsChanged: r.oddsChanged };
 
   refresh();
+  // Followers of a public tipster hear about the new bet.
+  if (!customer) void notifyFollowers(user.id, r.ref, picks.length, combinedOdds(picks.map((p) => p.odds)));
   if (customer) revalidatePath("/agent", "layout");
   const pays = formatMoney(r.potential / K, "NGN", 2);
   if (customer) return { success: `Bet placed for ${customer.name}. Reference ${r.ref}. If it wins, ${pays} is paid into their wallet${real ? "" : " (demo)"}.` };

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FaBolt, FaGift, FaXmark } from "react-icons/fa6";
 import { createBookingAction, loadBookingAction, placeBetAction, type BetState } from "@/app/actions/bets";
+import { FavStar } from "@/components/dashboard/SocialButtons";
 import { cn } from "@/components/ui/cn";
 import { BOOST_MIN_ODDS, BOOST_TABLE, boostBps, combinedOdds, featuredMarkets, formatOdds, K, marketLabel, marketsIn, MAX_LEGS, outcomesOf, pickLabel, potentialFor, type BetLimits } from "@/lib/betting";
 import { formatMoney } from "@/lib/format";
@@ -30,8 +31,10 @@ const small = "h-8 rounded-md border border-line px-3 text-xs font-semibold text
  * always come from the latest data, so after an odds change the slip shows (and sends) the new price. The server decides.
  */
 export function Sportsbook({
-  fixtures, balance, real, limits, boost, freeBets, initialCode, forCustomer, edit, insurance,
+  fixtures, balance, real, limits, boost, freeBets, initialCode, forCustomer, edit, insurance, favourites,
 }: {
+  /** The member's starred teams and leagues (search and "Favourites only" use them). */
+  favourites?: { teams: string[]; leagues: string[] };
   fixtures: SportsFixture[]; balance: number; real: boolean; limits: BetLimits; boost: boolean; freeBets: SlipFreeBet[]; initialCode?: string;
   /** Edit Bet: one of the member's open bets loaded into the slip; placing it replaces that bet. */
   edit?: { betId: string; ref: string; stake: number; picks: Record<string, string> };
@@ -53,6 +56,16 @@ export function Sportsbook({
   const [bookingBusy, setBookingBusy] = useState(false);
   const loadedInitial = useRef(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [query, setQuery] = useState("");
+  const [favOnly, setFavOnly] = useState(false);
+  const favTeams = new Set(favourites?.teams ?? []);
+  const favLeagues = new Set(favourites?.leagues ?? []);
+  const q = query.trim().toLowerCase();
+  const shownFixtures = fixtures.filter(
+    (f) =>
+      (!q || `${f.home} ${f.away} ${f.league} ${f.sport}`.toLowerCase().includes(q)) &&
+      (!favOnly || favTeams.has(f.home) || favTeams.has(f.away) || favLeagues.has(f.league) || Boolean(picked[f.id])),
+  );
 
   const anyLive = fixtures.some((f) => f.live);
   // Live odds move during a match: keep the page fresh while a live match is listed and the tab is in view.
@@ -148,23 +161,46 @@ export function Sportsbook({
     setBooking(r?.code ? { made: r.code } : { error: r?.error ?? "Couldn't make a booking code. Try again." });
   }
 
-  const leagues = [...new Set(fixtures.map((f) => `${f.sport} · ${f.league}`))];
+  const leagues = [...new Set(shownFixtures.map((f) => `${f.sport} · ${f.league}`))];
   const shareLink = booking?.made && typeof window !== "undefined" ? `${window.location.origin}/dashboard/sports?code=${booking.made}` : "";
 
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div className="flex min-w-0 flex-col gap-5">
+        {favourites && (
+          <div className="flex flex-wrap items-center gap-3">
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search a team or league"
+              aria-label="Search a team or league"
+              className="h-10 min-w-0 flex-1 basis-56 rounded-lg border border-line bg-field px-3 text-sm text-ink placeholder:text-muted focus:border-orange focus:outline-none"
+            />
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={favOnly} onChange={(e) => setFavOnly(e.target.checked)} className="size-4 accent-orange" />
+              Favourites only
+            </label>
+          </div>
+        )}
+        {leagues.length === 0 && <p className="m-0 rounded-lg border border-dashed border-line px-4 py-8 text-center text-sm text-muted">No matches found. {favOnly ? "Star teams or leagues to see them here." : "Try another search."}</p>}
         {leagues.map((league) => (
           <section key={league} aria-label={league} className="overflow-hidden rounded-lg border border-line bg-card">
-            <h2 className="m-0 border-b border-line bg-field px-4 py-2.5 text-[13px] font-bold uppercase tracking-wide text-muted">{league}</h2>
+            <h2 className="m-0 flex items-center justify-between gap-2 border-b border-line bg-field px-4 py-2.5 text-[13px] font-bold uppercase tracking-wide text-muted">
+              {league}
+              {favourites && <FavStar kind="league" name={league.split(" · ").slice(1).join(" · ")} on={favLeagues.has(league.split(" · ").slice(1).join(" · "))} />}
+            </h2>
             <ul className="m-0 list-none p-0">
-              {fixtures
+              {shownFixtures
                 .filter((f) => `${f.sport} · ${f.league}` === league)
                 .map((f) => (
                   <li key={f.id} className="flex flex-col gap-3 border-t border-line-soft p-4 first:border-t-0">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                      <span className="text-[15px] font-bold">
-                        {f.home} <span className="font-normal text-muted">v</span> {f.away}
+                      <span className="flex flex-wrap items-center gap-1 text-[15px] font-bold">
+                        {f.home}
+                        {favourites && <FavStar kind="team" name={f.home} on={favTeams.has(f.home)} />}
+                        <span className="font-normal text-muted">v</span> {f.away}
+                        {favourites && <FavStar kind="team" name={f.away} on={favTeams.has(f.away)} />}
                       </span>
                       {f.live ? (
                         <span className="flex items-center gap-2 text-xs font-bold text-danger">

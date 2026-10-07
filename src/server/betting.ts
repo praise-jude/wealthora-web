@@ -23,6 +23,7 @@ import {
 } from "../lib/betting.ts";
 import { rgBetBlock } from "./rg.ts";
 import { freeBetOps } from "./promos.ts";
+import { notifyFavourites } from "./favourites.ts";
 
 export type FixtureRow = {
   sport: string; league: string; home: string; away: string; starts_at: string; status: string;
@@ -498,6 +499,7 @@ export async function createFixture(f: NewFixture, audit: AuditFn = noAudit): Pr
   const a = audit(`created fixture ${f.home} v ${f.away} (${f.league})`, id);
   if (a) ops.push(a);
   await transact(ops);
+  await notifyFavourites({ home: f.home, away: f.away, league: f.league, startsAt: f.startsAt });
   return id;
 }
 

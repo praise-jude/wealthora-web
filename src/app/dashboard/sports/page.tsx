@@ -3,6 +3,7 @@ import { FaFutbol } from "react-icons/fa6";
 import { RgNotice } from "@/components/dashboard/RgNotice";
 import { TipsStrip } from "@/components/TipsStrip";
 import { listTips } from "@/server/tips";
+import { listFavourites } from "@/server/favourites";
 import { Sportsbook } from "@/components/dashboard/Sportsbook";
 import { ButtonLink } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -20,7 +21,7 @@ export default async function SportsPage({ searchParams }: PageProps<"/dashboard
   const { code, edit } = await searchParams;
   const cfg = await getSettings();
   const real = cfg.realBetting;
-  const [fixtures, balance, freeBets, rg, tips] = await Promise.all([listOpenFixtures(), betBalance(user.id, real ? "real" : "demo"), listFreeBets(user.id), getRg(user.id), listTips(3)]);
+  const [fixtures, balance, freeBets, rg, tips, favourites] = await Promise.all([listOpenFixtures(), betBalance(user.id, real ? "real" : "demo"), listFreeBets(user.id), getRg(user.id), listTips(3), listFavourites(user.id)]);
   // Edit Bet: the member's own open bet, loaded into the slip.
   const editing = typeof edit === "string" && /^[a-zA-Z0-9]{1,40}$/.test(edit) ? await editableBet(user.id, edit) : null;
   const initialCode = typeof code === "string" && BOOKING_RE.test(code.toUpperCase()) ? code.toUpperCase() : undefined;
@@ -51,6 +52,7 @@ export default async function SportsPage({ searchParams }: PageProps<"/dashboard
           real={real}
           limits={betLimits(cfg)}
           boost={cfg.accaBoost}
+          favourites={favourites}
           edit={editing ? { betId: editing.id, ref: editing.ref, stake: editing.stake, picks: editing.picks } : undefined}
           insurance={cfg.accaInsurance ? { minLegs: cfg.insuranceMinLegs, cap: cfg.insuranceCap * 100 } : null}
           initialCode={initialCode}

@@ -25,7 +25,9 @@ export const tables: Record<string, TableDef> = {
       // agent_sales_bps: commission on the stakes of bets the agent places at their own counter. registered_by: the agent who opened this account for a customer.
       b("agent"), i("agent_bps"), i("agent_sales_bps"), s("registered_by", 40),
       // Which alerts the member asked for besides the in-app ones.
-      b("notify_email"), b("notify_sms")],
+      b("notify_email"), b("notify_sms"),
+      // Public tipster: others can see this member's bets (never stakes), follow and copy them.
+      b("tipster")],
     indexes: [u("email"), u("referral_code"), k("referred_by"), k("role"), k("phone"), k("created_at")],
   },
   // Row id = SHA-256 of the cookie token, so the raw token is never stored.
@@ -196,6 +198,10 @@ export const tables: Record<string, TableDef> = {
   user_days: { columns: [s("user_id", 40, true), s("day", 10, true), d("created_at", true)], indexes: [k("user_id"), k("day")] },
   // Mission rewards claimed. Row id = mc + user id + mission + period, so each can be claimed once per day or week.
   mission_claims: { columns: [s("user_id", 40, true), s("mission", 20, true), s("period", 10, true), i("reward", true), s("wallet", 10, true), d("created_at", true)], indexes: [k("user_id"), k("created_at")] },
+  // A member following a tipster. Row id = fl + follower id + tipster id.
+  follows: { columns: [s("follower_id", 40, true), s("tipster_id", 40, true), d("created_at", true)], indexes: [k("follower_id"), k("tipster_id")] },
+  // A member's favourite teams and leagues. kind: team | league. Row id = fv + user id + hash of kind and name.
+  favourites: { columns: [s("user_id", 40, true), s("kind", 10, true), s("name", 100, true), d("created_at", true)], indexes: [k("user_id"), k("name")] },
   // Featured picks an admin puts on the home and Sports pages ("Bet of the day", "Weekend 5-fold"). code = the booking code holding the picks.
   tips: { columns: [s("title", 80, true), s("note", 200), s("code", 10, true), b("active"), s("created_by", 40), d("created_at", true)], indexes: [k("active"), k("created_at")] },
   // A member sharing one of their bets. Row id = random share id (the public link /share/<id>). amounts: stake and winnings are shown.
