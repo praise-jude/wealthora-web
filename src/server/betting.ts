@@ -810,8 +810,9 @@ export type BetView = {
   legs: { label: string; odds: number; status: string; selectionId: string; live: boolean }[];
 };
 
-export async function listBets(userId: string, limit = 50): Promise<BetView[]> {
-  const { rows } = await list<BetRow>("bets", [Q.equal("user_id", userId), Q.desc("created_at"), Q.limit(limit)]);
+/** A member's bets, newest first. With mode "real", old demo (play-money) bets are left out. */
+export async function listBets(userId: string, limit = 50, mode?: BetMode): Promise<BetView[]> {
+  const { rows } = await list<BetRow>("bets", [Q.equal("user_id", userId), ...(mode === "real" ? [Q.equal("wallet", "real")] : []), Q.desc("created_at"), Q.limit(limit)]);
   const legs = rows.length ? await listAll<LegRow>("bet_legs", [Q.equal("bet_id", rows.map((b) => b.$id)), Q.asc("created_at")]) : [];
   const openLegs = legs.filter((l) => l.status === "open");
   const fixtures = await getMany<FixtureRow>("fixtures", openLegs.map((l) => l.fixture_id));

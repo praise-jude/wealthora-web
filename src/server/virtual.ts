@@ -128,8 +128,9 @@ export async function settleVirtual(userId: string, now = Date.now()): Promise<n
 export type VBetView = { id: string; ref: string; round: number; demo: boolean; stake: number; odds: number; potential: number; status: string; payout: number | null; createdAt: string; picks: { label: string; match: string; odds: number; won: boolean | null }[] };
 
 /** A member's latest Virtual Football bets, newest first, with each pick ticked or crossed once its round has finished. */
-export async function listVirtualBets(userId: string, limit = 15): Promise<VBetView[]> {
-  const { rows } = await list<VBetRow>("virtual_bets", [Q.equal("user_id", userId), Q.desc("created_at"), Q.limit(limit)]);
+/** A member's virtual bets, newest first. With mode "real", old play-money bets are left out. */
+export async function listVirtualBets(userId: string, limit = 15, mode?: BetMode): Promise<VBetView[]> {
+  const { rows } = await list<VBetRow>("virtual_bets", [Q.equal("user_id", userId), ...(mode === "real" ? [Q.equal("wallet", "real")] : []), Q.desc("created_at"), Q.limit(limit)]);
   const now = Date.now();
   const results = new Map<number, VResult[] | null>();
   for (const r of new Set(rows.map((b) => b.round))) results.set(r, now >= settlesAt(r) ? await resultsFor(r, now) : null);

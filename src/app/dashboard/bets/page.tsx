@@ -28,7 +28,7 @@ export default async function BetsPage() {
   const user = await requireUser();
   const cfg = await getSettings();
   const real = cfg.realBetting;
-  const [bets, balance, offers] = await Promise.all([listBets(user.id), betBalance(user.id, real ? "real" : "demo"), cfg.cashOut ? cashOutQuotes(user.id, cfg.cashOutMargin) : Promise.resolve({} as Record<string, number>)]);
+  const [bets, balance, offers] = await Promise.all([listBets(user.id, 50, real ? "real" : "demo"), betBalance(user.id, real ? "real" : "demo"), cfg.cashOut ? cashOutQuotes(user.id, cfg.cashOutMargin) : Promise.resolve({} as Record<string, number>)]);
   const open = bets.filter((b) => b.status === "open");
 
   return (

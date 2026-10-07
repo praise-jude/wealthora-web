@@ -24,7 +24,7 @@ export default async function VirtualPage() {
   const real = cfg.realBetting && cfg.virtualReal;
   const now = clockNow();
   const round = roundAt(now);
-  const [balance, bets, rg, played] = await Promise.all([betBalance(user.id, real ? "real" : "demo"), listVirtualBets(user.id), getRg(user.id), resultsFor(round - 1, now)]);
+  const [balance, bets, rg, played] = await Promise.all([betBalance(user.id, real ? "real" : "demo"), listVirtualBets(user.id, 15, real ? "real" : "demo"), getRg(user.id), resultsFor(round - 1, now)]);
   const prev = matchesFor(round - 1);
 
   return (

@@ -45,7 +45,7 @@ export default async function DashboardPage() {
   // Counts towards the streak mission.
   await markVisit(user.id).catch(() => {});
   const real = (await getSettings()).realBetting;
-  const [d, demo, bets, rg, freeBets] = await Promise.all([getDashboardData(user), real ? Promise.resolve(0) : playBalance(user.id), listBets(user.id, 50), getRg(user.id), listFreeBets(user.id)]);
+  const [d, demo, bets, rg, freeBets] = await Promise.all([getDashboardData(user), real ? Promise.resolve(0) : playBalance(user.id), listBets(user.id, 50, real ? "real" : "demo"), getRg(user.id), listFreeBets(user.id)]);
   const freeReady = freeBets.filter((f) => f.status === "available");
   const openBets = bets.filter((b) => b.status === "open");
   const cur = d.currency;
