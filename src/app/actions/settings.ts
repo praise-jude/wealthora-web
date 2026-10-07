@@ -40,13 +40,15 @@ export async function saveSettings(_prev: SettingsState, form: FormData): Promis
     const next = form.get(key) === "on";
     if (next !== current[key]) changes.push({ key, label, from: current[key] ? on : off, to: next ? on : off, value: String(next) });
   };
-  if (form.get("realBetting") === "on" && !current.realBetting) {
-    if (form.get("realBettingConfirm") !== "on") return { error: "Tick the box confirming you hold the betting licence needed to take real-money bets." };
-    // Real stakes can't be taken on made-up matches: any demo fixture still open is cancelled first (demo stakes go back as play money).
+  let demoCancelled = 0;
+  if (form.get("realBetting") === "on") {
+    if (!current.realBetting && form.get("realBettingConfirm") !== "on") return { error: "Tick the box confirming you hold the betting licence needed to take real-money bets." };
+    // Real stakes can't be taken on made-up matches: any demo fixture still open is cancelled (demo stakes go back as play money).
     const ip = await clientIp();
     for (const f of await openDemoFixtures()) {
       const r = await voidFixture(f.$id, (action, target) => auditOp({ actor: admin, action: `${action} · switching to real money`, target, ip }));
       if (!r.ok) return { error: `Couldn't cancel the demo fixture ${f.home} v ${f.away}: ${r.error}` };
+      demoCancelled++;
     }
   }
   flagChange("realBetting", "Real-money betting", "ON", "off");
@@ -85,7 +87,13 @@ export async function saveSettings(_prev: SettingsState, form: FormData): Promis
   if (next("minStake") > next("maxStake")) return { error: "The minimum stake can't be higher than the maximum stake." };
   if (next("maxPayout") < next("minStake")) return { error: "The maximum payout can't be lower than the minimum stake." };
 
-  if (changes.length === 0) return { success: "Nothing changed." };
+  const demoNote = demoCancelled ? ` ${demoCancelled} demo fixture${demoCancelled === 1 ? "" : "s"} cancelled.` : "";
+  if (demoCancelled) {
+    revalidatePath("/");
+    revalidatePath("/dashboard", "layout");
+    revalidatePath("/admin", "layout");
+  }
+  if (changes.length === 0) return { success: demoCancelled ? `Rules unchanged.${demoNote}` : "Nothing changed." };
 
   const now = nowIso();
   const ops: Op[] = [];
@@ -106,7 +114,7 @@ export async function saveSettings(_prev: SettingsState, form: FormData): Promis
   revalidatePath("/admin", "layout");
   revalidatePath("/dashboard", "layout");
   revalidatePath("/");
-  return { success: `Saved ${changes.length} change${changes.length > 1 ? "s" : ""}. The new rules apply immediately.` };
+  return { success: `Saved ${changes.length} change${changes.length > 1 ? "s" : ""}. The new rules apply immediately.${demoNote}` };
 }
 
 

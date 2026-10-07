@@ -93,7 +93,9 @@ const started = (f: { starts_at: string }, now = Date.now()) => new Date(f.start
 /** Live betting is on for this fixture and its window after kick-off hasn't run out. */
 const liveNow = (f: FixtureRow, now = Date.now()) => Boolean(f.in_play) && started(f, now) && now < new Date(f.starts_at).getTime() + LIVE_WINDOW_MIN * 60_000;
 /** Can a bet be taken on this fixture right now? Open, and either not started yet or being played with live betting on. */
-export const takingBets = (f: FixtureRow, now = Date.now()) => f.status === "open" && (!started(f, now) || liveNow(f, now));
+/** Made-up practice fixtures from the demo days ("Demo …" leagues). The site runs on real money, so they never take bets. */
+export const isDemoFixture = (f: { league: string }) => f.league.startsWith("Demo ");
+export const takingBets = (f: FixtureRow, now = Date.now()) => f.status === "open" && !isDemoFixture(f) && (!started(f, now) || liveNow(f, now));
 
 export type Pick = { selectionId: string; odds: number };
 export type PlaceResult = { ok: true; ref: string; potential: number; boostBps: number; insured: number } | { ok: false; error: string; oddsChanged?: boolean };
@@ -741,7 +743,7 @@ export async function finishSettlement(fixtureId: string): Promise<AdminResult> 
 /** Demo fixtures (made-up teams in "Demo …" leagues) still open. They must be cancelled before real money is switched on. */
 export async function openDemoFixtures(): Promise<Row<FixtureRow>[]> {
   const rows = await listAll<FixtureRow>("fixtures", [Q.equal("status", ["open", "closed"])]);
-  return rows.filter((f) => f.league.startsWith("Demo "));
+  return rows.filter(isDemoFixture);
 }
 
 /** What the house would owe if every open real-money bet won. Shown to admins. */
