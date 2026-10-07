@@ -1,6 +1,7 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
+import { sendPayout } from "@/server/payouts";
 import { revalidatePath } from "next/cache";
 import { formatMoney } from "@/lib/format";
 import type { Risk, WithdrawalStatus } from "@/lib/types";
@@ -35,7 +36,7 @@ export async function decideWithdrawal(form: FormData): Promise<DecisionResult> 
   if (reason.length > 500) return { ok: false, error: "Reason is too long (500 characters max)." };
   const ip = await clientIp();
 
-  return withLock(`wdr:${id}`, async (): Promise<DecisionResult> => {
+  const decided = await withLock(`wdr:${id}`, async (): Promise<DecisionResult> => {
     const w = await get<WRow>("withdrawals", id);
     if (!w) return { ok: false, error: "Withdrawal not found." };
     if (w.status !== "pending_review" && w.status !== "awaiting_second_approval") return { ok: false, error: `This withdrawal was already ${w.status.replace("_", " ")}.` };
@@ -88,6 +89,28 @@ export async function decideWithdrawal(form: FormData): Promise<DecisionResult> 
     revalidatePath("/admin", "layout");
     return result;
   });
+  // Instant payouts: a fully approved bank withdrawal up to the limit goes straight out through Paystack.
+  if (decided.ok && decided.status === "approved") {
+    const cfg = await getSettings();
+    const w = await get<{ amount: number }>("withdrawals", id);
+    if (cfg.instantPayouts && w && w.amount <= cfg.instantPayoutMax * K) {
+      const sent = await sendPayout(id, null, (action, target) => auditOp({ actor: null, action: `instant payout: ${action}`, target }));
+      return { ...decided, message: sent.ok ? "Approved and sent through Paystack" : `Approved. Instant payout didn't go: ${sent.error}` };
+    }
+  }
+  return decided;
+}
+
+/** Send an approved bank withdrawal through Paystack (Pay now). */
+export async function sendPayoutAction(id: string): Promise<SettleResult> {
+  const admin = await requireAdmin("withdrawals.review");
+  if (!/^[a-zA-Z0-9]{1,36}$/.test(String(id))) return { ok: false, error: "Invalid request." };
+  const w = await get<{ user_id: string }>("withdrawals", id);
+  if (w?.user_id === admin.id) return { ok: false, error: "You can't pay out your own withdrawal." };
+  const ip = await clientIp();
+  const r = await sendPayout(id, admin.id, (action, target) => auditOp({ actor: admin, action, target, ip }));
+  revalidatePath("/admin", "layout");
+  return r.ok ? { ok: true, status: "processing", message: r.message } : { ok: false, error: r.error };
 }
 
 export type WithdrawRequestState = { error?: string; success?: string } | undefined;

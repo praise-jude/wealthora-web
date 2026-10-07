@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { FaCopy } from "react-icons/fa6";
-import { settleWithdrawal } from "@/app/actions/withdrawals";
+import { sendPayoutAction, settleWithdrawal } from "@/app/actions/withdrawals";
 import { formatMoney } from "@/lib/format";
 import type { Withdrawal } from "@/lib/types";
 
@@ -12,7 +12,7 @@ type Outcome = "paid" | "return";
  * Approved withdrawals waiting for the actual payout. The admin sends the money (bank transfer / USDT), then records the
  * payout reference here. If the payout can’t be made, the held funds go back to the member’s wallet.
  */
-export function PayoutTable({ rows }: { rows: Withdrawal[] }) {
+export function PayoutTable({ rows, paystack = false }: { rows: Withdrawal[]; /** Paystack is connected: bank payouts can be sent from here. */ paystack?: boolean }) {
   const [shown] = useState(rows);
   const [done, setDone] = useState<Record<string, string>>({});
   const [dialog, setDialog] = useState<{ row: Withdrawal; outcome: Outcome } | null>(null);
@@ -30,6 +30,15 @@ export function PayoutTable({ rows }: { rows: Withdrawal[] }) {
     dialogRef.current?.close();
     setDialog(null);
   }
+  async function payNow(row: Withdrawal) {
+    if (!window.confirm(`Send ${formatMoney(row.amount)} to ${row.user} through Paystack now? The bank checks the account name first.`)) return;
+    setPending(true);
+    const res = await sendPayoutAction(row.id);
+    setPending(false);
+    if (res.ok) setDone((d) => ({ ...d, [row.id]: "Sent" }));
+    else window.alert(res.error);
+  }
+
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
@@ -89,9 +98,14 @@ export function PayoutTable({ rows }: { rows: Withdrawal[] }) {
               </div>
               <div className="flex flex-none items-center gap-2">
                 {done[r.id] ? (
-                  <span className={`text-xs font-semibold ${done[r.id] === "Paid" ? "text-success" : "text-warning"}`}>{done[r.id]} · logged</span>
+                  <span className={`text-xs font-semibold ${done[r.id] === "Paid" || done[r.id] === "Sent" ? "text-success" : "text-warning"}`}>{done[r.id]} · logged</span>
                 ) : (
                   <>
+                    {paystack && r.method.startsWith("Bank") && (
+                      <button type="button" disabled={pending} onClick={() => payNow(r)} className="h-[30px] rounded-md bg-orange px-3 text-xs font-bold text-white hover:bg-blue disabled:opacity-60">
+                        Pay now with Paystack
+                      </button>
+                    )}
                     <button type="button" onClick={() => open(r, "paid")} className="h-[30px] rounded-md bg-blue px-3 text-xs font-semibold text-white hover:bg-blue-800">
                       Mark as paid
                     </button>

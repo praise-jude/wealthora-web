@@ -126,6 +126,16 @@ export function SettingsForm({ values }: { values: Settings }) {
           </span>
         </label>
         <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="instantPayouts" defaultChecked={values.instantPayouts} className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong>Instant payouts.</strong>
+            <span className="block text-xs text-muted">
+              Approved bank withdrawals up to the &quot;Instant payouts up to&quot; amount are sent through Paystack straight away, after the bank confirms the account name matches.
+              Needs Paystack connected with transfers enabled and transfer OTP switched off.
+            </span>
+          </span>
+        </label>
+        <label className="flex items-start gap-3 text-sm">
           <input type="checkbox" name="missions" defaultChecked={values.missions} className="mt-1 size-4 accent-orange" />
           <span>
             <strong>Daily missions.</strong>

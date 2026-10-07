@@ -1,5 +1,6 @@
 import { validSignature } from "@/server/paystack";
 import { settleCardPayment } from "@/server/payments";
+import { finishPayout } from "@/server/payouts";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,7 @@ export async function POST(request: Request) {
   const raw = await request.text();
   if (!validSignature(raw, request.headers.get("x-paystack-signature"))) return new Response("invalid signature", { status: 401 });
 
-  let event: { event?: string; data?: { reference?: string } };
+  let event: { event?: string; data?: { reference?: string; reason?: string } };
   try {
     event = JSON.parse(raw);
   } catch {
@@ -25,6 +26,15 @@ export async function POST(request: Request) {
     } catch (e) {
       console.error("[paystack webhook] settle failed:", e instanceof Error ? e.message : e);
       return new Response("temporary error", { status: 500 }); // Paystack retries on non-2xx
+    }
+  }
+  // Instant withdrawals: Paystack tells us how each transfer ended.
+  if ((event.event === "transfer.success" || event.event === "transfer.failed" || event.event === "transfer.reversed") && typeof event.data?.reference === "string") {
+    try {
+      await finishPayout(event.data.reference, event.event, typeof event.data.reason === "string" ? event.data.reason.slice(0, 120) : undefined);
+    } catch (e) {
+      console.error("[paystack webhook] payout update failed:", e instanceof Error ? e.message : e);
+      return new Response("temporary error", { status: 500 });
     }
   }
   return new Response("ok");

@@ -8,7 +8,7 @@ export type TxStatus = "Completed" | "Pending" | "Processing" | "Failed";
 export type Risk = "Low" | "Medium" | "High";
 export type HealthState = "ok" | "degraded" | "down";
 export type QueueKind = "kyc" | "withdrawals" | "fraud" | "payments" | "approvals";
-export type WithdrawalStatus = "pending_review" | "awaiting_second_approval" | "approved" | "paid" | "returned" | "rejected";
+export type WithdrawalStatus = "pending_review" | "awaiting_second_approval" | "approved" | "processing" | "paid" | "returned" | "rejected";
 
 export type ChartPoint = { date: string; value: number };
 

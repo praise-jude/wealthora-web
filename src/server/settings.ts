@@ -34,6 +34,7 @@ export function defaultSettings(): Settings {
     freeBetDays: 7,
     insuranceMinLegs: 5,
     insuranceCap: 5_000,
+    instantPayoutMax: 50_000,
     agentRate: 20,
     agentMaxTransfer: 200_000,
     agentDailyTransfer: 2_000_000,
@@ -44,6 +45,7 @@ export function defaultSettings(): Settings {
     accaBoost: true,
     accaInsurance: true,
     missions: true,
+    instantPayouts: false,
     adminTwoStep: false,
     cryptoTwoApprovers: false,
     maintenanceMode: false,
@@ -79,6 +81,7 @@ async function load(): Promise<Settings> {
   s.accaBoost = byKey.get("accaBoost") !== "false";
   s.accaInsurance = byKey.get("accaInsurance") !== "false";
   s.missions = byKey.get("missions") !== "false";
+  s.instantPayouts = flag("instantPayouts");
   s.maintenanceMessage = byKey.get("maintenanceMessage") ?? "";
   s.bannerText = byKey.get("bannerText") ?? "";
   s.bannerLevel = byKey.get("bannerLevel") === "warning" ? "warning" : "info";

@@ -41,7 +41,7 @@ type WRow = {
 };
 
 export async function listWithdrawals(viewer: SessionUser, opts: { open?: boolean; approved?: boolean; decided?: boolean; limit?: number } = {}): Promise<Withdrawal[]> {
-  const filters = opts.open ? [Q.equal("status", OPEN)] : opts.approved ? [Q.equal("status", "approved")] : opts.decided ? [Q.equal("status", ["paid", "returned", "rejected"])] : [];
+  const filters = opts.open ? [Q.equal("status", OPEN)] : opts.approved ? [Q.equal("status", "approved")] : opts.decided ? [Q.equal("status", ["processing", "paid", "returned", "rejected"])] : [];
   const { rows } = await list<WRow>("withdrawals", [...filters, Q.desc("created_at"), Q.limit(opts.limit ?? 50)]);
 
   const userIds = rows.flatMap((r) => [r.user_id, r.first_approver_id, r.decided_by]).filter((x): x is string => !!x);

@@ -22,8 +22,8 @@ import { listMyCryptoDeposits, memoFor } from "@/server/queries/deposits";
 
 export const metadata: Metadata = { title: "Wallet" };
 
-const wTone: Record<string, Tone> = { pending_review: "warning", awaiting_second_approval: "info", approved: "info", paid: "success", returned: "warning", rejected: "danger" };
-const wLabel: Record<string, string> = { pending_review: "Under review", awaiting_second_approval: "Under review", approved: "Approved · payout pending", paid: "Paid", returned: "Returned to wallet", rejected: "Rejected" };
+const wTone: Record<string, Tone> = { pending_review: "warning", awaiting_second_approval: "info", approved: "info", processing: "info", paid: "success", returned: "warning", rejected: "danger" };
+const wLabel: Record<string, string> = { pending_review: "Under review", awaiting_second_approval: "Under review", approved: "Approved · payout pending", processing: "Being sent to your bank", paid: "Paid", returned: "Returned to wallet", rejected: "Rejected" };
 
 export default async function WalletPage({ searchParams }: PageProps<"/dashboard/wallet">) {
   const { reference } = await searchParams;

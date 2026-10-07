@@ -23,6 +23,7 @@ export type NumberKey =
   | "freeBetDays"
   | "insuranceMinLegs"
   | "insuranceCap"
+  | "instantPayoutMax"
   | "agentRate"
   | "agentMaxTransfer"
   | "agentDailyTransfer";
@@ -35,6 +36,8 @@ export type Settings = Record<NumberKey, number> & {
   virtualReal: boolean;
   /** Members can settle an open bet early for the amount offered. */
   cashOut: boolean;
+  /** Approved bank withdrawals up to instantPayoutMax are sent through Paystack automatically. */
+  instantPayouts: boolean;
   /** Daily missions and streaks are offered (rewards are small free bets, or play money in demo). */
   missions: boolean;
   /** Accumulators of enough picks get their stake back (up to a cap) if exactly one pick loses. */
@@ -69,6 +72,7 @@ export const SETTING_DEFS: SettingDef[] = [
   { key: "withdrawalThreshold", group: "Money rules", label: "Second-approver threshold", help: "Withdrawals and deposit credits above this amount need two different admins to approve.", unit: "₦", min: 10_000, max: 1_000_000_000 },
   { key: "minWithdrawal", group: "Money rules", label: "Minimum withdrawal", help: "Members can't request less than this.", unit: "₦", min: 100, max: 1_000_000 },
   { key: "maxOpenDeposits", group: "Money rules", label: "Deposits waiting for review, per member", help: "Stops one member flooding the review queue with claims.", unit: "count", min: 1, max: 50 },
+  { key: "instantPayoutMax", group: "Money rules", label: "Instant payouts up to", help: "With instant payouts on, approved bank withdrawals up to this amount are sent through Paystack automatically. Larger ones wait for an admin to press Pay now.", unit: "₦", min: 0, max: 100_000_000 },
   { key: "cardMin", group: "Money rules", label: "Online payment minimum", help: "Smallest card / bank / USSD payment (Paystack).", unit: "₦", min: 100, max: 1_000_000 },
   { key: "cardMax", group: "Money rules", label: "Online payment maximum", help: "Largest single online payment.", unit: "₦", min: 1_000, max: 100_000_000 },
   { key: "fxUsd", group: "Money rules", label: "Exchange rate: ₦ per US dollar", help: "Used to show naira amounts in US dollars and to value dollar bank deposits.", unit: "₦", min: 100, max: 100_000 },
