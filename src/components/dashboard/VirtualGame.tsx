@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FaXmark } from "react-icons/fa6";
 import { placeVirtualBetAction, type VirtualState } from "@/app/actions/virtual";
+import { MatchPitch } from "@/components/dashboard/MatchPitch";
 import { cn } from "@/components/ui/cn";
 import { combinedOdds, formatOdds, K, rawPayout, type BetLimits } from "@/lib/betting";
 import { formatMoney } from "@/lib/format";
@@ -31,6 +32,8 @@ export function VirtualGame({
   const [stake, setStake] = useState("500");
   const [result, setResult] = useState<VirtualState>(undefined);
   const [pending, start] = useTransition();
+  // The match shown on the pitch (from the round being played).
+  const [watch, setWatch] = useState(0);
   const refreshed = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -133,18 +136,31 @@ export function VirtualGame({
             <span className="text-[13px] font-bold uppercase tracking-wide text-muted">Round {(round - 1) % 10000}</span>
             <span className={cn("text-sm font-extrabold tabular-nums", finished ? "text-muted" : "text-danger")}>{finished ? "Full time" : `LIVE ${minute}'`}</span>
           </div>
+          {played[watch] && (
+            <div className="border-b border-line p-3">
+              <MatchPitch key={`${round}-${watch}`} home={played[watch].home} away={played[watch].away} result={played[watch].result} kickoff={prevKickoff} serverNow={serverNow} />
+            </div>
+          )}
           <ul className="m-0 list-none p-0">
             {played.map((p, i) => {
               const goals = finished ? p.result.goals : p.result.goals.filter((g) => g.minute <= minute);
               const h = goals.filter((g) => g.side === "home").length;
               const a = goals.filter((g) => g.side === "away").length;
               return (
-                <li key={i} className="flex items-center justify-between gap-3 border-t border-line-soft px-4 py-2.5 text-sm first:border-t-0">
-                  <span className="min-w-0 flex-1 truncate text-right">{p.home}</span>
-                  <span className="w-16 rounded-md bg-field py-1 text-center font-extrabold tabular-nums">
-                    {h} – {a}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate">{p.away}</span>
+                <li key={i} className="border-t border-line-soft first:border-t-0">
+                  <button
+                    type="button"
+                    onClick={() => setWatch(i)}
+                    aria-pressed={watch === i}
+                    className={cn("flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-sm", watch === i ? "bg-orange-tint" : "hover:bg-field")}
+                  >
+                    <span className="min-w-0 flex-1 truncate text-right">{p.home}</span>
+                    <span className="w-16 rounded-md bg-field py-1 text-center font-extrabold tabular-nums">
+                      {h} – {a}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">{p.away}</span>
+                    <span className="w-12 shrink-0 text-right text-xs font-semibold text-orange">{watch === i ? "Watching" : "Watch"}</span>
+                  </button>
                 </li>
               );
             })}
