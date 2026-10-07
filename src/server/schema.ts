@@ -159,7 +159,9 @@ export const tables: Record<string, TableDef> = {
       // auto_cashout: cash the rest out automatically once the offer reaches this (kobo). status "edited": replaced by an edited bet.
       i("insured"), i("part_bps"), i("cashed_part"), i("auto_cashout"),
       // builder_odds: a Bet Builder (picks from one match priced together, x100); paid only if every pick wins.
-      i("builder_odds")],
+      i("builder_odds"),
+      // cash_paid_at: an agent's cash ticket (no customer account) was paid out to its holder; set once, never cleared.
+      d("cash_paid_at")],
     indexes: [u("ref"), k("user_id"), k("status"), k("created_at"), k("settled_at"), k("placed_by")],
   },
   bet_legs: {

@@ -41,6 +41,8 @@ export type BetRow = {
   insured?: number | null; part_bps?: number | null; cashed_part?: number | null; auto_cashout?: number | null;
   /** Bet Builder price (x100) when the picks are from one match and priced together. */
   builder_odds?: number | null;
+  /** An agent's cash ticket was paid out in cash at this time. */
+  cash_paid_at?: string | null;
 };
 /** Share of a bet still running after partial cash-outs, in basis points. */
 const partOf = (bet: { part_bps?: number | null }) => bet.part_bps ?? 10_000;
