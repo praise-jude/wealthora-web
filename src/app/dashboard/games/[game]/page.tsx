@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { RgNotice } from "@/components/dashboard/RgNotice";
-import { DiceGame, MinesGame, PlinkoGame, WheelGame } from "@/components/dashboard/InstantGames";
+import { CoinGame, DiceGame, KenoGame, MinesGame, PlinkoGame, RaceGame, SlotsGame, WheelGame } from "@/components/dashboard/InstantGames";
+import { clockNow } from "@/lib/virtual";
 import { requireUser } from "@/server/auth";
 import { betBalance } from "@/server/betting";
 import { lastMines } from "@/server/games";
@@ -16,6 +17,10 @@ const INFO: Record<string, { name: string; how: string }> = {
   plinko: { name: "Plinko", how: "Drop a ball through 8 rows of pegs. Where it lands sets your multiplier: the edges pay up to 5.6x, the middle pays back half." },
   wheel: { name: "Wheel", how: "Spin the 20-segment wheel. Land on a coloured segment to win 1.2x to 6x your stake." },
   mines: { name: "Mines", how: "25 tiles hide gems and mines. Every gem raises your multiplier; cash out whenever you like. Hit a mine and the stake is lost." },
+  keno: { name: "Keno", how: "Pick 1 to 10 lucky numbers from 1 to 40. Ten numbers are drawn: the more you match, the more you win, up to 10,000x." },
+  slots: { name: "Slots", how: "Spin three reels. Three of a kind pays up to 1000x for 7-7-7, and any two cherries pays too." },
+  race: { name: "Horse Racing", how: "Six horses, each with its own odds. Back the winner and watch the race. A new race card every 20 seconds." },
+  coin: { name: "Heads or Tails", how: "Call heads or tails and flip. Call it right and win 1.94x your stake." },
 };
 
 export async function generateMetadata({ params }: PageProps<"/dashboard/games/[game]">): Promise<Metadata> {
@@ -32,6 +37,7 @@ export default async function GamePage({ params }: PageProps<"/dashboard/games/[
   if (!cfg.realBetting || !cfg.virtualReal) redirect("/dashboard/games");
   const limits = betLimits(cfg);
   const [balance, rg, mines] = await Promise.all([betBalance(user.id, "real"), getRg(user.id), game === "mines" ? lastMines(user.id) : Promise.resolve(null)]);
+  const serverNow = clockNow();
   const props = { balance, limits: { minStake: limits.minStake, maxStake: limits.maxStake } };
 
   return (
@@ -48,6 +54,10 @@ export default async function GamePage({ params }: PageProps<"/dashboard/games/[
       {game === "plinko" && <PlinkoGame {...props} />}
       {game === "wheel" && <WheelGame {...props} />}
       {game === "mines" && <MinesGame {...props} initial={mines} />}
+      {game === "keno" && <KenoGame {...props} />}
+      {game === "slots" && <SlotsGame {...props} />}
+      {game === "race" && <RaceGame {...props} serverNow={serverNow} />}
+      {game === "coin" && <CoinGame {...props} />}
     </>
   );
 }

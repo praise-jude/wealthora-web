@@ -13,10 +13,30 @@ import { first, get, isConflict, list, newId, nowIso, op, Q, transact, withLock,
 import { betBalance, type AuditFn } from "./betting.ts";
 import { rgBetBlock } from "./rg.ts";
 import { DEFAULT_LIMITS, type BetLimits } from "../lib/betting.ts";
-import { diceMultiplier, diceWins, formatMult, MINES_TILES, minesMultiplier, PLINKO_ROWS, PLINKO_SLOTS, WHEEL, type Game } from "../lib/games.ts";
+import {
+  COIN_MULT, diceMultiplier, diceWins, formatMult, KENO_DRAWN, KENO_NUMBERS, KENO_PAYS, MINES_TILES, minesMultiplier, PLINKO_ROWS, PLINKO_SLOTS, raceCard, raceCardAt,
+  SLOT_WEIGHTS, slotMultiplier, WHEEL, type Game,
+} from "../lib/games.ts";
 
 const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
-const NAMES: Record<Game, string> = { dice: "Dice", plinko: "Plinko", wheel: "Wheel", mines: "Mines" };
+const NAMES: Record<Game, string> = { dice: "Dice", plinko: "Plinko", wheel: "Wheel", mines: "Mines", keno: "Keno", slots: "Slots", race: "Horse Racing", coin: "Heads or Tails" };
+export type InstantGame = "dice" | "plinko" | "wheel" | "keno" | "slots" | "race" | "coin";
+export const INSTANT: InstantGame[] = ["dice", "plinko", "wheel", "keno", "slots", "race", "coin"];
+/** Crypto shuffle of 0..n-1. */
+function shuffled(n: number): number[] {
+  const all = Array.from({ length: n }, (_, i) => i);
+  for (let i = all.length - 1; i > 0; i--) {
+    const j = randomInt(0, i + 1);
+    [all[i], all[j]] = [all[j]!, all[i]!];
+  }
+  return all;
+}
+/** Index drawn with the given weights. */
+function weighted(weights: number[]): number {
+  let x = randomInt(0, weights.reduce((a, b) => a + b, 0));
+  for (let i = 0; i < weights.length; i++) if ((x -= weights[i]!) < 0) return i;
+  return weights.length - 1;
+}
 const ref = (g: Game) => `${g.slice(0, 3).toUpperCase()}-${randomBytes(4).toString("hex").toUpperCase()}`;
 
 export type GameResult = { ok: false; error: string } | { ok: true; ref: string; mult: number; payout: number; balance: number; result: Record<string, unknown> };
@@ -27,8 +47,8 @@ async function precheck(userId: string, stake: number, limits: BetLimits): Promi
   return rgBetBlock(userId, "real", stake, false);
 }
 
-/** Draw a Dice, Plinko or Wheel result. Returns null for bad parameters. */
-function draw(game: "dice" | "plinko" | "wheel", params: Record<string, unknown>): { mult: number; result: Record<string, unknown>; params: Record<string, unknown> } | null {
+/** Draw an instant game's result. Returns null for bad parameters. */
+function draw(game: InstantGame, params: Record<string, unknown>, now = Date.now()): { mult: number; result: Record<string, unknown>; params: Record<string, unknown> } | null {
   if (game === "dice") {
     const target = Number(params.target), over = params.over === true;
     if (!Number.isInteger(target) || target < 2 || target > 98) return null;
@@ -40,12 +60,41 @@ function draw(game: "dice" | "plinko" | "wheel", params: Record<string, unknown>
     const slot = path.reduce((a, b) => a + b, 0);
     return { mult: PLINKO_SLOTS[slot]!, result: { path, slot }, params: {} };
   }
+  if (game === "keno") {
+    const raw = Array.isArray(params.picks) ? params.picks : [];
+    const picks = [...new Set(raw.map(Number))].sort((a, b) => a - b);
+    if (picks.length < 1 || picks.length > 10 || picks.length !== raw.length || picks.some((n) => !Number.isInteger(n) || n < 1 || n > KENO_NUMBERS)) return null;
+    const drawn = shuffled(KENO_NUMBERS).slice(0, KENO_DRAWN).map((i) => i + 1).sort((a, b) => a - b);
+    const hits = picks.filter((n) => drawn.includes(n)).length;
+    return { mult: KENO_PAYS[picks.length]![hits] ?? 0, result: { drawn, hits }, params: { picks } };
+  }
+  if (game === "slots") {
+    const reels = [weighted(SLOT_WEIGHTS), weighted(SLOT_WEIGHTS), weighted(SLOT_WEIGHTS)];
+    return { mult: slotMultiplier(reels), result: { reels }, params: {} };
+  }
+  if (game === "race") {
+    // The card the member saw: the current one, or the one before if it changed while they were choosing.
+    const card = Number(params.card), horse = Number(params.horse);
+    const cur = raceCardAt(now);
+    if (!Number.isInteger(card) || (card !== cur && card !== cur - 1) || !Number.isInteger(horse) || horse < 0 || horse > 5) return null;
+    const runners = raceCard(card);
+    const winner = weighted(runners.map((r) => r.chance));
+    // The rest of the finishing order is for show: shuffled, after the winner.
+    const order = [winner, ...shuffled(6).filter((i) => i !== winner)];
+    return { mult: winner === horse ? runners[horse]!.odds : 0, result: { winner, order }, params: { card, horse } };
+  }
+  if (game === "coin") {
+    const side = params.side === "tails" ? "tails" : params.side === "heads" ? "heads" : null;
+    if (!side) return null;
+    const landed = randomInt(0, 2) ? "heads" : "tails";
+    return { mult: landed === side ? COIN_MULT : 0, result: { landed }, params: { side } };
+  }
   const segment = randomInt(0, WHEEL.length);
   return { mult: WHEEL[segment]!, result: { segment }, params: {} };
 }
 
-/** Play one round of Dice, Plinko or Wheel. */
-export async function playInstant(userId: string, game: "dice" | "plinko" | "wheel", stake: number, params: Record<string, unknown>, limits: BetLimits = DEFAULT_LIMITS, audit?: AuditFn): Promise<GameResult> {
+/** Play one round of an instant game. */
+export async function playInstant(userId: string, game: InstantGame, stake: number, params: Record<string, unknown>, limits: BetLimits = DEFAULT_LIMITS, audit?: AuditFn): Promise<GameResult> {
   const blocked = await precheck(userId, stake, limits);
   if (blocked) return { ok: false, error: blocked };
   return withLock(`funding:${userId}`, async (): Promise<GameResult> => {
@@ -193,9 +242,16 @@ export async function gameHistory(userId: string, limit = 15): Promise<GameHisto
   ]);
   const rows: GameHistoryRow[] = [
     ...bets.rows.map((b) => {
-      const p = JSON.parse(b.params) as { target?: number; over?: boolean };
-      const r = JSON.parse(b.result) as { roll?: number; slot?: number };
-      const detail = b.game === "dice" ? `rolled ${((r.roll ?? 0) / 100).toFixed(2)}, ${p.over ? "over" : "under"} ${p.target}` : b.game === "plinko" ? `landed in slot ${(r.slot ?? 0) + 1}` : "spun the wheel";
+      const p = JSON.parse(b.params) as { target?: number; over?: boolean; picks?: number[]; card?: number; horse?: number; side?: string };
+      const r = JSON.parse(b.result) as { roll?: number; slot?: number; hits?: number; reels?: number[]; winner?: number; landed?: string };
+      const detail =
+        b.game === "dice" ? `rolled ${((r.roll ?? 0) / 100).toFixed(2)}, ${p.over ? "over" : "under"} ${p.target}`
+        : b.game === "plinko" ? `landed in slot ${(r.slot ?? 0) + 1}`
+        : b.game === "keno" ? `${r.hits ?? 0} of ${p.picks?.length ?? 0} numbers`
+        : b.game === "slots" ? "spun the reels"
+        : b.game === "race" ? `backed ${raceCard(p.card ?? 0)[p.horse ?? 0]?.name ?? "a horse"}, ${raceCard(p.card ?? 0)[r.winner ?? 0]?.name ?? "?"} won`
+        : b.game === "coin" ? `called ${p.side}, landed ${r.landed}`
+        : "spun the wheel";
       return { ref: b.ref, game: b.game, stake: b.stake, mult: b.mult, payout: b.payout, createdAt: b.created_at, detail };
     }),
     ...mines.rows.map((g) => ({ ref: g.ref, game: "mines" as const, stake: g.stake, mult: g.mult ?? 0, payout: g.payout ?? 0, createdAt: g.created_at, detail: `${g.mines} mine${g.mines === 1 ? "" : "s"}, ${tiles(g.revealed).length - (g.status === "lost" ? 1 : 0)} safe` })),

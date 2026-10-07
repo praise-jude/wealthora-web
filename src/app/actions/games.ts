@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireUser } from "@/server/auth";
-import { cashOutMines, playInstant, revealMine, startMines, type GameResult, type MinesResult } from "@/server/games";
+import { cashOutMines, INSTANT, playInstant, revealMine, startMines, type GameResult, type InstantGame, type MinesResult } from "@/server/games";
 import { betLimits, getSettings } from "@/server/settings";
 
 /** The games run on real money only, while Real-money betting and Real-money virtual games are both on. */
@@ -17,15 +17,26 @@ const kobo = (text: string) => {
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
 };
 
-export async function playGameAction(game: string, stakeText: string, params: { target?: number; over?: boolean }): Promise<GameResult> {
+type Params = { target?: number; over?: boolean; picks?: number[]; card?: number; horse?: number; side?: string };
+
+export async function playGameAction(game: string, stakeText: string, params: Params): Promise<GameResult> {
   const user = await requireUser();
   const cfg = await open();
   if (!cfg) return OFF;
-  if (game !== "dice" && game !== "plinko" && game !== "wheel") return { ok: false, error: "Unknown game." };
+  if (!INSTANT.includes(game as InstantGame)) return { ok: false, error: "Unknown game." };
   const stake = kobo(stakeText);
   if (!stake) return { ok: false, error: "Enter your stake." };
   const ip = await clientIp();
-  const r = await playInstant(user.id, game, stake, { target: Number(params?.target), over: params?.over === true }, betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
+  // Only plain values go through; each game checks its own settings.
+  const clean = {
+    target: Number(params?.target),
+    over: params?.over === true,
+    picks: Array.isArray(params?.picks) ? params.picks.slice(0, 10).map(Number) : [],
+    card: Number(params?.card),
+    horse: Number(params?.horse),
+    side: String(params?.side ?? ""),
+  };
+  const r = await playInstant(user.id, game as InstantGame, stake, clean, betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
   revalidatePath("/dashboard/games");
   return r;
 }

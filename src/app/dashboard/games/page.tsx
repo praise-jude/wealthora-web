@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { FaBomb, FaCircleDot, FaDice, FaFutbol, FaRocket, FaSpinner } from "react-icons/fa6";
+import { FaBomb, FaCircleDot, FaCoins, FaDice, FaFutbol, FaHorse, FaRocket, FaSpinner, FaTableCells, Fa7 } from "react-icons/fa6";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -20,12 +20,16 @@ const money = (kobo: number) => formatMoney(kobo / K, "NGN", 2);
 const LIST: { href: string; name: string; blurb: string; icon: ReactNode; tag: string }[] = [
   { href: "/dashboard/rocket", name: "Rocket", blurb: "Cash out before the rocket flies away. Up to 1000x.", icon: <FaRocket />, tag: "Live rounds" },
   { href: "/dashboard/games/mines", name: "Mines", blurb: "Find the gems, dodge the mines, cash out any time.", icon: <FaBomb />, tag: "Up to 24x+" },
+  { href: "/dashboard/games/race", name: "Horse Racing", blurb: "Back the winner of a six-horse race and watch it run.", icon: <FaHorse />, tag: "Odds to 19x" },
+  { href: "/dashboard/games/slots", name: "Slots", blurb: "Spin three reels. 7-7-7 pays 1000x.", icon: <Fa7 />, tag: "Up to 1000x" },
+  { href: "/dashboard/games/keno", name: "Keno", blurb: "Pick your lucky numbers. Match 10 for 10,000x.", icon: <FaTableCells />, tag: "Up to 10,000x" },
   { href: "/dashboard/games/plinko", name: "Plinko", blurb: "Drop the ball and watch it bounce to a multiplier.", icon: <FaCircleDot />, tag: "Up to 5.6x" },
   { href: "/dashboard/games/dice", name: "Dice", blurb: "Pick your chance: roll over or under your number.", icon: <FaDice />, tag: "Up to 48.5x" },
   { href: "/dashboard/games/wheel", name: "Wheel", blurb: "Spin the wheel for up to 6x your stake.", icon: <FaSpinner />, tag: "Up to 6x" },
+  { href: "/dashboard/games/coin", name: "Heads or Tails", blurb: "Call it and flip. The simplest bet there is.", icon: <FaCoins />, tag: "1.94x" },
   { href: "/dashboard/virtual", name: "Virtual Football", blurb: "A new round of 8 matches every 3 minutes.", icon: <FaFutbol />, tag: "Every 3 min" },
 ];
-const NAMES: Record<string, string> = { dice: "Dice", plinko: "Plinko", wheel: "Wheel", mines: "Mines" };
+const NAMES: Record<string, string> = { dice: "Dice", plinko: "Plinko", wheel: "Wheel", mines: "Mines", keno: "Keno", slots: "Slots", race: "Horse Racing", coin: "Heads or Tails" };
 
 export default async function GamesPage() {
   const user = await requireUser();
@@ -34,7 +38,7 @@ export default async function GamesPage() {
     return (
       <>
         <h1 className="m-0 text-2xl font-extrabold">Games</h1>
-        <EmptyState icon={<FaDice />} title="Games are coming soon" body="Rocket, Mines, Plinko, Dice and Wheel open here soon. Check back shortly." />
+        <EmptyState icon={<FaDice />} title="Games are coming soon" body="Rocket, Mines, Horse Racing, Slots, Keno and more open here soon. Check back shortly." />
       </>
     );
   const history = await gameHistory(user.id, 15);

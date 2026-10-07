@@ -1,9 +1,12 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { FaBomb, FaGem } from "react-icons/fa6";
 import { minesCashOutAction, minesRevealAction, minesStartAction, playGameAction } from "@/app/actions/games";
-import { diceChance, diceMultiplier, formatMult, MINES_TILES, minesMultiplier, PLINKO_ROWS, PLINKO_SLOTS, WHEEL } from "@/lib/games";
+import {
+  COIN_MULT, diceChance, diceMultiplier, formatMult, KENO_NUMBERS, KENO_PAYS, MINES_TILES, minesMultiplier, PLINKO_ROWS, PLINKO_SLOTS, RACE_CARD_MS, raceCard, raceCardAt,
+  SLOT_SYMBOLS, SLOT_THREE, SLOT_TWO_CHERRIES, WHEEL,
+} from "@/lib/games";
 import type { GameResult, MinesView } from "@/server/games";
 
 type Limits = { minStake: number; maxStake: number };
@@ -345,6 +348,304 @@ export function MinesGame({ balance: start, limits, initial }: { balance: number
           </button>
         </>
       )}
+    </Layout>
+  );
+}
+
+// ---------- Keno ----------
+
+export function KenoGame({ balance: start, limits }: { balance: number; limits: Limits }) {
+  const [balance, setBalance] = useState(start);
+  const [stake, setStake] = useState("100");
+  const [picks, setPicks] = useState<number[]>([]);
+  const [drawn, setDrawn] = useState<number[]>([]);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [busy, setBusy] = useState(false);
+
+  function toggle(n: number) {
+    setDrawn([]);
+    setPicks((p) => (p.includes(n) ? p.filter((x) => x !== n) : p.length < 10 ? [...p, n] : p));
+  }
+  function lucky() {
+    const all = Array.from({ length: KENO_NUMBERS }, (_, i) => i + 1).sort(() => Math.random() - 0.5);
+    setDrawn([]);
+    setPicks(all.slice(0, picks.length || 5));
+  }
+  async function play() {
+    setBusy(true);
+    setMsg(null);
+    setDrawn([]);
+    const r = await playGameAction("keno", stake, { picks });
+    if (r.ok) {
+      const d = r.result.drawn as number[];
+      // Reveal the 10 numbers one by one.
+      for (let i = 1; i <= d.length; i++) {
+        setDrawn(d.slice(0, i));
+        await sleep(160);
+      }
+      setBalance(r.balance);
+      setMsg(r.payout > 0 ? { success: `${r.result.hits} hits! You won ${naira(r.payout)} (${formatMult(r.mult)}).` } : { error: `${r.result.hits} hit${r.result.hits === 1 ? "" : "s"}. No win this time.` });
+    } else setMsg({ error: r.error });
+    setBusy(false);
+  }
+
+  const pays = KENO_PAYS[picks.length] ?? {};
+  const board = (
+    <div className="grid w-full max-w-md grid-cols-8 gap-1.5">
+      {Array.from({ length: KENO_NUMBERS }, (_, i) => i + 1).map((n) => {
+        const mine = picks.includes(n), hit = drawn.includes(n);
+        return (
+          <button
+            key={n}
+            type="button"
+            disabled={busy}
+            onClick={() => toggle(n)}
+            aria-pressed={mine}
+            className={`flex aspect-square items-center justify-center rounded-lg text-sm font-bold transition-colors ${
+              mine && hit ? "bg-success text-white ring-2 ring-white" : hit ? "bg-white/30 text-white" : mine ? "bg-orange text-white" : "bg-white/10 text-gray-300 hover:bg-white/20"
+            }`}
+          >
+            {n}
+          </button>
+        );
+      })}
+    </div>
+  );
+  return (
+    <Layout board={board} balance={balance} msg={msg}>
+      <Stake value={stake} onChange={setStake} limits={limits} disabled={busy} />
+      <div className="flex items-center justify-between text-xs">
+        <span className="font-semibold">{picks.length} of 10 numbers picked</span>
+        <span className="flex gap-2">
+          <button type="button" onClick={lucky} disabled={busy} className="font-semibold text-orange">
+            Lucky dip
+          </button>
+          <button type="button" onClick={() => (setPicks([]), setDrawn([]))} disabled={busy} className="text-muted">
+            Clear
+          </button>
+        </span>
+      </div>
+      {picks.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 text-xs">
+          {Object.entries(pays).map(([hits, m]) => (
+            <span key={hits} className="rounded-full bg-field px-2.5 py-1">
+              {hits} hit{hits === "1" ? "" : "s"} <strong>{formatMult(m)}</strong>
+            </span>
+          ))}
+        </div>
+      )}
+      <button type="button" disabled={busy || picks.length === 0} onClick={play} className={playBtn}>
+        {busy ? "Drawing…" : picks.length ? "Draw 10 numbers" : "Pick 1 to 10 numbers"}
+      </button>
+    </Layout>
+  );
+}
+
+// ---------- Slots ----------
+
+export function SlotsGame({ balance: start, limits }: { balance: number; limits: Limits }) {
+  const [balance, setBalance] = useState(start);
+  const [stake, setStake] = useState("100");
+  const [reels, setReels] = useState([6, 6, 6]);
+  const [spinning, setSpinning] = useState([false, false, false]);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function play() {
+    setBusy(true);
+    setMsg(null);
+    setSpinning([true, true, true]);
+    const timer = setInterval(() => setReels(() => [0, 1, 2].map(() => Math.floor(Math.random() * SLOT_SYMBOLS.length))), 80);
+    const r = await playGameAction("slots", stake, {});
+    await sleep(600);
+    clearInterval(timer);
+    if (r.ok) {
+      const final = r.result.reels as number[];
+      // Stop the reels left to right.
+      for (let i = 0; i < 3; i++) {
+        setReels((cur) => cur.map((v, j) => (j <= i ? final[j]! : v)));
+        setSpinning((cur) => cur.map((v, j) => (j <= i ? false : v)));
+        await sleep(350);
+      }
+      setBalance(r.balance);
+    } else setSpinning([false, false, false]);
+    setMsg(outcome(r));
+    setBusy(false);
+  }
+
+  const board = (
+    <>
+      <div className="flex gap-3 rounded-2xl border-4 border-orange bg-white/5 p-4">
+        {reels.map((v, i) => (
+          <span key={i} className={`flex size-20 items-center justify-center rounded-xl bg-white text-5xl sm:size-24 ${spinning[i] ? "blur-[1px]" : ""}`} aria-hidden>
+            {SLOT_SYMBOLS[v]}
+          </span>
+        ))}
+      </div>
+      <span className="sr-only" aria-live="polite">
+        {busy ? "Spinning" : reels.map((v) => SLOT_SYMBOLS[v]).join(" ")}
+      </span>
+    </>
+  );
+  return (
+    <Layout board={board} balance={balance} msg={msg}>
+      <Stake value={stake} onChange={setStake} limits={limits} disabled={busy} />
+      <div className="grid grid-cols-2 gap-1 text-xs">
+        {SLOT_SYMBOLS.map((sym, i) => (
+          <span key={i} className="flex justify-between rounded-md bg-field px-2 py-1">
+            <span>{sym.repeat(3)}</span>
+            <strong>{formatMult(SLOT_THREE[i]!)}</strong>
+          </span>
+        ))}
+        <span className="flex justify-between rounded-md bg-field px-2 py-1">
+          <span>🍒🍒 any</span>
+          <strong>{formatMult(SLOT_TWO_CHERRIES)}</strong>
+        </span>
+      </div>
+      <button type="button" disabled={busy} onClick={play} className={playBtn}>
+        {busy ? "Spinning…" : "Spin"}
+      </button>
+    </Layout>
+  );
+}
+
+// ---------- Horse Racing ----------
+
+export function RaceGame({ balance: start, limits, serverNow }: { balance: number; limits: Limits; serverNow: number }) {
+  const [balance, setBalance] = useState(start);
+  const [stake, setStake] = useState("100");
+  // The card follows the server clock; it moves on every 20 seconds while nobody is racing.
+  const [card, setCard] = useState(raceCardAt(serverNow));
+  const [horse, setHorse] = useState(0);
+  const [race, setRace] = useState<{ card: number; order: number[]; t: number } | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const skew = serverNow - Date.now();
+    const id = setInterval(() => {
+      if (!busy) setCard(raceCardAt(Date.now() + skew));
+    }, 1_000);
+    return () => clearInterval(id);
+  }, [serverNow, busy]);
+
+  const runners = raceCard(race?.card ?? card);
+  async function play() {
+    setBusy(true);
+    setMsg(null);
+    const r = await playGameAction("race", stake, { card, horse });
+    if (r.ok) {
+      const order = r.result.order as number[];
+      for (let t = 0; t <= 40; t++) {
+        setRace({ card, order, t });
+        await sleep(90);
+      }
+      setBalance(r.balance);
+      setMsg(r.payout > 0 ? { success: `${runners[horse]!.name} won! You won ${naira(r.payout)}.` } : { error: `${runners[order[0]!]!.name} won. ${runners[horse]!.name} finished ${order.indexOf(horse) + 1}${["st", "nd", "rd"][order.indexOf(horse)] ?? "th"}.` });
+    } else setMsg({ error: r.error });
+    setBusy(false);
+  }
+
+  // Lane progress: the winner arrives at t=40; the rest stop behind in finishing order.
+  const progress = (i: number) => {
+    if (!race) return 0;
+    const place = race.order.indexOf(i);
+    const end = 100 - place * 7;
+    const wobble = Math.sin((race.t + i * 3) / 2.5) * 2;
+    return Math.max(0, Math.min(end, (race.t / 40) * end + (race.t < 40 ? wobble : 0)));
+  };
+  const board = (
+    <div className="flex w-full max-w-xl flex-col gap-2">
+      {runners.map((r, i) => (
+        <div key={i} className="relative h-9 overflow-hidden rounded-md bg-[#14532d]">
+          <span className="absolute inset-y-0 right-3 w-0.5 bg-white/70" aria-hidden />
+          <span className="absolute top-1/2 -translate-y-1/2 -scale-x-100 text-2xl transition-[left] duration-100" style={{ left: `calc(${progress(i)}% * 0.88)` }} aria-hidden>
+            🏇
+          </span>
+          <span className="absolute left-12 top-1/2 -translate-y-1/2 text-xs font-bold" style={{ color: r.colour }}>
+            {i + 1}. {r.name}
+          </span>
+        </div>
+      ))}
+      <span className="text-center text-xs text-gray-400">{race && race.t >= 40 ? `Winner: ${runners[race.order[0]!]!.name}` : `Race ${card % 10_000} · new card every ${RACE_CARD_MS / 1000}s`}</span>
+    </div>
+  );
+  return (
+    <Layout board={board} balance={balance} msg={msg}>
+      <Stake value={stake} onChange={setStake} limits={limits} disabled={busy} />
+      <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0" disabled={busy}>
+        <legend className="mb-1 p-0 text-xs font-semibold">Pick the winner</legend>
+        {raceCard(card).map((r, i) => (
+          <label key={i} className={`flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-sm ${horse === i ? "border-orange bg-orange-tint" : "border-line"}`}>
+            <span className="flex items-center gap-2">
+              <input type="radio" name="horse" checked={horse === i} onChange={() => setHorse(i)} className="accent-orange" />
+              <span className="size-3 rounded-full" style={{ background: r.colour }} aria-hidden />
+              {r.name}
+            </span>
+            <strong className="tabular-nums">{formatMult(r.odds)}</strong>
+          </label>
+        ))}
+      </fieldset>
+      <button type="button" disabled={busy} onClick={play} className={playBtn}>
+        {busy ? "Racing…" : "Start the race"}
+      </button>
+    </Layout>
+  );
+}
+
+// ---------- Heads or Tails ----------
+
+export function CoinGame({ balance: start, limits }: { balance: number; limits: Limits }) {
+  const [balance, setBalance] = useState(start);
+  const [stake, setStake] = useState("100");
+  const [side, setSide] = useState<"heads" | "tails">("heads");
+  const [face, setFace] = useState<"heads" | "tails">("heads");
+  const [turns, setTurns] = useState(0);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function play() {
+    setBusy(true);
+    setMsg(null);
+    const r = await playGameAction("coin", stake, { side });
+    if (r.ok) {
+      const landed = r.result.landed as "heads" | "tails";
+      // Spin a few times and land on the right face (even half-turns = heads up).
+      setTurns((t) => t + 10 + ((landed === "heads") === (t % 2 === 0) ? 0 : 1));
+      await sleep(1_400);
+      setFace(landed);
+      setBalance(r.balance);
+    }
+    setMsg(outcome(r));
+    setBusy(false);
+  }
+
+  const board = (
+    <>
+      <div
+        className="flex size-40 items-center justify-center rounded-full border-8 border-yellow-600 bg-yellow-400 text-4xl font-extrabold text-yellow-900 shadow-[0_0_40px_rgba(250,204,21,.4)]"
+        style={{ transform: `rotateY(${turns * 180}deg)`, transition: busy ? "transform 1.4s cubic-bezier(.2,.7,.3,1)" : "none" }}
+        aria-live="polite"
+      >
+        <span style={{ transform: `rotateY(${turns * 180}deg)` }}>{busy ? "" : face === "heads" ? "H" : "T"}</span>
+      </div>
+      <span className="text-sm text-gray-300">{busy ? "Flipping…" : `Landed ${face}`}</span>
+    </>
+  );
+  return (
+    <Layout board={board} balance={balance} msg={msg}>
+      <Stake value={stake} onChange={setStake} limits={limits} disabled={busy} />
+      <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Your call">
+        {(["heads", "tails"] as const).map((s) => (
+          <button key={s} type="button" onClick={() => setSide(s)} aria-pressed={side === s} className={`h-12 rounded-lg border text-sm font-bold capitalize ${side === s ? "border-orange bg-orange-tint text-ink" : "border-line text-muted"}`}>
+            {s}
+          </button>
+        ))}
+      </div>
+      <p className="m-0 text-xs text-muted">Call it right to win {formatMult(COIN_MULT)} your stake.</p>
+      <button type="button" disabled={busy} onClick={play} className={playBtn}>
+        {busy ? "Flipping…" : "Flip the coin"}
+      </button>
     </Layout>
   );
 }
