@@ -6,6 +6,7 @@ import { settleBasket } from "./vbasket";
 import { settleRaces } from "./vracing";
 import { settleCup } from "./cup";
 import { settleK80 } from "./keno80";
+import { scanFraudDaily } from "./fraudrun";
 
 /**
  * Housekeeping that must happen even if nobody opens a particular page: settle finished Lucky 6 and Virtual Basketball tickets,
@@ -33,5 +34,7 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
     await step("sportsRace", () => paySportsRaceIfDue([cfg.sportsFirst, cfg.sportsSecond, cfg.sportsThird].map((n) => n * 100)));
     await step("referralGames", () => payReferralGamesIfDue(cfg.referralGamesPct));
   }
+  // Once a day: look for fraud patterns and raise alerts in Admin → Fraud.
+  await step("fraudScan", () => scanFraudDaily());
   return out;
 }

@@ -1,5 +1,6 @@
 "use server";
 
+import { turnoverBlock } from "@/server/turnover";
 import { revalidatePath } from "next/cache";
 import { formatDateTime } from "@/lib/format";
 import { auditOp } from "@/server/audit";
@@ -64,6 +65,8 @@ export async function createCashCodeAction(_prev: CashCodeState, form: FormData)
   const amount = kobo(form.get("amount"));
   if (amount === null) return { error: "Enter the amount in naira, for example 5000." };
   if ((await kycOf(user.id)).status !== "verified") return { error: "Cash collection unlocks once your identity is verified. Complete verification from your Profile." };
+  const notPlayed = await turnoverBlock(user.id, (await getSettings()).withdrawTurnoverPct);
+  if (notPlayed) return { error: notPlayed };
   const ip = await clientIp();
   if (user.twoStep) {
     if (await isRateLimited(user.email, ip)) return { error: "Too many wrong codes. Please wait 15 minutes and try again." };

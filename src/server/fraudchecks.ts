@@ -6,8 +6,9 @@
  */
 import { tableName } from "./appwrite.ts";
 import { sql } from "./sql.ts";
+import { STAKE_KINDS } from "./turnover.ts";
 
-export type Signal = { userId: string; kind: "win_rate" | "live_wins" | "low_turnover"; detail: string };
+export type Signal = { userId: string; kind: "win_rate" | "live_wins" | "low_turnover" | "game_wins"; detail: string };
 
 const naira = (kobo: number) => `₦${Math.round(kobo / 100).toLocaleString("en-US")}`;
 const DAY = 86_400_000;
@@ -19,6 +20,8 @@ export const RULES = {
   liveWins: { minBets: 5, share: 0.8 },
   /** Asked to withdraw after staking less than this share of what they deposited (deposits of at least minDeposits kobo). */
   lowTurnover: { share: 0.3, minDeposits: 50_000 * 100 },
+  /** Games and virtual sports: won at least this much more than staked in 30 days, at least `ratio` times the stakes. */
+  gameWins: { minProfit: 500_000 * 100, ratio: 2 },
 };
 
 export async function bettingSignals(now: number = Date.now()): Promise<Signal[]> {
@@ -54,15 +57,29 @@ export async function bettingSignals(now: number = Date.now()): Promise<Signal[]
   const quiet = await sql<{ user_id: string; asked: number; deposits: number; staked: number }>(
     `SELECT w.user_id, SUM(w.amount)::bigint AS asked,
             (SELECT COALESCE(SUM(amount), 0) FROM ${tableName("ledger_entries")} d WHERE d.user_id = w.user_id AND d.wallet = 'funding' AND d.status = 'completed' AND d.kind IN ('deposit', 'crypto_deposit', 'agent_deposit'))::bigint AS deposits,
-            (SELECT COALESCE(SUM(stake), 0) FROM ${tableName("bets")} b WHERE b.user_id = w.user_id AND b.wallet = 'real' AND b.free_bet_id IS NULL AND b.status <> 'void')::bigint AS staked
+            (SELECT COALESCE(-SUM(amount), 0) FROM ${tableName("ledger_entries")} s WHERE s.user_id = w.user_id AND s.wallet = 'funding' AND s.status = 'completed' AND s.kind = ANY($2))::bigint AS staked
      FROM ${tableName("withdrawals")} w WHERE w.created_at > $1 AND w.status NOT IN ('rejected', 'returned') GROUP BY w.user_id`,
-    [since],
+    [since, STAKE_KINDS],
   );
   for (const q of quiet.rows) {
     const deposits = Number(q.deposits);
     const staked = Number(q.staked);
     if (deposits >= RULES.lowTurnover.minDeposits && staked < deposits * RULES.lowTurnover.share) {
       out.push({ userId: q.user_id, kind: "low_turnover", detail: `Deposited ${naira(deposits)}, staked only ${naira(staked)}, then asked to withdraw ${naira(Number(q.asked))} in 30 days (money passing through with little betting)` });
+    }
+  }
+
+  // Games and virtual sports: a big net win over 30 days. Usually luck, but worth a look (a bug or a leaked result would look like this).
+  const games = await sql<{ user_id: string; staked: number; won: number }>(
+    `SELECT user_id, COALESCE(-SUM(amount) FILTER (WHERE kind IN ('game_stake', 'crash_stake', 'vbet_stake')), 0)::bigint AS staked,
+            COALESCE(SUM(amount) FILTER (WHERE kind IN ('game_win', 'crash_win', 'vbet_win', 'jackpot_win')), 0)::bigint AS won
+     FROM ${tableName("ledger_entries")} WHERE wallet = 'funding' AND status = 'completed' AND created_at > $1 GROUP BY user_id`,
+    [since],
+  );
+  for (const g of games.rows) {
+    const staked = Number(g.staked), won = Number(g.won);
+    if (won - staked >= RULES.gameWins.minProfit && won >= staked * RULES.gameWins.ratio) {
+      out.push({ userId: g.user_id, kind: "game_wins", detail: `Games and virtual sports: won ${naira(won)} from ${naira(staked)} staked in 30 days (${(won / Math.max(1, staked)).toFixed(1)}x). Usually luck; check the plays look normal` });
     }
   }
   return out;

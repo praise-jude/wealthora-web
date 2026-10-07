@@ -1,5 +1,6 @@
 "use server";
 
+import { turnoverBlock } from "@/server/turnover";
 import { randomBytes } from "node:crypto";
 import { sendPayout } from "@/server/payouts";
 import { revalidatePath } from "next/cache";
@@ -130,6 +131,8 @@ export async function requestWithdrawal(_prev: WithdrawRequestState, form: FormD
   if (kyc.status !== "verified") return { error: "Withdrawals unlock once your KYC is verified." };
   const minWd = (await getSettings()).minWithdrawal;
   if (!Number.isFinite(amount) || amount < minWd) return { error: `The minimum withdrawal is ${formatMoney(minWd)}.` };
+  const notPlayed = await turnoverBlock(user.id, (await getSettings()).withdrawTurnoverPct);
+  if (notPlayed) return { error: notPlayed };
   if (!methods.includes(method)) return { error: "Choose a payout method." };
   if (method === "Bank transfer") {
     if (bankName.length < 2 || bankName.length > 100) return { error: "Enter the name of your bank." };
