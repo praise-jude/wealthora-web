@@ -15,16 +15,16 @@ import { first, get, list, newId, nowIso, op, Q, transact, withLock, type Op, ty
 import { betBalance, type AuditFn } from "./betting.ts";
 import { precheck, ref } from "./games.ts";
 import { DEFAULT_LIMITS, type BetLimits } from "../lib/betting.ts";
-import { formatMult, handValue, hiloChance, hiloMultiplier, isBlackjack, type Card } from "../lib/games.ts";
+import { formatMult, handValue, hiloChance, hiloMultiplier, isBlackjack, PENALTY_KICKS, penaltyMultiplier, type Card } from "../lib/games.ts";
 
-type GameKind = "hilo" | "blackjack";
+type GameKind = "hilo" | "blackjack" | "penalty";
 type Row0 = { user_id: string; game: GameKind; stake: number; state: string; status: string; mult: number | null; payout: number | null; ref: string; created_at: string; settled_at: string | null };
 type HiloState = { card: Card; steps: { from: number; guess: "hi" | "lo"; to: number }[]; skips: number };
 type BjState = { player: Card[]; dealer: Card[]; doubled: boolean };
 
 const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 const draw = (): Card => ({ r: randomInt(1, 14), s: randomInt(0, 4) });
-const NAME: Record<GameKind, string> = { hilo: "Hi-Lo", blackjack: "Blackjack" };
+const NAME: Record<GameKind, string> = { hilo: "Hi-Lo", blackjack: "Blackjack", penalty: "Penalty Shootout" };
 
 export type HiloView = { id: string; ref: string; stake: number; status: string; card: Card; steps: HiloState["steps"]; mult: number; payout: number | null; skipsLeft: number; chances: { hi: number; lo: number } };
 export type BjView = { id: string; ref: string; stake: number; status: string; player: Card[]; dealer: Card[]; hidden: boolean; playerTotal: number; dealerTotal: number | null; canDouble: boolean; payout: number | null };
@@ -56,9 +56,10 @@ const openGame = (userId: string, game: GameKind) => first<Row0>("card_games", [
 /** The member's open game, or their last one. */
 export async function lastCardGame(userId: string, game: "hilo"): Promise<HiloView | null>;
 export async function lastCardGame(userId: string, game: "blackjack"): Promise<BjView | null>;
-export async function lastCardGame(userId: string, game: GameKind): Promise<HiloView | BjView | null> {
+export async function lastCardGame(userId: string, game: "penalty"): Promise<PenaltyView | null>;
+export async function lastCardGame(userId: string, game: GameKind): Promise<HiloView | BjView | PenaltyView | null> {
   const g = (await list<Row0>("card_games", [Q.equal("user_id", userId), Q.equal("game", game), Q.desc("created_at"), Q.limit(1)])).rows[0];
-  return g ? (game === "hilo" ? hiloView(g) : bjView(g)) : null;
+  return g ? (game === "hilo" ? hiloView(g) : game === "penalty" ? penaltyView(g) : bjView(g)) : null;
 }
 
 /** Take the stake and open a game with its first state. */
@@ -208,4 +209,53 @@ export async function blackjackMove(userId: string, move: "hit" | "stand" | "dou
   };
   // Doubling takes more money, so it also holds the wallet lock.
   return withLock(`cards:${open.$id}`, () => (move === "double" ? withLock(`funding:${userId}`, run) : run()));
+}
+
+// ---------- Penalty shootout ----------
+// Five kicks. Pick a corner (0 left, 1 middle, 2 right); the keeper dives to a random one. Score and the multiplier grows by
+// 1.5x (97% of fair); a save loses the stake. Cash out after any goal; five goals cash out by themselves.
+
+type PenaltyState = { kicks: { aim: number; dive: number }[] };
+export type PenaltyView = { id: string; ref: string; stake: number; status: string; kicks: PenaltyState["kicks"]; goals: number; mult: number; next: number; payout: number | null };
+
+function penaltyView(g: Row<Row0>): PenaltyView {
+  const st = JSON.parse(g.state) as PenaltyState;
+  const goals = st.kicks.filter((k) => k.aim !== k.dive).length;
+  return {
+    id: g.$id, ref: g.ref, stake: g.stake, status: g.status, kicks: st.kicks, goals,
+    mult: g.status === "open" ? (goals ? penaltyMultiplier(goals) : 0) : (g.mult ?? 0), next: penaltyMultiplier(goals + 1), payout: g.payout,
+  };
+}
+
+export async function startPenalty(userId: string, stake: number, limits: BetLimits = DEFAULT_LIMITS, audit?: AuditFn): Promise<CardResult<PenaltyView>> {
+  const s = await start(userId, "penalty", stake, { kicks: [] } satisfies PenaltyState, limits, audit);
+  if (!s.ok) return s;
+  return { ok: true, game: penaltyView((await get<Row0>("card_games", s.id))!), balance: s.balance };
+}
+
+/** Shoot at corner 0–2, or cash out. */
+export async function penaltyMove(userId: string, move: 0 | 1 | 2 | "cash", limits: BetLimits = DEFAULT_LIMITS): Promise<CardResult<PenaltyView>> {
+  const open = await openGame(userId, "penalty");
+  if (!open) return { ok: false, error: "Start a shootout first." };
+  return withLock(`cards:${open.$id}`, async (): Promise<CardResult<PenaltyView>> => {
+    const g = (await get<Row0>("card_games", open.$id))!;
+    if (g.status !== "open") return { ok: false, error: "This shootout is over." };
+    const st = JSON.parse(g.state) as PenaltyState;
+    const goals = st.kicks.length;
+    if (move === "cash") {
+      if (!goals) return { ok: false, error: "Score at least one goal first." };
+      const m = penaltyMultiplier(goals);
+      await commit(finishOps(g, "won", m, st, limits, `cash-out at ${formatMult(m)}`));
+    } else {
+      if (![0, 1, 2].includes(move)) return { ok: false, error: "Pick a corner." };
+      const kick = { aim: move, dive: randomInt(0, 3) };
+      const nst: PenaltyState = { kicks: [...st.kicks, kick] };
+      if (kick.aim === kick.dive) await commit(finishOps(g, "lost", 0, nst, limits, "saved"));
+      else if (goals + 1 >= PENALTY_KICKS) {
+        const m = penaltyMultiplier(PENALTY_KICKS);
+        await commit(finishOps(g, "won", m, nst, limits, `five goals: ${formatMult(m)}`));
+      } else await commit([op.update("card_games", g.$id, { state: JSON.stringify(nst) })]);
+    }
+    return { ok: true, game: penaltyView((await get<Row0>("card_games", g.$id))!), balance: await betBalance(userId, "real") };
+  });
 }

@@ -10,7 +10,7 @@
  * Plain TypeScript with explicit .ts imports so it also runs from Node scripts and tests.
  */
 import { randomBytes, randomInt } from "node:crypto";
-import { create, get, isConflict, list, listAll, nowIso, op, Q, tableName, transact, withLock, type Row } from "./appwrite.ts";
+import { create, get, getMany, isConflict, list, listAll, nowIso, op, Q, tableName, transact, withLock, type Row } from "./appwrite.ts";
 import { betBalance, type AuditFn } from "./betting.ts";
 import { rgBetBlock } from "./rg.ts";
 import { sql } from "./sql.ts";
@@ -54,6 +54,14 @@ export type CrashState = {
   round: { n: number; startsAt: number; phase: "betting" | "flying" | "crashed"; crash: number | null; endsAt: number | null };
   history: number[];
   myBet: { id: string; ref: string; stake: number; auto: number | null; status: string; cashout: number | null; payout: number | null } | null;
+  /** Everyone's bets on this round (first name and initial only), biggest first: the live room. */
+  players: { name: string; stake: number; cashout: number | null; status: string; me: boolean }[];
+  totals: { count: number; staked: number };
+};
+
+const shortName = (name: string | undefined) => {
+  const parts = (name ?? "Player").trim().split(/\s+/);
+  return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1]![0]}.` : parts[0]!;
 };
 
 /** What a member's screen needs. The crash point is shown only once the round has crashed. */
@@ -62,15 +70,29 @@ export async function crashState(userId: string, limits: BetLimits = DEFAULT_LIM
   const r = await liveRound(now);
   const crashed = now >= ms(r.ends_at);
   if (!crashed && now >= ms(r.starts_at)) await autoCashOut(r, userId, limits, now);
-  const [hist, bet] = await Promise.all([
+  const [hist, bet, room] = await Promise.all([
     list<RoundRow>("crash_rounds", [Q.lt("ends_at", new Date(now).toISOString()), Q.desc("n"), Q.limit(16)]),
     get<BetRow>("crash_bets", betId(r.n, userId)),
+    list<BetRow>("crash_bets", [Q.equal("round", r.n), Q.desc("stake"), Q.limit(30)]),
   ]);
+  const names = await getMany<{ name: string }>("users", room.rows.map((b) => b.user_id));
+  // While the rocket flies, an auto cash-out already passed shows as cashed out, even before it is paid.
+  const flyingX = !crashed && now >= ms(r.starts_at) ? multiplierAt(now - ms(r.starts_at)) : 0;
   return {
     serverNow: now,
     round: { n: r.n, startsAt: ms(r.starts_at), phase: crashed ? "crashed" : now < ms(r.starts_at) ? "betting" : "flying", crash: crashed ? r.crash : null, endsAt: crashed ? ms(r.ends_at) : null },
     history: hist.rows.map((h) => h.crash),
     myBet: bet ? { id: bet.$id, ref: bet.ref, stake: bet.stake, auto: bet.auto, status: bet.status, cashout: bet.cashout, payout: bet.payout } : null,
+    players: room.rows.map((b) => {
+      const autoHit = b.status === "open" && b.auto && ((flyingX && flyingX >= b.auto) || (crashed && b.auto < r.crash));
+      return {
+        name: shortName(names.get(b.user_id)?.name), stake: b.stake, me: b.user_id === userId,
+        // Other players' auto targets stay private until they are reached.
+        cashout: autoHit ? b.auto : b.status === "won" ? b.cashout : null,
+        status: autoHit ? "won" : b.status === "open" && crashed ? "lost" : b.status,
+      };
+    }),
+    totals: { count: Number(room.total ?? room.rows.length), staked: room.rows.reduce((s2, b) => s2 + b.stake, 0) },
   };
 }
 

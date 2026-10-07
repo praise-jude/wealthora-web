@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { FaFutbol as FaBall, FaTicket, FaCrown } from "react-icons/fa6";
 import { FaArrowsUpDown, FaBomb, FaCircleDot, FaCoins, FaDharmachakra, FaDice, FaFutbol, FaHorse, FaRocket, FaSpinner, FaTableCells, Fa7, FaClone } from "react-icons/fa6";
 import { BigWinsTicker, FreeSpinCard, JackpotBanner, TournamentCard } from "@/components/dashboard/GamesExtras";
 import { Card, CardTitle } from "@/components/ui/Card";
@@ -24,6 +25,9 @@ const money = (kobo: number) => formatMoney(kobo / K, "NGN", 2);
 const LIST: { href: string; name: string; blurb: string; icon: ReactNode; tag: string }[] = [
   { href: "/dashboard/rocket", name: "Rocket", blurb: "Cash out before the rocket flies away. Up to 1000x.", icon: <FaRocket />, tag: "Live rounds" },
   { href: "/dashboard/games/mines", name: "Mines", blurb: "Find the gems, dodge the mines, cash out any time.", icon: <FaBomb />, tag: "Up to 24x+" },
+  { href: "/dashboard/games/penalty", name: "Penalty Shootout", blurb: "Beat the keeper five times. Each goal grows your win 1.5x.", icon: <FaBall />, tag: "Up to 7.3x" },
+  { href: "/dashboard/games/scratch", name: "Scratch Card", blurb: "Scratch nine squares. Match three amounts to win.", icon: <FaTicket />, tag: "Up to 1000x" },
+  { href: "/dashboard/games/baccarat", name: "Baccarat", blurb: "Player, Banker or Tie. Closest to 9 wins.", icon: <FaCrown />, tag: "Tie 9x" },
   { href: "/dashboard/games/blackjack", name: "Blackjack", blurb: "Beat the dealer to 21. Blackjack pays 3 to 2.", icon: <FaClone />, tag: "Classic" },
   { href: "/dashboard/games/roulette", name: "Roulette", blurb: "European wheel: red, black, dozens or a single number.", icon: <FaDharmachakra />, tag: "Up to 36x" },
   { href: "/dashboard/games/hilo", name: "Hi-Lo", blurb: "Higher or lower? Build a run and cash out.", icon: <FaArrowsUpDown />, tag: "No limit" },
@@ -37,7 +41,7 @@ const LIST: { href: string; name: string; blurb: string; icon: ReactNode; tag: s
   { href: "/dashboard/virtual", name: "Virtual Football", blurb: "A new round of 8 matches every 3 minutes.", icon: <FaFutbol />, tag: "Every 3 min" },
 ];
 const NAMES: Record<string, string> = {
-  dice: "Dice", plinko: "Plinko", wheel: "Wheel", mines: "Mines", keno: "Keno", slots: "Slots", race: "Horse Racing", coin: "Heads or Tails", roulette: "Roulette", hilo: "Hi-Lo", blackjack: "Blackjack",
+  dice: "Dice", plinko: "Plinko", wheel: "Wheel", mines: "Mines", keno: "Keno", slots: "Slots", race: "Horse Racing", coin: "Heads or Tails", roulette: "Roulette", hilo: "Hi-Lo", blackjack: "Blackjack", baccarat: "Baccarat", scratch: "Scratch Card", penalty: "Penalty Shootout",
 };
 
 export default async function GamesPage() {

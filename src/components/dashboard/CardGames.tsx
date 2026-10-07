@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { blackjackAction, cardStartAction, hiloAction, playGameAction } from "@/app/actions/games";
-import { formatMult, hiloChance, hiloMultiplier, RANK, RED, rouletteLabel, rouletteMultiplier, SUIT, WHEEL_ORDER, type Card } from "@/lib/games";
-import type { BjView, HiloView } from "@/server/cards";
+import { blackjackAction, cardStartAction, hiloAction, penaltyAction, playGameAction } from "@/app/actions/games";
+import { bacTotal, formatMult, hiloChance, hiloMultiplier, PENALTY_KICKS, RANK, RED, rouletteLabel, rouletteMultiplier, SUIT, WHEEL_ORDER, type Card } from "@/lib/games";
+import type { BjView, HiloView, PenaltyView } from "@/server/cards";
 
 type Limits = { minStake: number; maxStake: number };
 type Msg = { error?: string; success?: string } | null;
@@ -329,6 +329,242 @@ export function BlackjackGame({ balance: start, limits, initial }: { balance: nu
           <p className="m-0 text-xs leading-relaxed text-muted">Beat the dealer without going over 21. Blackjack pays 3 to 2, a win pays 2x. The dealer hits soft 17. Double on your first two cards.</p>
           <button type="button" disabled={busy} onClick={() => act(() => cardStartAction("blackjack", stake) as never)} className={playBtn}>
             {busy ? "Dealing…" : "Deal"}
+          </button>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+// ---------- Baccarat ----------
+
+export function BaccaratGame({ balance: start, limits }: { balance: number; limits: Limits }) {
+  const [balance, setBalance] = useState(start);
+  const [stake, setStake] = useState("500");
+  const [bet, setBet] = useState<"player" | "banker" | "tie">("banker");
+  const [hands, setHands] = useState<{ player: Card[]; banker: Card[]; shown: number } | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function play() {
+    setBusy(true);
+    setMsg(null);
+    setHands(null);
+    const r = await playGameAction("baccarat", stake, { bet });
+    if (r.ok) {
+      const h = r.result as { player: Card[]; banker: Card[] };
+      const total = h.player.length + h.banker.length;
+      for (let i = 1; i <= total; i++) {
+        setHands({ ...h, shown: i });
+        await sleep(450);
+      }
+      setBalance(r.balance);
+      const p = bacTotal(h.player), b = bacTotal(h.banker);
+      const who = p === b ? `Tie ${p}–${b}` : p > b ? `Player wins ${p}–${b}` : `Banker wins ${b}–${p}`;
+      setMsg(r.payout > 0 ? { success: `${who}. You get ${naira(r.payout)}.${jackpotNote(r)}` } : { error: `${who}.${jackpotNote(r)}` });
+    } else setMsg({ error: r.error });
+    setBusy(false);
+  }
+  // Deal order: player, banker, player, banker, then third cards.
+  const visible = (side: "player" | "banker") => {
+    if (!hands) return [];
+    const order: [("player" | "banker"), number][] = [["player", 0], ["banker", 0], ["player", 1], ["banker", 1]];
+    if (hands.player[2]) order.push(["player", 2]);
+    if (hands.banker[2]) order.push(["banker", 2]);
+    return order.slice(0, hands.shown).filter(([s]) => s === side).map(([s, i]) => hands[s][i]!);
+  };
+  const board = (
+    <div className="grid w-full max-w-lg grid-cols-2 gap-4">
+      {(["player", "banker"] as const).map((side) => {
+        const cards = visible(side);
+        return (
+          <div key={side} className={`flex flex-col items-center gap-2 rounded-xl p-3 ${bet === side ? "bg-white/10" : ""}`}>
+            <span className="text-xs font-bold uppercase tracking-wide text-gray-300">
+              {side} {cards.length ? `· ${bacTotal(cards)}` : ""}
+            </span>
+            <div className="flex min-h-24 gap-1.5">{cards.length ? cards.map((c, i) => <PlayingCard key={i} card={c} />) : <PlayingCard back />}</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+  return (
+    <Panel board={board} balance={balance} msg={msg}>
+      <StakeBox value={stake} onChange={setStake} limits={limits} disabled={busy} />
+      <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Your bet">
+        {([["player", "Player", "2x"], ["banker", "Banker", "1.95x"], ["tie", "Tie", "9x"]] as const).map(([k, label, pays]) => (
+          <button key={k} type="button" onClick={() => setBet(k)} aria-pressed={bet === k} className={`flex h-14 flex-col items-center justify-center rounded-lg border text-sm font-bold ${bet === k ? "border-orange bg-orange-tint text-ink" : "border-line text-muted"}`}>
+            {label}
+            <span className="text-xs font-normal">{pays}</span>
+          </button>
+        ))}
+      </div>
+      <p className="m-0 text-xs text-muted">Closest to 9 wins. Picture cards and tens count 0. A tie returns Player and Banker bets.</p>
+      <button type="button" disabled={busy} onClick={play} className={playBtn}>
+        {busy ? "Dealing…" : "Deal"}
+      </button>
+    </Panel>
+  );
+}
+
+// ---------- Scratch card ----------
+
+export function ScratchGame({ balance: start, limits }: { balance: number; limits: Limits }) {
+  const [balance, setBalance] = useState(start);
+  const [stake, setStake] = useState("100");
+  const [card, setCard] = useState<{ cells: number[]; prize: number; open: boolean[]; stake: number; payout: number; jackpot?: number } | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [busy, setBusy] = useState(false);
+  const allOpen = card ? card.open.every(Boolean) : false;
+
+  function finish(c: NonNullable<typeof card>) {
+    setMsg(c.prize ? { success: `Three ${formatMult(c.prize)}! You won ${naira(c.payout)}.${jackpotNote(c)}` } : { error: `No match this time.${jackpotNote(c)}` });
+  }
+  async function buy() {
+    setBusy(true);
+    setMsg(null);
+    const r = await playGameAction("scratch", stake, {});
+    if (r.ok) {
+      setCard({ cells: r.result.cells as number[], prize: r.result.prize as number, open: Array(9).fill(false), stake: Math.round(Number(stake) * 100), payout: r.payout, jackpot: r.jackpot });
+      setBalance(r.balance);
+    } else setMsg({ error: r.error });
+    setBusy(false);
+  }
+  function scratch(i: number) {
+    if (!card || card.open[i]) return;
+    const next = { ...card, open: card.open.map((o, j) => o || j === i) };
+    setCard(next);
+    if (next.open.every(Boolean)) finish(next);
+  }
+  function revealAll() {
+    if (!card) return;
+    const next = { ...card, open: card.open.map(() => true) };
+    setCard(next);
+    finish(next);
+  }
+
+  const board = (
+    <div className="flex w-full max-w-xs flex-col items-center gap-3 rounded-2xl bg-linear-to-br from-yellow-300 to-orange p-4 text-black shadow-xl">
+      <span className="text-sm font-extrabold tracking-widest">MATCH 3 TO WIN</span>
+      <div className="grid w-full grid-cols-3 gap-2">
+        {Array.from({ length: 9 }, (_, i) => {
+          const open = card?.open[i];
+          const v = card?.cells[i];
+          const win = allOpen && card?.prize && v === card.prize;
+          return (
+            <button
+              key={i}
+              type="button"
+              disabled={!card || open}
+              onClick={() => scratch(i)}
+              className={`flex aspect-square items-center justify-center rounded-lg text-base font-extrabold transition ${
+                open ? (win ? "bg-success text-white" : "bg-white text-gray-900") : "bg-[repeating-linear-gradient(135deg,#9ca3af_0_4px,#d1d5db_4px_8px)] text-transparent hover:brightness-110"
+              }`}
+              aria-label={open && v ? formatMult(v) : "Scratch"}
+            >
+              {open && v ? formatMult(v).replace(".00", "") : "?"}
+            </button>
+          );
+        })}
+      </div>
+      <span className="text-xs">{card ? (allOpen ? "Card finished" : "Tap each square to scratch") : "Buy a card to play"}</span>
+    </div>
+  );
+  return (
+    <Panel board={board} balance={balance} msg={msg}>
+      {card && !allOpen ? (
+        <>
+          <p className="m-0 text-sm text-muted">Your card is paid for. Scratch the squares one by one, or reveal them all.</p>
+          <button type="button" onClick={revealAll} className={playBtn}>
+            Reveal all
+          </button>
+        </>
+      ) : (
+        <>
+          <StakeBox value={stake} onChange={setStake} limits={limits} disabled={busy} />
+          <p className="m-0 text-xs text-muted">Three of the same amount wins that many times your stake, up to 1000x.</p>
+          <button type="button" disabled={busy} onClick={buy} className={playBtn}>
+            {busy ? "Buying…" : card ? "Buy another card" : "Buy a card"}
+          </button>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+// ---------- Penalty shootout ----------
+
+const AIM = ["Left", "Middle", "Right"];
+
+export function PenaltyGame({ balance: start, limits, initial }: { balance: number; limits: Limits; initial: PenaltyView | null }) {
+  const [balance, setBalance] = useState(start);
+  const [stake, setStake] = useState("100");
+  const [game, setGame] = useState<PenaltyView | null>(initial);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [busy, setBusy] = useState(false);
+  const live = game?.status === "open";
+  const last = game?.kicks[game.kicks.length - 1];
+
+  async function act(fn: () => Promise<{ ok: true; game: PenaltyView; balance: number; jackpot?: number } | { ok: false; error: string }>) {
+    setBusy(true);
+    setMsg(null);
+    const r = await fn();
+    if (!r.ok) setMsg({ error: r.error });
+    else {
+      setGame(r.game);
+      setBalance(r.balance);
+      const k = r.game.kicks[r.game.kicks.length - 1];
+      if (r.game.status === "won") setMsg({ success: `You won ${naira(r.game.payout ?? 0)} (${formatMult(r.game.mult)}).${jackpotNote(r)}` });
+      else if (r.game.status === "lost") setMsg({ error: `Saved! The keeper went ${AIM[k!.dive]!.toLowerCase()}.` });
+      else if (k) setMsg({ success: `GOAL! Keeper dived ${AIM[k.dive]!.toLowerCase()}. ${r.game.goals} in a row.` });
+      else if (r.jackpot) setMsg({ success: jackpotNote(r).trim() });
+    }
+    setBusy(false);
+  }
+
+  const keeperX = last ? [18, 50, 82][last.dive]! : 50;
+  const ballX = last ? [16, 50, 84][last.aim]! : 50;
+  const board = (
+    <>
+      <div className="relative aspect-[2/1] w-full max-w-lg overflow-hidden rounded-xl bg-linear-to-b from-[#1e3a8a] to-[#166534]">
+        <div className="absolute inset-x-[8%] top-[10%] h-[60%] rounded-t-sm border-4 border-b-0 border-white bg-[repeating-linear-gradient(90deg,rgba(255,255,255,.12)_0_2px,transparent_2px_14px),repeating-linear-gradient(0deg,rgba(255,255,255,.12)_0_2px,transparent_2px_14px)]" />
+        <span className="absolute top-[30%] -translate-x-1/2 text-5xl transition-[left] duration-300" style={{ left: `${keeperX}%` }} aria-hidden>
+          🧤
+        </span>
+        <span className={`absolute -translate-x-1/2 text-3xl transition-all duration-300 ${last ? "top-[22%]" : "top-[78%]"}`} style={{ left: `${last ? ballX : 50}%` }} aria-hidden>
+          ⚽
+        </span>
+      </div>
+      <div className="flex gap-1.5" aria-label="Kicks">
+        {Array.from({ length: PENALTY_KICKS }, (_, i) => {
+          const k = game?.kicks[i];
+          return <span key={i} className={`size-4 rounded-full ${!k ? "bg-white/20" : k.aim !== k.dive ? "bg-success" : "bg-danger"}`} />;
+        })}
+      </div>
+    </>
+  );
+  return (
+    <Panel board={board} balance={balance} msg={msg}>
+      {live ? (
+        <>
+          <span className="text-sm font-semibold">Shoot: {game!.goals ? `now ${formatMult(game!.mult)}, next goal ${formatMult(game!.next)}` : `first goal pays ${formatMult(game!.next)}`}</span>
+          <div className="grid grid-cols-3 gap-1.5">
+            {AIM.map((a, i) => (
+              <button key={a} type="button" disabled={busy} onClick={() => act(() => penaltyAction(i as 0 | 1 | 2))} className={ghostBtn}>
+                {a}
+              </button>
+            ))}
+          </div>
+          <button type="button" disabled={busy || !game!.goals} onClick={() => act(() => penaltyAction("cash"))} className={playBtn}>
+            {game!.goals ? `Cash out ${naira(Math.floor((game!.stake * game!.mult) / 100))}` : "Score first"}
+          </button>
+        </>
+      ) : (
+        <>
+          <StakeBox value={stake} onChange={setStake} limits={limits} disabled={busy} />
+          <p className="m-0 text-xs text-muted">Five penalties. Pick a corner; if the keeper guesses wrong it&apos;s a goal and your winnings grow 1.5x. Cash out after any goal.</p>
+          <button type="button" disabled={busy} onClick={() => act(() => cardStartAction("penalty", stake) as never)} className={playBtn}>
+            {busy ? "Starting…" : "Start the shootout"}
           </button>
         </>
       )}

@@ -187,6 +187,39 @@ export function RocketGame({ initial, minStake, maxStake }: { initial: Poll; min
           Cash out before the rocket flies away to win your stake times the multiplier. If it flies away first, the stake is lost. One bet per round. 18+ only.
         </p>
       </div>
+
+      <section aria-label="Players this round" className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-4 lg:col-span-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <span className="text-sm font-bold">Players this round</span>
+          <span className="text-xs text-muted">
+            {s.totals.count} bet{s.totals.count === 1 ? "" : "s"} · {naira(s.totals.staked)} staked
+          </span>
+        </div>
+        {s.players.length === 0 ? (
+          <p className="m-0 text-sm text-muted">No bets yet. Be the first!</p>
+        ) : (
+          <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,230px),1fr))] gap-1.5 p-0">
+            {s.players.map((p, i) => (
+              <li
+                key={i}
+                className={`flex items-center justify-between gap-2 rounded-md px-3 py-1.5 text-sm ${p.status === "won" ? "bg-success-tint" : p.status === "lost" ? "bg-danger-tint/60" : "bg-field"} ${p.me ? "ring-1 ring-orange" : ""}`}
+              >
+                <span className="truncate">{p.me ? "You" : p.name}</span>
+                <span className="flex shrink-0 items-center gap-2 tabular-nums">
+                  <span className="text-xs text-muted">{naira(p.stake)}</span>
+                  {p.status === "won" && p.cashout ? (
+                    <strong className="text-success">{formatX(p.cashout)}</strong>
+                  ) : p.status === "lost" ? (
+                    <span className="text-xs text-danger">lost</span>
+                  ) : (
+                    <span className="text-xs text-muted">in</span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }

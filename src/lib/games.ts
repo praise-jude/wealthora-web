@@ -3,7 +3,7 @@
  * Heads or Tails. Multipliers are kept x100 (194 = 1.94x). Every game returns about 97% of stakes over time (Wheel 96.5%);
  * the server draws all randomness.
  */
-export const GAMES = ["dice", "plinko", "wheel", "mines", "keno", "slots", "race", "coin", "roulette", "hilo", "blackjack"] as const;
+export const GAMES = ["dice", "plinko", "wheel", "mines", "keno", "slots", "race", "coin", "roulette", "hilo", "blackjack", "baccarat", "scratch", "penalty"] as const;
 export type Game = (typeof GAMES)[number];
 export const RTP = 97;
 
@@ -145,5 +145,42 @@ export function handValue(cards: Card[]): { total: number; soft: boolean } {
   return { total, soft: aces > 0 };
 }
 export const isBlackjack = (cards: Card[]) => cards.length === 2 && handValue(cards).total === 21;
+
+// ---------- Baccarat: Punto Banco with the standard third-card rules ----------
+export const bacValue = (c: Card) => (c.r >= 10 ? 0 : c.r);
+export const bacTotal = (cards: Card[]) => cards.reduce((t, c) => t + bacValue(c), 0) % 10;
+/** Play out a coup from a card source. Returns both hands. */
+export function baccaratCoup(next: () => Card): { player: Card[]; banker: Card[] } {
+  const player = [next(), next()], banker = [next(), next()];
+  const p = bacTotal(player), b = bacTotal(banker);
+  if (p >= 8 || b >= 8) return { player, banker };
+  let third: Card | null = null;
+  if (p <= 5) {
+    third = next();
+    player.push(third);
+  }
+  const bt = bacTotal(banker);
+  const v = third ? bacValue(third) : null;
+  const bankerDraws =
+    v === null ? bt <= 5 : bt <= 2 ? true : bt === 3 ? v !== 8 : bt === 4 ? v >= 2 && v <= 7 : bt === 5 ? v >= 4 && v <= 7 : bt === 6 ? v === 6 || v === 7 : false;
+  if (bankerDraws) banker.push(next());
+  return { player, banker };
+}
+/** Player pays 2x, Banker 1.95x (5% commission), Tie 9x; a tie returns Player and Banker bets. */
+export function baccaratMultiplier(bet: "player" | "banker" | "tie", player: Card[], banker: Card[]): number {
+  const p = bacTotal(player), b = bacTotal(banker);
+  if (p === b) return bet === "tie" ? 900 : 100;
+  if (bet === "tie") return 0;
+  return (bet === "player") === p > b ? (bet === "player" ? 200 : 195) : 0;
+}
+
+// ---------- Scratch cards: match 3 amounts ----------
+/** Prize (multiplier x100) and its weight out of 100,000 cards; the rest win nothing. Pays back 97.0%. */
+export const SCRATCH_PRIZES: [number, number][] = [[100, 15_000], [200, 10_000], [300, 5_000], [500, 3_000], [1000, 1_200], [2000, 500], [10_000, 70], [100_000, 3]];
+
+// ---------- Penalty shootout: 5 kicks, the keeper guesses one of three corners ----------
+export const PENALTY_KICKS = 5;
+/** Multiplier x100 after `goals` goals in a row: 97% × (3/2)^goals. */
+export const penaltyMultiplier = (goals: number) => Math.floor(97 * 1.5 ** goals + 1e-6);
 
 export const formatMult = (x: number) => `${(x / 100).toFixed(2)}x`;

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireUser } from "@/server/auth";
 import { betBalance } from "@/server/betting";
-import { blackjackMove, hiloMove, startBlackjack, startHilo, type BjView, type CardResult, type HiloView } from "@/server/cards";
+import { blackjackMove, hiloMove, penaltyMove, startBlackjack, startHilo, startPenalty, type BjView, type CardResult, type HiloView, type PenaltyView } from "@/server/cards";
 import { jackpotAfterPlay, takeFreeSpin, type SpinResult } from "@/server/extras";
 import { cashOutMines, INSTANT, playInstant, revealMine, startMines, type GameResult, type InstantGame, type MinesResult } from "@/server/games";
 import { betLimits, getSettings } from "@/server/settings";
@@ -82,7 +82,7 @@ export async function minesCashOutAction(): Promise<MinesResult> {
 
 // ---------- Hi-Lo and Blackjack ----------
 
-export async function cardStartAction(game: "hilo" | "blackjack", stakeText: string): Promise<WithJackpot<CardResult<HiloView | BjView>>> {
+export async function cardStartAction(game: "hilo" | "blackjack" | "penalty", stakeText: string): Promise<WithJackpot<CardResult<HiloView | BjView | PenaltyView>>> {
   const user = await requireUser();
   const cfg = await open();
   if (!cfg) return OFF;
@@ -90,7 +90,10 @@ export async function cardStartAction(game: "hilo" | "blackjack", stakeText: str
   if (!stake) return { ok: false, error: "Enter your stake." };
   const ip = await clientIp();
   const audit = (action: string, target?: string) => auditOp({ actor: user, action, target, ip });
-  const r = game === "hilo" ? await startHilo(user.id, stake, betLimits(cfg), audit) : await startBlackjack(user.id, stake, betLimits(cfg), audit);
+  const r =
+    game === "hilo" ? await startHilo(user.id, stake, betLimits(cfg), audit)
+    : game === "penalty" ? await startPenalty(user.id, stake, betLimits(cfg), audit)
+    : await startBlackjack(user.id, stake, betLimits(cfg), audit);
   return jackpot(r, user.id, stake, r.ok ? r.game.ref : undefined, cfg.jackpotSeed);
 }
 
@@ -108,6 +111,14 @@ export async function blackjackAction(move: "hit" | "stand" | "double"): Promise
   if (!cfg) return OFF;
   if (!["hit", "stand", "double"].includes(move)) return { ok: false, error: "Unknown move." };
   return blackjackMove(user.id, move, betLimits(cfg));
+}
+
+export async function penaltyAction(move: 0 | 1 | 2 | "cash"): Promise<CardResult<PenaltyView>> {
+  const user = await requireUser();
+  const cfg = await open();
+  if (!cfg) return OFF;
+  if (move !== "cash" && ![0, 1, 2].includes(Number(move))) return { ok: false, error: "Pick a corner." };
+  return penaltyMove(user.id, move === "cash" ? "cash" : (Number(move) as 0 | 1 | 2), betLimits(cfg));
 }
 
 // ---------- Daily free spin ----------

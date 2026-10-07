@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { RgNotice } from "@/components/dashboard/RgNotice";
-import { BlackjackGame, HiloGame, RouletteGame } from "@/components/dashboard/CardGames";
+import { BaccaratGame, BlackjackGame, HiloGame, PenaltyGame, RouletteGame, ScratchGame } from "@/components/dashboard/CardGames";
 import { CoinGame, DiceGame, KenoGame, MinesGame, PlinkoGame, RaceGame, SlotsGame, WheelGame } from "@/components/dashboard/InstantGames";
 import { clockNow } from "@/lib/virtual";
 import { requireUser } from "@/server/auth";
@@ -25,6 +25,9 @@ const INFO: Record<string, { name: string; how: string }> = {
   roulette: { name: "Roulette", how: "European roulette with one zero. Bet on red or black, odd or even, a dozen, a column, or a single number for 36x." },
   hilo: { name: "Hi-Lo", how: "Guess whether the next card is higher or lower (a tie counts for you). Every right guess raises the multiplier; cash out whenever you like." },
   blackjack: { name: "Blackjack", how: "Get closer to 21 than the dealer without going over. Blackjack pays 3 to 2, wins pay 2x, and you can double on your first two cards." },
+  baccarat: { name: "Baccarat", how: "Bet on Player, Banker or a Tie. The hand closest to 9 wins. Player pays 2x, Banker 1.95x, Tie 9x." },
+  scratch: { name: "Scratch Card", how: "Buy a card and scratch the nine squares. Three of the same amount wins that many times your stake, up to 1000x." },
+  penalty: { name: "Penalty Shootout", how: "Take up to five penalties. Beat the keeper and your winnings grow 1.5x a goal; cash out whenever you like." },
   coin: { name: "Heads or Tails", how: "Call heads or tails and flip. Call it right and win 1.94x your stake." },
 };
 
@@ -41,11 +44,12 @@ export default async function GamePage({ params }: PageProps<"/dashboard/games/[
   const cfg = await getSettings();
   if (!cfg.realBetting || !cfg.virtualReal) redirect("/dashboard/games");
   const limits = betLimits(cfg);
-  const [balance, rg, mines, hilo, bj] = await Promise.all([
+  const [balance, rg, mines, hilo, bj, pen] = await Promise.all([
     betBalance(user.id, "real"), getRg(user.id),
     game === "mines" ? lastMines(user.id) : Promise.resolve(null),
     game === "hilo" ? lastCardGame(user.id, "hilo") : Promise.resolve(null),
     game === "blackjack" ? lastCardGame(user.id, "blackjack") : Promise.resolve(null),
+    game === "penalty" ? lastCardGame(user.id, "penalty") : Promise.resolve(null),
   ]);
   const serverNow = clockNow();
   const props = { balance, limits: { minStake: limits.minStake, maxStake: limits.maxStake } };
@@ -69,6 +73,9 @@ export default async function GamePage({ params }: PageProps<"/dashboard/games/[
       {game === "race" && <RaceGame {...props} serverNow={serverNow} />}
       {game === "coin" && <CoinGame {...props} />}
       {game === "roulette" && <RouletteGame {...props} />}
+      {game === "baccarat" && <BaccaratGame {...props} />}
+      {game === "scratch" && <ScratchGame {...props} />}
+      {game === "penalty" && <PenaltyGame {...props} initial={pen?.status === "open" ? pen : null} />}
       {game === "hilo" && <HiloGame {...props} initial={hilo?.status === "open" ? hilo : null} />}
       {game === "blackjack" && <BlackjackGame {...props} initial={bj?.status === "open" ? bj : null} />}
     </>

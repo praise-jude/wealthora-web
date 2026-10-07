@@ -15,16 +15,17 @@ import { rgBetBlock } from "./rg.ts";
 import { DEFAULT_LIMITS, type BetLimits } from "../lib/betting.ts";
 import { rouletteLabel } from "../lib/games.ts";
 import {
-  COIN_MULT, rouletteMultiplier, rouletteValid, diceMultiplier, diceWins, formatMult, KENO_DRAWN, KENO_NUMBERS, KENO_PAYS, MINES_TILES, minesMultiplier, PLINKO_ROWS, PLINKO_SLOTS, raceCard, raceCardAt,
+  COIN_MULT, baccaratCoup, baccaratMultiplier, SCRATCH_PRIZES, rouletteMultiplier, rouletteValid, diceMultiplier, diceWins, formatMult, KENO_DRAWN, KENO_NUMBERS, KENO_PAYS, MINES_TILES, minesMultiplier, PLINKO_ROWS, PLINKO_SLOTS, raceCard, raceCardAt,
   SLOT_WEIGHTS, slotMultiplier, WHEEL, type Game,
 } from "../lib/games.ts";
 
 const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 export const NAMES: Record<Game, string> = {
   dice: "Dice", plinko: "Plinko", wheel: "Wheel", mines: "Mines", keno: "Keno", slots: "Slots", race: "Horse Racing", coin: "Heads or Tails", roulette: "Roulette", hilo: "Hi-Lo", blackjack: "Blackjack",
+  baccarat: "Baccarat", scratch: "Scratch Card", penalty: "Penalty Shootout",
 };
-export type InstantGame = "dice" | "plinko" | "wheel" | "keno" | "slots" | "race" | "coin" | "roulette";
-export const INSTANT: InstantGame[] = ["dice", "plinko", "wheel", "keno", "slots", "race", "coin", "roulette"];
+export type InstantGame = "dice" | "plinko" | "wheel" | "keno" | "slots" | "race" | "coin" | "roulette" | "baccarat" | "scratch";
+export const INSTANT: InstantGame[] = ["dice", "plinko", "wheel", "keno", "slots", "race", "coin", "roulette", "baccarat", "scratch"];
 /** Crypto shuffle of 0..n-1. */
 function shuffled(n: number): number[] {
   const all = Array.from({ length: n }, (_, i) => i);
@@ -85,6 +86,29 @@ function draw(game: InstantGame, params: Record<string, unknown>, now = Date.now
     // The rest of the finishing order is for show: shuffled, after the winner.
     const order = [winner, ...shuffled(6).filter((i) => i !== winner)];
     return { mult: winner === horse ? runners[horse]!.odds : 0, result: { winner, order }, params: { card, horse } };
+  }
+  if (game === "baccarat") {
+    const bet = params.bet === "player" || params.bet === "banker" || params.bet === "tie" ? params.bet : null;
+    if (!bet) return null;
+    const { player, banker } = baccaratCoup(() => ({ r: randomInt(1, 14), s: randomInt(0, 4) }));
+    return { mult: baccaratMultiplier(bet, player, banker), result: { player, banker }, params: { bet } };
+  }
+  if (game === "scratch") {
+    // Draw the prize first, then lay out a card that shows it: three of the winning amount, every other amount at most twice.
+    let x = randomInt(0, 100_000), prize = 0;
+    for (const [m, w] of SCRATCH_PRIZES) if (prize === 0 && (x -= w) < 0) prize = m;
+    const amounts = SCRATCH_PRIZES.map(([m]) => m);
+    const cells: number[] = prize ? [prize, prize, prize] : [];
+    const count = (m: number) => cells.filter((c) => c === m).length;
+    while (cells.length < 9) {
+      const m = amounts[randomInt(0, amounts.length)]!;
+      if (m !== prize && count(m) < 2) cells.push(m);
+    }
+    for (let i = cells.length - 1; i > 0; i--) {
+      const j = randomInt(0, i + 1);
+      [cells[i], cells[j]] = [cells[j]!, cells[i]!];
+    }
+    return { mult: prize, result: { cells, prize }, params: {} };
   }
   if (game === "roulette") {
     const bet = String(params.bet ?? "");
@@ -263,6 +287,8 @@ export async function gameHistory(userId: string, limit = 15): Promise<GameHisto
         : b.game === "slots" ? "spun the reels"
         : b.game === "race" ? `backed ${raceCard(p.card ?? 0)[p.horse ?? 0]?.name ?? "a horse"}, ${raceCard(p.card ?? 0)[r.winner ?? 0]?.name ?? "?"} won`
         : b.game === "coin" ? `called ${p.side}, landed ${r.landed}`
+        : b.game === "baccarat" ? `bet on ${(p as { bet?: string }).bet}`
+        : b.game === "scratch" ? ((r as { prize?: number }).prize ? "matched 3" : "no match")
         : b.game === "roulette" ? `${rouletteLabel(String((p as { bet?: string }).bet ?? ""))}, ball on ${(r as { n?: number }).n}`
         : "spun the wheel";
       return { ref: b.ref, game: b.game, stake: b.stake, mult: b.mult, payout: b.payout, createdAt: b.created_at, detail };
