@@ -116,6 +116,28 @@ Requires **Node 22.13+** (Node 24 recommended). The Postgres user needs rights t
   from their own balance for walk-ins and print a **ticket**, and see **daily sales**. Agents can only fund and pay their own customers.
   Limits are in Admin → Settings → Agents. Members who aren't agents can apply from Dashboard → Agent Portal.
 
+## Growth features
+
+- **Installable app** (`src/app/manifest.ts`, `public/sw.js`, `src/components/InstallApp.tsx`): "Install the app" on the home page and
+  dashboard (one tap on Android/desktop Chrome, Share → Add to Home Screen steps on iPhone). The service worker caches only a small
+  offline page.
+- **Share a bet** (`src/server/shares.ts`, `/share/<id>`): Share on My Bets makes a public link whose preview is a picture of the ticket,
+  with a booking code while the picks are open and a Join button carrying the sharer's referral code. Amounts only if the member ticks it.
+- **Featured picks** (`src/server/tips.ts`): Admin → Sportsbook → Featured picks takes the booking code of a slip and a title; it shows on
+  the home and Sports pages until a match in it kicks off.
+- **Predict & Win** (`src/server/predict.ts`): Admin → Predict & Win starts a free round of 5–15 football matches; members pick 1/X/2 until
+  the first kick-off; one point per correct result; Pay prize splits an optional amount between the top scorers' Reward wallets, once.
+- **Profit and loss** (Admin → Reports): real-money stakes, payouts, what was kept, rewards, agent commission, deposits and withdrawals
+  for 7/30/90 days or a year, a daily chart and a CSV.
+- **Agent leaderboard** (`agentLeaderboard` in `src/server/agents.ts`): agents ranked monthly by sales then new customers, on the agent
+  page and Admin → Agents.
+- **Deposit bonus campaigns** (Admin → Rewards): a % of a first deposit or every deposit, given as a free bet right after the deposit is
+  credited; minimum odds and expiry are the wagering rules; capped per member and never twice for one deposit.
+- **Automatic ID checks** (`src/server/idcheck.ts`): with `DOJAH_APP_ID` and `DOJAH_SECRET_KEY`, NIN/BVN submissions that match the
+  account name AND date of birth are approved at once; anything else goes to the KYC queue with the reason.
+- **Languages** (`src/lib/i18n`): the public pages in English, Pidgin, Yoruba, Hausa and Igbo, chosen in the header. Non-English text was
+  machine-drafted; have fluent speakers check it.
+
 ## Sports data feed (automatic fixtures, odds and results)
 
 `src/server/feed.ts`. Off until `SPORTS_FEED_KEY` (an API-Football key from api-football.com; the free plan allows 100 calls a day) is set.
