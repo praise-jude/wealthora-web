@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 const money = (kobo: number) => formatMoney(kobo / 100);
 const NAMES: Record<string, string> = {
   dice: "Dice", plinko: "Plinko", wheel: "Wheel", mines: "Mines", keno: "Keno", slots: "Slots", race: "Horse Racing", coin: "Heads or Tails", roulette: "Roulette",
-  hilo: "Hi-Lo", blackjack: "Blackjack", baccarat: "Baccarat", scratch: "Scratch Card", penalty: "Penalty Shootout", rocket: "Rocket", lucky6: "Lucky 6", poker: "Video Poker", greyhounds: "Virtual Greyhounds", horses: "Virtual Horse Racing", cup: "Virtual Nations Cup",
+  hilo: "Hi-Lo", blackjack: "Blackjack", baccarat: "Baccarat", scratch: "Scratch Card", penalty: "Penalty Shootout", rocket: "Rocket", lucky6: "Lucky 6", poker: "Video Poker", greyhounds: "Virtual Greyhounds", horses: "Virtual Horse Racing", cup: "Virtual Nations Cup", keno80: "Keno 80",
   basketball: "Virtual Basketball", virtual: "Virtual Football", sports: "Sports", jackpot: "Jackpot",
 };
 const COSTS: Record<string, string> = { jackpot_win: "Jackpots paid", tournament_prize: "Tournament and race prizes", referral_games: "Referral games share" };

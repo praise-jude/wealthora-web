@@ -159,6 +159,7 @@ export async function rgBetBlock(userId: string, mode: "real" | "demo", stake: n
        + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake), 0) FROM ${tableName("bb_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
        + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake), 0) FROM ${tableName("vr_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
        + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake), 0) FROM ${tableName("cup_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake), 0) FROM ${tableName("keno_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
        )::bigint AS n`,
       [userId, mode, new Date(Date.now() - DAY).toISOString()],
     );
@@ -182,6 +183,7 @@ export async function rgBetBlock(userId: string, mode: "real" | "demo", stake: n
        + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("bb_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
        + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("vr_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
        + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("cup_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("keno_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
        )::bigint AS n`,
       [userId, mode, new Date(Date.now() - 7 * DAY).toISOString()],
     );

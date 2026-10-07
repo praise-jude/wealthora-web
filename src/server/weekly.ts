@@ -5,6 +5,7 @@ import { betLimits, getSettings } from "./settings";
 import { settleBasket } from "./vbasket";
 import { settleRaces } from "./vracing";
 import { settleCup } from "./cup";
+import { settleK80 } from "./keno80";
 
 /**
  * Housekeeping that must happen even if nobody opens a particular page: settle finished Lucky 6 and Virtual Basketball tickets,
@@ -27,6 +28,7 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
     await step("basketball", () => settleBasket(Date.now()));
     await step("races", () => settleRaces(Date.now()));
     await step("cup", () => settleCup(Date.now()));
+    await step("keno80", () => settleK80(Date.now(), betLimits(cfg)));
     await step("tournament", () => payTournamentIfDue([cfg.tournamentFirst, cfg.tournamentSecond, cfg.tournamentThird].map((n) => n * 100)));
     await step("sportsRace", () => paySportsRaceIfDue([cfg.sportsFirst, cfg.sportsSecond, cfg.sportsThird].map((n) => n * 100)));
     await step("referralGames", () => payReferralGamesIfDue(cfg.referralGamesPct));
