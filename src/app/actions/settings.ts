@@ -5,7 +5,7 @@ import { SETTING_DEFS } from "@/lib/settings";
 import { get, nowIso, op, transact, type Op } from "@/server/appwrite";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireAdmin } from "@/server/auth";
-import { openDemoFixtures } from "@/server/betting";
+import { openDemoFixtures, voidFixture } from "@/server/betting";
 import { clearSettingsCache, getSettings } from "@/server/settings";
 
 export type SettingsState = { error?: string; success?: string } | undefined;
@@ -41,10 +41,13 @@ export async function saveSettings(_prev: SettingsState, form: FormData): Promis
     if (next !== current[key]) changes.push({ key, label, from: current[key] ? on : off, to: next ? on : off, value: String(next) });
   };
   if (form.get("realBetting") === "on" && !current.realBetting) {
-    // Real stakes can't be taken on made-up matches.
-    const demo = await openDemoFixtures();
-    if (demo.length > 0) return { error: `Cancel the ${demo.length} demo fixture${demo.length === 1 ? "" : "s"} first (Admin → Sportsbook → Cancel fixture), then switch real-money betting on.` };
     if (form.get("realBettingConfirm") !== "on") return { error: "Tick the box confirming you hold the betting licence needed to take real-money bets." };
+    // Real stakes can't be taken on made-up matches: any demo fixture still open is cancelled first (demo stakes go back as play money).
+    const ip = await clientIp();
+    for (const f of await openDemoFixtures()) {
+      const r = await voidFixture(f.$id, (action, target) => auditOp({ actor: admin, action: `${action} · switching to real money`, target, ip }));
+      if (!r.ok) return { error: `Couldn't cancel the demo fixture ${f.home} v ${f.away}: ${r.error}` };
+    }
   }
   flagChange("realBetting", "Real-money betting", "ON", "off");
   if (form.get("virtualReal") === "on" && !current.virtualReal && form.get("virtualRealConfirm") !== "on") {

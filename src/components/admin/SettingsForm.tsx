@@ -84,7 +84,7 @@ export function SettingsForm({ values }: { values: Settings }) {
             <input type="checkbox" name="realBettingConfirm" className="mt-1 size-4 accent-orange" />
             <span>
               <strong>I hold the betting licence needed to take real-money bets from members.</strong>
-              <span className="block text-xs text-muted">Needed only when switching real-money betting on. Cancel any demo fixtures first.</span>
+              <span className="block text-xs text-muted">Needed only when switching real-money betting on. Any demo fixtures still open are cancelled automatically.</span>
             </span>
           </label>
         )}
