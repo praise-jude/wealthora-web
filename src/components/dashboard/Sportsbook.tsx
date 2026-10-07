@@ -31,8 +31,10 @@ const small = "h-8 rounded-md border border-line px-3 text-xs font-semibold text
  * always come from the latest data, so after an odds change the slip shows (and sends) the new price. The server decides.
  */
 export function Sportsbook({
-  fixtures, balance, real, limits, boost, freeBets, initialCode, forCustomer, edit, insurance, favourites,
+  fixtures, balance, real, limits, boost, freeBets, initialCode, forCustomer, edit, insurance, favourites, initialQuery,
 }: {
+  /** Search text to start with (from a "Bet on this match" link). */
+  initialQuery?: string;
   /** The member's starred teams and leagues (search and "Favourites only" use them). */
   favourites?: { teams: string[]; leagues: string[] };
   fixtures: SportsFixture[]; balance: number; real: boolean; limits: BetLimits; boost: boolean; freeBets: SlipFreeBet[]; initialCode?: string;
@@ -56,7 +58,7 @@ export function Sportsbook({
   const [bookingBusy, setBookingBusy] = useState(false);
   const loadedInitial = useRef(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery ?? "");
   const [favOnly, setFavOnly] = useState(false);
   const favTeams = new Set(favourites?.teams ?? []);
   const favLeagues = new Set(favourites?.leagues ?? []);
@@ -211,7 +213,14 @@ export function Sportsbook({
                           {f.score && <span className="tabular-nums text-ink">{f.score}</span>}
                         </span>
                       ) : (
-                        <span className="text-xs text-muted">{f.kickoff}</span>
+                        <span className="flex items-center gap-2 text-xs text-muted">
+                          {f.kickoff}
+                          {!forCustomer && (
+                            <Link href={`/dashboard/match/${f.id}`} prefetch={false} className="font-semibold">
+                              Stats
+                            </Link>
+                          )}
+                        </span>
                       )}
                     </div>
                     {(() => {

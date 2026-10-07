@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: "Sports" };
 
 export default async function SportsPage({ searchParams }: PageProps<"/dashboard/sports">) {
   const user = await requireUser();
-  const { code, edit } = await searchParams;
+  const { code, edit, q } = await searchParams;
   const cfg = await getSettings();
   const real = cfg.realBetting;
   const [fixtures, balance, freeBets, rg, tips, favourites] = await Promise.all([listOpenFixtures(), betBalance(user.id, real ? "real" : "demo"), listFreeBets(user.id), getRg(user.id), listTips(3), listFavourites(user.id)]);
@@ -53,6 +53,7 @@ export default async function SportsPage({ searchParams }: PageProps<"/dashboard
           limits={betLimits(cfg)}
           boost={cfg.accaBoost}
           favourites={favourites}
+          initialQuery={typeof q === "string" ? q.slice(0, 60) : undefined}
           edit={editing ? { betId: editing.id, ref: editing.ref, stake: editing.stake, picks: editing.picks } : undefined}
           insurance={cfg.accaInsurance ? { minLegs: cfg.insuranceMinLegs, cap: cfg.insuranceCap * 100 } : null}
           initialCode={initialCode}

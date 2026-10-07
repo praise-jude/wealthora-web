@@ -27,7 +27,7 @@ function Feedback({ state }: { state: FeedFormState }) {
 
 export type FeedView = {
   leagues: number[]; days: number; bookmaker: number; adjustPct: number; dailyRequests: number;
-  autoImport: boolean; autoSettle: boolean; liveScores: boolean;
+  autoImport: boolean; autoSettle: boolean; liveScores: boolean; liveOdds: boolean;
 };
 
 /** Data-feed settings and a "Sync now" button. The server checks everything again. */
@@ -116,6 +116,14 @@ export function FeedControls({ cfg, known, canSync }: { cfg: FeedView; known: [n
                 minute, so it needs a paid plan.
               </span>
             </label>
+            <label className="flex items-start gap-2">
+              <input type="checkbox" name="liveOdds" defaultChecked={cfg.liveOdds} className="mt-0.5 size-4 accent-orange" />
+              <span>
+                <strong>Live odds.</strong> For matches with live betting on, odds follow the bookmaker during the match, betting pauses while they suspend prices and
+                reopens on its own after a goal. Needs a paid plan with live odds.
+              </span>
+            </label>
+            <p className="m-0 text-xs text-muted">70% of the daily calls go to syncing, 30% to match pages (head-to-head, tables, live stats).</p>
           </div>
           <button type="submit" disabled={pending} className="h-10 w-fit rounded-lg bg-orange px-6 text-sm font-bold text-white hover:bg-blue disabled:opacity-60">
             {pending ? "Saving…" : "Save feed settings"}

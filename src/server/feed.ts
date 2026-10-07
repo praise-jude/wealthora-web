@@ -13,7 +13,7 @@
  */
 import { acquireLock, create, get, isConflict, listAll, nowIso, Q, remove, update, type Row } from "./appwrite.ts";
 import { checkPrices, CORRECT_SCORES, deriveFromResult, marketKey, MIN_ODDS, parseOdds, type HalfTime } from "../lib/betting.ts";
-import { createFixture, setLiveScore, settleFixture, updateOdds, voidFixture, type AuditFn, type FixtureRow, type SelectionRow } from "./betting.ts";
+import { createFixture, setBetting, setLiveScore, settleFixture, updateOdds, voidFixture, type AuditFn, type FixtureRow, type SelectionRow } from "./betting.ts";
 
 const API = () => (process.env.SPORTS_FEED_URL || "https://v3.football.api-sports.io").replace(/\/$/, "");
 const KEY = () => process.env.SPORTS_FEED_KEY ?? "";
@@ -33,10 +33,12 @@ export type FeedConfig = {
   autoImport: boolean;
   autoSettle: boolean;
   liveScores: boolean;
-  /** Most API calls per day (your plan's limit, less a few spare). */
+  /** Live odds for imported matches with live betting on (paid plans): odds follow the match and betting reopens after a goal. */
+  liveOdds: boolean;
+  /** Most API calls per day (your plan's limit, less a few spare). 70% is for syncing, 30% for match pages. */
   dailyRequests: number;
 };
-export const DEFAULT_FEED: FeedConfig = { leagues: [39, 140, 135, 78, 61, 2, 3, 399], days: 3, bookmaker: 8, adjustPct: 0, autoImport: true, autoSettle: true, liveScores: true, dailyRequests: 90 };
+export const DEFAULT_FEED: FeedConfig = { leagues: [39, 140, 135, 78, 61, 2, 3, 399], days: 3, bookmaker: 8, adjustPct: 0, autoImport: true, autoSettle: true, liveScores: true, liveOdds: false, dailyRequests: 90 };
 /** Well-known leagues, so admins can tick names instead of looking up ids. */
 export const KNOWN_LEAGUES: [id: number, name: string][] = [
   [39, "Premier League (England)"], [40, "Championship (England)"], [140, "La Liga (Spain)"], [135, "Serie A (Italy)"], [78, "Bundesliga (Germany)"],
@@ -58,6 +60,7 @@ export function cleanConfig(raw: Partial<FeedConfig>): FeedConfig {
     autoImport: typeof raw.autoImport === "boolean" ? raw.autoImport : DEFAULT_FEED.autoImport,
     autoSettle: typeof raw.autoSettle === "boolean" ? raw.autoSettle : DEFAULT_FEED.autoSettle,
     liveScores: typeof raw.liveScores === "boolean" ? raw.liveScores : DEFAULT_FEED.liveScores,
+    liveOdds: typeof raw.liveOdds === "boolean" ? raw.liveOdds : DEFAULT_FEED.liveOdds,
     dailyRequests: clampInt(raw.dailyRequests, 10, 1_000_000, DEFAULT_FEED.dailyRequests),
   };
 }
@@ -151,6 +154,31 @@ export function mapOdds(bets: ApiBet[], adjustPct = 0): Record<string, number> {
 // ---------- Sync ----------
 
 class Budget extends Error {}
+/** 70% of the daily calls are for syncing; the rest are kept for match pages (head-to-head, tables, live stats). */
+const syncBudget = (cfg: FeedConfig) => Math.ceil(cfg.dailyRequests * 0.7);
+
+/**
+ * One API call for a match page, counted against its own daily share (30% of the limit). Null when the feed is off, the share is
+ * used up or the call fails: match pages then simply show less.
+ */
+export async function apiGetExtra<T>(path: string): Promise<T[] | null> {
+  if (!feedEnabled()) return null;
+  const cfg = await getFeedConfig();
+  const today = new Date(Date.now() + 3_600_000).toISOString().slice(0, 10);
+  const st = await readJson<{ day: string; requests: number }>("feedExtra", { day: "", requests: 0 });
+  const used = st.day === today ? st.requests : 0;
+  if (used >= Math.max(5, cfg.dailyRequests - syncBudget(cfg))) return null;
+  await writeJson("feedExtra", { day: today, requests: used + 1 }).catch(() => {});
+  try {
+    const res = await fetch(API() + path, { headers: { "x-apisports-key": KEY() }, signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { response?: T[]; errors?: unknown };
+    if (body.errors && typeof body.errors === "object" && Object.keys(body.errors as object).length) return null;
+    return body.response ?? [];
+  } catch {
+    return null;
+  }
+}
 type Call = <T>(path: string) => Promise<T[]>;
 type Imported = FixtureRow & { ext_id?: string | null; odds_at?: string | null };
 
@@ -179,7 +207,7 @@ export async function syncFeed(opts: { force?: boolean; audit?: AuditFn; now?: n
   const today = new Date(now + 3_600_000).toISOString().slice(0, 10);
   const used = { n: state.day === today ? state.requests : 0 };
   const call: Call = async <T,>(path: string): Promise<T[]> => {
-    if (used.n >= cfg.dailyRequests) throw new Budget(`Daily request limit (${cfg.dailyRequests}) reached; the feed carries on tomorrow.`);
+    if (used.n >= syncBudget(cfg)) throw new Budget(`Daily request limit for syncing (${syncBudget(cfg)} of ${cfg.dailyRequests}) reached; the feed carries on tomorrow.`);
     used.n++;
     const res = await fetch(API() + path, { headers: { "x-apisports-key": KEY() }, signal: AbortSignal.timeout(20_000) });
     if (!res.ok) throw new Error(`API-Football answered ${res.status} on ${path.split("?")[0]}`);
@@ -214,7 +242,7 @@ const extNum = (f: { ext_id?: string | null }) => Number(String(f.ext_id).slice(
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 async function results(started: Row<Imported>[], cfg: FeedConfig, call: Call, audit: AuditFn | undefined, notes: string[]) {
-  let settled = 0, cancelled = 0, scores = 0;
+  let settled = 0, cancelled = 0, scores = 0, liveUpdated = 0;
   for (let i = 0; i < started.length; i += 20) {
     const batch = started.slice(i, i + 20);
     const data = await call<ApiFixture>(`/fixtures?ids=${batch.map(extNum).join("-")}`);
@@ -239,12 +267,66 @@ async function results(started: Row<Imported>[], cfg: FeedConfig, call: Call, au
           await setLiveScore(f.$id, api.goals.home, api.goals.away, st === "HT" ? "HT" : api.fixture.status.elapsed ? `${api.fixture.status.elapsed}'` : st, audit);
           scores++;
         }
+        // Live odds (paid plans): prices follow the match, betting pauses while the bookmaker suspends them and reopens after.
+        if (cfg.liveOdds && (await liveOdds(f, call, audit))) liveUpdated++;
       }
     }
   }
   if (settled) notes.push(`${plural(settled, "result")} settled.`);
   if (cancelled) notes.push(`${cancelled} called-off match${cancelled === 1 ? "" : "es"} cancelled.`);
   if (scores) notes.push(`${plural(scores, "live score")} updated; betting is paused on each until the odds are changed.`);
+  if (liveUpdated) notes.push(`Live odds updated on ${plural(liveUpdated, "match", )}.`.replace("matchs", "matches"));
+}
+
+type LiveOdds = { fixture: { id: number }; status?: { stopped?: boolean; blocked?: boolean; finished?: boolean }; odds?: { name: string; values: { value: string; odd: string; handicap?: string | null; main?: boolean | null; suspended?: boolean }[] }[] };
+
+/** Map the live odds endpoint's markets to ours: full-time result, both teams to score, and the main goals line if it is x.5. */
+export function mapLiveOdds(bets: NonNullable<LiveOdds["odds"]>): { prices: Record<string, number>; suspended: boolean } {
+  const out: Record<string, number> = {};
+  let suspended = false;
+  const side: Record<string, string> = { Home: "home", Draw: "draw", Away: "away", "1": "home", X: "draw", "2": "away" };
+  for (const b of bets) {
+    for (const v of b.values) {
+      const odd = parseOdds(String(v.odd));
+      if (odd === null) continue;
+      if ((b.name === "Fulltime Result" || b.name === "Match Winner") && side[v.value]) {
+        out[`1x2:${side[v.value]}`] = odd;
+        if (v.suspended) suspended = true;
+      } else if (b.name === "Both Teams To Score" && (v.value === "Yes" || v.value === "No")) out[`btts:${v.value.toLowerCase()}`] = odd;
+      else if (b.name.includes("Over/Under") && (v.value === "Over" || v.value === "Under") && v.main !== false && /^\d+\.5$/.test(String(v.handicap ?? ""))) {
+        out[`${marketKey("ou", Number(v.handicap))}:${v.value.toLowerCase()}`] = odd;
+      }
+    }
+  }
+  const kept: Record<string, number> = {};
+  for (const market of new Set(Object.keys(out).map((k) => k.split(":")[0]!))) {
+    const checked = checkPrices("Football", Object.fromEntries(Object.entries(out).filter(([k]) => k.startsWith(`${market}:`))));
+    if ("prices" in checked) Object.assign(kept, checked.prices);
+  }
+  return { prices: kept, suspended };
+}
+
+/** Copy live odds onto an imported match with live betting on. Returns true when anything changed. */
+async function liveOdds(f: Row<Imported>, call: Call, audit: AuditFn | undefined): Promise<boolean> {
+  const rows = await call<LiveOdds>(`/odds/live?fixture=${extNum(f)}`);
+  const live = rows[0];
+  if (!live?.odds?.length) return false;
+  const { prices, suspended } = mapLiveOdds(live.odds);
+  const stopped = suspended || live.status?.stopped || live.status?.blocked || live.status?.finished;
+  if (stopped) {
+    if (f.status === "open") return (await setBetting(f.$id, false, audit)).ok;
+    return false;
+  }
+  if (!prices["1x2:home"]) return false;
+  const current = new Map((await listAll<SelectionRow>("selections", [Q.equal("fixture_id", f.$id)])).map((s) => [`${s.market}:${s.outcome}`, s.odds]));
+  // Only markets the match already offers are updated live; new markets aren't added mid-match.
+  const changes = Object.fromEntries(Object.entries(prices).filter(([k, v]) => current.has(k) && current.get(k) !== v));
+  let changed = false;
+  if (Object.keys(changes).length) changed = (await updateOdds(f.$id, changes, audit)).ok;
+  // A goal paused betting; fresh odds from the bookmaker reopen it.
+  const fresh = await get<FixtureRow>("fixtures", f.$id);
+  if (fresh?.status === "closed" && (changed || Object.keys(changes).length === 0)) changed = (await setBetting(f.$id, true, audit)).ok || changed;
+  return changed;
 }
 
 /**

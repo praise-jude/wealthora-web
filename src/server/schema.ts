@@ -202,6 +202,8 @@ export const tables: Record<string, TableDef> = {
   follows: { columns: [s("follower_id", 40, true), s("tipster_id", 40, true), d("created_at", true)], indexes: [k("follower_id"), k("tipster_id")] },
   // A member's favourite teams and leagues. kind: team | league. Row id = fv + user id + hash of kind and name.
   favourites: { columns: [s("user_id", 40, true), s("kind", 10, true), s("name", 100, true), d("created_at", true)], indexes: [k("user_id"), k("name")] },
+  // Match centre data cached from the sports data feed (live events and stats, head-to-head, table). Row id = fixture id.
+  match_info: { columns: [t("data", true), d("fetched_at", true)], indexes: [] },
   // Featured picks an admin puts on the home and Sports pages ("Bet of the day", "Weekend 5-fold"). code = the booking code holding the picks.
   tips: { columns: [s("title", 80, true), s("note", 200), s("code", 10, true), b("active"), s("created_by", 40), d("created_at", true)], indexes: [k("active"), k("created_at")] },
   // A member sharing one of their bets. Row id = random share id (the public link /share/<id>). amounts: stake and winnings are shown.

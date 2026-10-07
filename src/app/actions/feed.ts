@@ -24,6 +24,7 @@ export async function saveFeedSettingsAction(_prev: FeedFormState, form: FormDat
     autoImport: form.get("autoImport") === "on",
     autoSettle: form.get("autoSettle") === "on",
     liveScores: form.get("liveScores") === "on",
+    liveOdds: form.get("liveOdds") === "on",
   };
   const cfg = cleanConfig(raw);
   if (cfg.days !== raw.days) return { error: "Days ahead must be 1 to 7." };
