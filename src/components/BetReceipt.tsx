@@ -38,13 +38,13 @@ export async function BetReceipt({ bet, legs, lines, footer }: { bet: BetRow & {
         <dt>{legs.length > 1 ? `Accumulator · ${legs.length} picks` : "Single"}</dt>
         <dd className="m-0" />
         <dt>Total odds</dt>
-        <dd className="m-0 font-bold">{formatOdds(bet.odds)}</dd>
+        <dd className="m-0 text-right font-bold">{formatOdds(bet.odds)}</dd>
         <dt>{bet.free_bet_id ? "Free bet" : "Stake"}</dt>
-        <dd className="m-0 font-bold">{money(bet.stake)}</dd>
+        <dd className="m-0 text-right font-bold">{money(bet.stake)}</dd>
         <dt>{bet.status === "open" ? "Pays if it wins" : "Paid"}</dt>
-        <dd className="m-0 font-bold">{money(bet.status === "open" ? bet.potential : (bet.payout ?? 0))}</dd>
+        <dd className="m-0 text-right font-bold">{money(bet.status === "open" ? bet.potential : (bet.payout ?? 0))}</dd>
         <dt>Result</dt>
-        <dd className="m-0 font-bold">{RESULT[bet.status] ?? bet.status}</dd>
+        <dd className="m-0 text-right font-bold">{RESULT[bet.status] ?? bet.status}</dd>
       </dl>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={qr} alt={`QR code for ${bet.ref}`} width={120} height={120} className="mx-auto" />
