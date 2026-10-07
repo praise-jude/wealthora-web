@@ -1,4 +1,6 @@
 import { markVisit } from "@/server/missions";
+import { LoginCalendarCard } from "@/components/dashboard/GamesExtras";
+import { loginCalendar } from "@/server/extras";
 import { InstallApp } from "@/components/InstallApp";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -44,8 +46,12 @@ export default async function DashboardPage() {
   const user = await requireUser();
   // Counts towards the streak mission.
   await markVisit(user.id).catch(() => {});
-  const real = (await getSettings()).realBetting;
-  const [d, demo, bets, rg, freeBets] = await Promise.all([getDashboardData(user), real ? Promise.resolve(0) : playBalance(user.id), listBets(user.id, 50, real ? "real" : "demo"), getRg(user.id), listFreeBets(user.id)]);
+  const cfg = await getSettings();
+  const real = cfg.realBetting;
+  const [d, demo, bets, rg, freeBets, cal] = await Promise.all([
+    getDashboardData(user), real ? Promise.resolve(0) : playBalance(user.id), listBets(user.id, 50, real ? "real" : "demo"), getRg(user.id), listFreeBets(user.id),
+    real ? loginCalendar(user.id, cfg.loginRewardBase * 100) : Promise.resolve(null),
+  ]);
   const freeReady = freeBets.filter((f) => f.status === "available");
   const openBets = bets.filter((b) => b.status === "open");
   const cur = d.currency;
@@ -56,6 +62,7 @@ export default async function DashboardPage() {
       <KycBanner status={d.user.kycStatus} reason={d.user.kycReason} />
       <RgNotice until={rg.excludeUntil} kind={rg.excludeKind} />
       <InstallApp />
+      {cal && !rg.excluded && <LoginCalendarCard cal={cal} />}
       {freeReady.length > 0 && !rg.excluded && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success/30 bg-success-tint px-5 py-4">
           <div className="flex items-center gap-3">

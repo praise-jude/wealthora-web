@@ -311,3 +311,50 @@ export async function promoCosts(sinceMs: number): Promise<{ kind: string; amoun
   );
   return r.rows.map((x) => ({ kind: x.kind, amount: Number(x.amount) }));
 }
+
+// ---------- Daily login rewards (7-day calendar) ----------
+
+/** Day 1 to day 7 of a streak, as multiples of the base amount: day 7 is the big one. */
+export const LOGIN_STEPS = [1, 1, 2, 2, 3, 4, 10];
+
+export type LoginCalendar = { on: boolean; eligible: boolean; claimedToday: boolean; day: number; rewards: number[]; streak: number };
+
+const yesterday = (day: string) => new Date(Date.parse(`${day}T12:00:00Z`) - DAY).toISOString().slice(0, 10);
+
+/** Where a member is in the calendar: today's step (1–7) and whether it is claimed. `base` in kobo; 0 = off. */
+export async function loginCalendar(userId: string, base: number, now = Date.now()): Promise<LoginCalendar> {
+  const rewards = LOGIN_STEPS.map((m) => m * base);
+  if (!base) return { on: false, eligible: false, claimedToday: false, day: 1, rewards, streak: 0 };
+  const today = lagosDay(now);
+  const [last, eligible] = await Promise.all([
+    sql<{ day: string; step: number }>(`SELECT day, step FROM ${tableName("login_rewards")} WHERE user_id = $1 ORDER BY day DESC LIMIT 1`, [userId]),
+    hasDeposited(userId),
+  ]);
+  const row = last.rows[0];
+  if (row?.day === today) return { on: true, eligible, claimedToday: true, day: Number(row.step), rewards, streak: Number(row.step) };
+  const next = row && row.day === yesterday(today) ? (Number(row.step) % 7) + 1 : 1;
+  return { on: true, eligible, claimedToday: false, day: next, rewards, streak: next - 1 };
+}
+
+export type LoginClaim = { ok: false; error: string } | { ok: true; day: number; reward: number };
+
+/** Claim today's login reward as a free bet. Once a Lagos day (fixed row id). */
+export async function claimLoginReward(userId: string, base: number, now = Date.now()): Promise<LoginClaim> {
+  if (!base) return { ok: false, error: "Daily login rewards are switched off." };
+  const cal = await loginCalendar(userId, base, now);
+  if (!cal.eligible) return { ok: false, error: "Make your first deposit to unlock daily login rewards." };
+  if (cal.claimedToday) return { ok: false, error: "You've claimed today's reward. Come back tomorrow!" };
+  const today = lagosDay(now);
+  const reward = cal.rewards[cal.day - 1]!;
+  const id = `lr${userId}${today.replace(/-/g, "")}`;
+  try {
+    await transact([
+      op.create("login_rewards", id, { user_id: userId, day: today, step: cal.day, reward, created_at: nowIso() }),
+      ...freeBetOps({ userId, amount: reward, minOdds: 150, days: 7, source: "promo", note: `Daily login reward, day ${cal.day}` }, `fb${id}`.slice(0, 80)),
+    ]);
+  } catch (e) {
+    if (isConflict(e)) return { ok: false, error: "You've claimed today's reward. Come back tomorrow!" };
+    throw e;
+  }
+  return { ok: true, day: cal.day, reward };
+}

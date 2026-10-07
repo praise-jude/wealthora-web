@@ -48,6 +48,7 @@ export function defaultSettings(): Settings {
     sportsThird: 5_000,
     referralGamesPct: 50,
     withdrawTurnoverPct: 100,
+    loginRewardBase: 20,
     signupsOpen: true,
     realBetting: false,
     virtualReal: false,

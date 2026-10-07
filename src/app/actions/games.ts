@@ -5,7 +5,7 @@ import { auditOp } from "@/server/audit";
 import { clientIp, requireUser } from "@/server/auth";
 import { betBalance } from "@/server/betting";
 import { blackjackMove, hiloMove, penaltyMove, pokerDraw, startBlackjack, startHilo, startPenalty, startPoker, type BjView, type CardResult, type HiloView, type PenaltyView, type PokerView } from "@/server/cards";
-import { jackpotAfterPlay, takeFreeSpin, type SpinResult } from "@/server/extras";
+import { claimLoginReward, jackpotAfterPlay, takeFreeSpin, type LoginClaim, type SpinResult } from "@/server/extras";
 import { placeBasketBet } from "@/server/vbasket";
 import { k80Balls, myK80, placeK80, settleK80, type K80Result, type K80Ticket } from "@/server/keno80";
 import { k80DrawFor } from "@/lib/keno80";
@@ -214,4 +214,15 @@ export async function k80PollAction(): Promise<{ tickets: K80Ticket[]; balance: 
   const lastDraw = k80DrawFor(now) - 1;
   const [tickets, balance, balls] = await Promise.all([myK80(user.id), betBalance(user.id, "real"), k80Balls(lastDraw, now)]);
   return { tickets, balance, last: balls ? { draw: lastDraw, balls } : null };
+}
+
+// ---------- Daily login reward ----------
+
+export async function claimLoginAction(): Promise<LoginClaim> {
+  const user = await requireUser();
+  const cfg = await getSettings();
+  if (!cfg.realBetting) return { ok: false, error: "Daily rewards aren't available right now." };
+  const r = await claimLoginReward(user.id, cfg.loginRewardBase * 100);
+  revalidatePath("/dashboard");
+  return r;
 }

@@ -3,9 +3,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { FaGift, FaTrophy } from "react-icons/fa6";
-import { freeSpinAction } from "@/app/actions/games";
+import { claimLoginAction, freeSpinAction } from "@/app/actions/games";
 import { formatMult, WHEEL } from "@/lib/games";
-import type { BigWin, SpinStatus, TournamentRow } from "@/server/extras";
+import type { BigWin, LoginCalendar, SpinStatus, TournamentRow } from "@/server/extras";
 
 const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 /** Round SVG coordinates so the server and the browser write exactly the same numbers. */
@@ -141,6 +141,60 @@ export function TournamentCard({ rows, prizes, endsAt, me }: { rows: TournamentR
             </li>
           ))}
         </ol>
+      )}
+    </div>
+  );
+}
+
+/** The 7-day login calendar: claim today's free bet; the reward grows with the streak. */
+export function LoginCalendarCard({ cal }: { cal: LoginCalendar }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ error?: string; success?: string } | null>(null);
+  if (!cal.on) return null;
+  async function claim() {
+    setBusy(true);
+    setMsg(null);
+    const r = await claimLoginAction();
+    setMsg(r.ok ? { success: `Day ${r.day}: a ${naira(r.reward)} free bet is yours. Use it within 7 days.` } : { error: r.error });
+    setBusy(false);
+    router.refresh();
+  }
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="flex items-center gap-2 text-lg font-extrabold">
+          <FaGift className="text-orange" aria-hidden /> Daily login rewards
+        </span>
+        <span className="text-xs text-muted">Come back every day. Miss a day and it starts again.</span>
+      </div>
+      <ol className="m-0 grid list-none grid-cols-7 gap-1.5 p-0">
+        {cal.rewards.map((r, i) => {
+          const day = i + 1;
+          const done = cal.claimedToday ? day <= cal.day : day < cal.day;
+          const today = day === cal.day && !cal.claimedToday;
+          return (
+            <li
+              key={day}
+              className={`flex flex-col items-center gap-0.5 rounded-lg border px-1 py-2 text-center ${done ? "border-success/40 bg-success-tint" : today ? "border-orange bg-orange-tint" : "border-line bg-field"}`}
+            >
+              <span className="text-[10px] font-bold uppercase text-muted">Day {day}</span>
+              <span className={`text-xs font-extrabold sm:text-sm ${day === 7 ? "text-orange" : ""}`}>{naira(r)}</span>
+              <span className="text-[10px]">{done ? "✓" : day === 7 ? "🎁" : ""}</span>
+            </li>
+          );
+        })}
+      </ol>
+      {msg?.success && <span className="text-sm font-semibold text-success">{msg.success}</span>}
+      {msg?.error && <span className="text-sm text-danger">{msg.error}</span>}
+      {!cal.eligible ? (
+        <span className="text-sm text-muted">Make your first deposit to unlock daily rewards.</span>
+      ) : cal.claimedToday ? (
+        !msg && <span className="text-sm text-muted">Today&apos;s reward is claimed. Come back tomorrow for day {(cal.day % 7) + 1}.</span>
+      ) : (
+        <button type="button" disabled={busy} onClick={claim} className="h-10 w-fit rounded-full bg-orange px-6 text-sm font-bold text-white hover:bg-blue disabled:opacity-60">
+          {busy ? "Claiming…" : `Claim day ${cal.day}: ${naira(cal.rewards[cal.day - 1]!)} free bet`}
+        </button>
       )}
     </div>
   );

@@ -36,7 +36,8 @@ export type NumberKey =
   | "sportsSecond"
   | "sportsThird"
   | "referralGamesPct"
-  | "withdrawTurnoverPct";
+  | "withdrawTurnoverPct"
+  | "loginRewardBase";
 
 export type Settings = Record<NumberKey, number> & {
   signupsOpen: boolean;
@@ -99,6 +100,7 @@ export const SETTING_DEFS: SettingDef[] = [
   { key: "freeBetDays", group: "Promotions", label: "Free bet lasts", help: "Days before an unused free bet expires.", unit: "days", min: 1, max: 365 },
   { key: "insuranceMinLegs", group: "Promotions", label: "Acca insurance: fewest picks", help: "Accumulators with at least this many picks, each at odds of 1.20 or more, are insured.", unit: "count", min: 3, max: 20 },
   { key: "jackpotSeed", group: "Games", label: "Games jackpot: starting amount", help: "The jackpot starts at this amount, grows by 1% of every games stake, and goes back to it after a win (about 1 play in 50,000 wins it). 0 switches the jackpot off.", unit: "₦", min: 0, max: 100_000_000 },
+  { key: "loginRewardBase", group: "Games", label: "Daily login reward: base amount", help: "Members who have deposited claim a free bet each day: day 1–7 of a streak pay 1, 1, 2, 2, 3, 4 and 10 times this amount (missing a day starts again at day 1). 0 switches it off.", unit: "₦", min: 0, max: 100_000 },
   { key: "dailySpinBase", group: "Games", label: "Daily free spin: base amount", help: "Once a day each member who has deposited can spin the wheel free. The segment's multiplier × this amount is given as a free bet (most spins win nothing). 0 switches it off.", unit: "₦", min: 0, max: 100_000 },
   { key: "tournamentFirst", group: "Games", label: "Weekly games tournament: 1st prize", help: "The member with the biggest win multiplier in the games this week (Monday to Sunday, stake ₦200 or more) wins this, paid into their wallet automatically. 0 switches the tournament off.", unit: "₦", min: 0, max: 100_000_000 },
   { key: "tournamentSecond", group: "Games", label: "Weekly games tournament: 2nd prize", help: "Paid to the second-biggest multiplier.", unit: "₦", min: 0, max: 100_000_000 },

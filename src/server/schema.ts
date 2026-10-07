@@ -255,6 +255,8 @@ export const tables: Record<string, TableDef> = {
     columns: [s("user_id", 40, true), i("draw", true), t("picks", true), i("stake", true), s("status", 10, true), i("hits"), i("mult"), i("payout"), s("ref", 40, true), d("created_at", true), d("settled_at")],
     indexes: [k("user_id"), k("draw"), k("status"), k("created_at"), u("ref")],
   },
+  // Daily login rewards: row id = "lr" + user id + YYYYMMDD (once a day). step = day 1–7 of the streak; reward = free bet (kobo).
+  login_rewards: { columns: [s("user_id", 40, true), s("day", 10, true), i("step", true), i("reward", true), d("created_at", true)], indexes: [k("user_id"), k("day")] },
   // Days a member opened the dashboard (for streaks). Row id = ud + user id + YYYYMMDD.
   user_days: { columns: [s("user_id", 40, true), s("day", 10, true), d("created_at", true)], indexes: [k("user_id"), k("day")] },
   // Mission rewards claimed. Row id = mc + user id + mission + period, so each can be claimed once per day or week.
