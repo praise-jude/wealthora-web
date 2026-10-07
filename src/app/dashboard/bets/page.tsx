@@ -20,6 +20,7 @@ const badge: Record<string, [Tone, string]> = {
   lost: ["danger", "Lost"],
   void: ["neutral", "Cancelled"],
   cashed: ["success", "Cashed out"],
+  edited: ["neutral", "Edited"],
 };
 const money = (kobo: number) => formatMoney(kobo / K, "NGN", 2);
 
@@ -109,7 +110,13 @@ export default async function BetsPage() {
                       <dd className="m-0 font-bold tabular-nums">{money(b.status === "open" ? b.potential : (b.payout ?? 0))}</dd>
                     </div>
                   </dl>
-                  {b.status === "open" && <BetActions key={`${b.id}:${offers[b.id] ?? "none"}`} betId={b.id} offer={offers[b.id] ?? null} demo={b.mode === "demo"} />}
+                  {b.status === "open" && (b.insured > 0 || b.cashedPart > 0) && (
+                    <p className="m-0 text-xs text-muted">
+                      {b.insured > 0 && `Insured: if only one pick loses you get ${money(b.insured)} back${b.mode === "real" ? " as a free bet" : ""}. `}
+                      {b.cashedPart > 0 && `${money(b.cashedPart)} already cashed out; ${b.partBps / 100}% of the bet is still running.`}
+                    </p>
+                  )}
+                  {b.status === "open" && <BetActions key={`${b.id}:${offers[b.id] ?? "none"}`} betId={b.id} offer={offers[b.id] ?? null} demo={b.mode === "demo"} editable={b.editable} autoCashout={b.autoCashout} />}
                   {b.status !== "void" && <ShareBet betId={b.id} won={b.status === "won" || b.status === "cashed"} />}
                 </Card>
               </li>

@@ -32,6 +32,8 @@ export function defaultSettings(): Settings {
     welcomeFreeBet: 0,
     freeBetMinOdds: 150,
     freeBetDays: 7,
+    insuranceMinLegs: 5,
+    insuranceCap: 5_000,
     agentRate: 20,
     agentMaxTransfer: 200_000,
     agentDailyTransfer: 2_000_000,
@@ -40,6 +42,7 @@ export function defaultSettings(): Settings {
     virtualReal: false,
     cashOut: true,
     accaBoost: true,
+    accaInsurance: true,
     adminTwoStep: false,
     cryptoTwoApprovers: false,
     maintenanceMode: false,
@@ -73,6 +76,7 @@ async function load(): Promise<Settings> {
   // On unless an admin switched them off.
   s.cashOut = byKey.get("cashOut") !== "false";
   s.accaBoost = byKey.get("accaBoost") !== "false";
+  s.accaInsurance = byKey.get("accaInsurance") !== "false";
   s.maintenanceMessage = byKey.get("maintenanceMessage") ?? "";
   s.bannerText = byKey.get("bannerText") ?? "";
   s.bannerLevel = byKey.get("bannerLevel") === "warning" ? "warning" : "info";

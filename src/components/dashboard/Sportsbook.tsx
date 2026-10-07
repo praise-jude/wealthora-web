@@ -30,15 +30,20 @@ const small = "h-8 rounded-md border border-line px-3 text-xs font-semibold text
  * always come from the latest data, so after an odds change the slip shows (and sends) the new price. The server decides.
  */
 export function Sportsbook({
-  fixtures, balance, real, limits, boost, freeBets, initialCode, forCustomer,
+  fixtures, balance, real, limits, boost, freeBets, initialCode, forCustomer, edit, insurance,
 }: {
   fixtures: SportsFixture[]; balance: number; real: boolean; limits: BetLimits; boost: boolean; freeBets: SlipFreeBet[]; initialCode?: string;
+  /** Edit Bet: one of the member's open bets loaded into the slip; placing it replaces that bet. */
+  edit?: { betId: string; ref: string; stake: number; picks: Record<string, string> };
+  /** Acca insurance rules, when switched on (cap in kobo). */
+  insurance?: { minLegs: number; cap: number } | null;
   /** Agent counter: the slip asks whose account the bet goes into. The stake comes from the agent's balance. */
   forCustomer?: boolean;
 }) {
   const router = useRouter();
-  const [picked, setPicked] = useState<Record<string, string>>({});
-  const [stake, setStake] = useState("500");
+  const [picked, setPicked] = useState<Record<string, string>>(edit?.picks ?? {});
+  const [stake, setStake] = useState(edit ? String(edit.stake / K) : "500");
+  const [editing, setEditing] = useState(edit ?? null);
   const [customer, setCustomer] = useState("");
   const [freeBetId, setFreeBetId] = useState("");
   const [result, setResult] = useState<BetState>(undefined);
@@ -83,6 +88,7 @@ export function Sportsbook({
   const freeOddsShort = Boolean(freeBet) && legs.length > 0 && total < freeBet!.minOdds;
   const qualifying = odds.filter((o) => o >= BOOST_MIN_ODDS).length;
   const nextBoost = boost && !freeBet ? BOOST_TABLE.find(([n]) => n > qualifying) : undefined;
+  const insuredFor = insurance && !freeBet && !forCustomer && legs.length >= insurance.minLegs && odds.every((o) => o >= 120) ? Math.min(stakeKobo, insurance.cap) : 0;
 
   function toggle(fixtureId: string, key: string) {
     setResult(undefined);
@@ -101,6 +107,7 @@ export function Sportsbook({
     form.set("stake", stake);
     if (freeBet) form.set("freeBet", freeBet.id);
     if (forCustomer) form.set("customer", customer);
+    if (editing) form.set("edit", editing.betId);
     start(async () => {
       const r = await placeBetAction(undefined, form);
       setResult(r);
@@ -108,6 +115,7 @@ export function Sportsbook({
         setPicked({});
         setFreeBetId("");
         setBooking(null);
+        setEditing(null);
       }
       router.refresh();
     });
@@ -246,6 +254,23 @@ export function Sportsbook({
           <span className="text-xs text-muted">{legs.length === 0 ? "Empty" : legs.length === 1 ? "Single" : `Accumulator · ${legs.length} picks`}</span>
         </div>
 
+        {editing && (
+          <p className="m-0 flex flex-wrap items-center justify-between gap-2 rounded-md border border-orange/40 bg-orange-tint px-3 py-2 text-xs text-ink">
+            <span>
+              Editing <strong>{editing.ref}</strong>. Add or remove picks, change the stake, then save. Your old stake is returned and the new bet uses today&apos;s odds.
+            </span>
+            <button
+              type="button"
+              className="font-semibold text-orange underline"
+              onClick={() => {
+                setEditing(null);
+                setPicked({});
+              }}
+            >
+              Stop editing
+            </button>
+          </p>
+        )}
         {result?.error && (
           <p role="alert" className="m-0 rounded-md bg-danger-tint px-3 py-2 text-sm text-danger">
             {result.error}
@@ -342,6 +367,11 @@ export function Sportsbook({
               </div>
             </dl>
 
+            {insuredFor > 0 && (
+              <p className="m-0 rounded-md bg-success-tint px-3 py-2 text-xs leading-relaxed text-success">
+                Acca insurance: if only one pick lets you down, you get {money(insuredFor)} back{real ? " as a free bet" : ""}.
+              </p>
+            )}
             {nextBoost && legs.length >= 3 && (
               <p className="m-0 text-xs leading-relaxed text-muted">
                 {nextBoost[0] - qualifying} more pick{nextBoost[0] - qualifying === 1 ? "" : "s"} at odds of {formatOdds(BOOST_MIN_ODDS)} or more gets a {nextBoost[1] / 100}% boost on your winnings.
@@ -359,7 +389,7 @@ export function Sportsbook({
             )}
 
             <button type="button" disabled={pending || !stakeOk || tooBig || freeOddsShort || legs.length > MAX_LEGS || (forCustomer && customer.trim().length < 5)} onClick={submit} className="h-11 rounded-lg bg-orange px-6 text-sm font-bold text-white hover:bg-blue disabled:opacity-60">
-              {pending ? "Placing…" : freeBet ? "Place free bet" : forCustomer ? "Place bet for customer" : "Place bet"}
+              {pending ? "Placing…" : editing ? "Save changes" : freeBet ? "Place free bet" : forCustomer ? "Place bet for customer" : "Place bet"}
             </button>
           </>
         )}

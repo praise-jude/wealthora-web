@@ -362,3 +362,16 @@ export function featuredMarkets(markets: string[], n: number): Set<string> {
   };
   return new Set([...markets].sort((a, b) => rank(a) - rank(b)).slice(0, n));
 }
+
+// ---------- Accumulator insurance ----------
+/** Settings for acca insurance: accumulators of at least `minLegs` picks, each at `minOdds` or more, insured up to `cap` (kobo). */
+export type Insurance = { minLegs: number; minOdds: number; cap: number };
+/**
+ * What an accumulator is insured for: if exactly one pick loses and the rest win (or are void), the member gets this back
+ * (as a free bet with real money, as play money in demo). 0 = not insured.
+ */
+export const insuredAmount = (stake: number, odds: number[], ins: Insurance | null | undefined) =>
+  ins && ins.cap > 0 && odds.length >= ins.minLegs && odds.every((o) => o >= ins.minOdds) ? Math.min(stake, ins.cap) : 0;
+
+/** Cash out shares on offer: a quarter, half, three quarters or all of what is left of a bet (basis points). */
+export const CASHOUT_PORTIONS = [2500, 5000, 7500, 10000] as const;

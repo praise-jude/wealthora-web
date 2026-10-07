@@ -125,6 +125,16 @@ export function SettingsForm({ values }: { values: Settings }) {
             <span className="block text-xs text-muted">Extra winnings on accumulators: 5 picks +5%, 6 +8%, 7 +10%, 8 +15%, 9 +20%, 10 +25%. Only picks at odds of 1.20 or more count. The boost is paid on winnings, never on the stake.</span>
           </span>
         </label>
+        <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="accaInsurance" defaultChecked={values.accaInsurance} className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong>Acca insurance.</strong>
+            <span className="block text-xs text-muted">
+              If exactly one pick in an accumulator loses, the stake comes back as a free bet (up to the cap under Promotions). Needs the number of picks set there, each at odds of
+              1.20 or more. Not for free bets or agents&apos; counter bets.
+            </span>
+          </span>
+        </label>
       </fieldset>
 
       <fieldset className="m-0 flex min-w-0 flex-col gap-3 rounded-lg border border-line p-5">

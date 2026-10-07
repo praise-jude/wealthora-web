@@ -149,7 +149,11 @@ export const tables: Record<string, TableDef> = {
     columns: [s("wallet", 10), s("user_id", 40, true), s("ref", 40, true), i("stake", true), i("odds", true), i("potential", true), i("legs", true), s("status", 10, true), i("payout"), d("settled_at"), d("created_at", true),
       // boost_bps > 0: an accumulator boost applies. free_bet_id: placed with a free bet (winnings only are paid). status also takes "cashed" (cashed out early).
       // placed_by: the agent who placed (and paid for) this bet at their counter on the member's behalf.
-      i("boost_bps"), s("free_bet_id", 40), s("placed_by", 40)],
+      i("boost_bps"), s("free_bet_id", 40), s("placed_by", 40),
+      // insured: what acca insurance pays back if exactly one pick loses (0/null = not insured).
+      // part_bps: share of the bet still running after partial cash-outs (null = all of it); cashed_part: paid out so far by them.
+      // auto_cashout: cash the rest out automatically once the offer reaches this (kobo). status "edited": replaced by an edited bet.
+      i("insured"), i("part_bps"), i("cashed_part"), i("auto_cashout")],
     indexes: [u("ref"), k("user_id"), k("status"), k("created_at"), k("settled_at"), k("placed_by")],
   },
   bet_legs: {

@@ -8,7 +8,7 @@ import { ButtonLink } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatDateTime, formatDayLabel } from "@/lib/format";
 import { requireUser } from "@/server/auth";
-import { betBalance, BOOKING_RE, listOpenFixtures } from "@/server/betting";
+import { betBalance, BOOKING_RE, editableBet, listOpenFixtures } from "@/server/betting";
 import { listFreeBets } from "@/server/promos";
 import { getRg } from "@/server/rg";
 import { betLimits, getSettings } from "@/server/settings";
@@ -17,10 +17,12 @@ export const metadata: Metadata = { title: "Sports" };
 
 export default async function SportsPage({ searchParams }: PageProps<"/dashboard/sports">) {
   const user = await requireUser();
-  const { code } = await searchParams;
+  const { code, edit } = await searchParams;
   const cfg = await getSettings();
   const real = cfg.realBetting;
   const [fixtures, balance, freeBets, rg, tips] = await Promise.all([listOpenFixtures(), betBalance(user.id, real ? "real" : "demo"), listFreeBets(user.id), getRg(user.id), listTips(3)]);
+  // Edit Bet: the member's own open bet, loaded into the slip.
+  const editing = typeof edit === "string" && /^[a-zA-Z0-9]{1,40}$/.test(edit) ? await editableBet(user.id, edit) : null;
   const initialCode = typeof code === "string" && BOOKING_RE.test(code.toUpperCase()) ? code.toUpperCase() : undefined;
 
   return (
@@ -40,7 +42,7 @@ export default async function SportsPage({ searchParams }: PageProps<"/dashboard
         </div>
       </div>
       <RgNotice until={rg.excludeUntil} kind={rg.excludeKind} />
-      {!initialCode && <TipsStrip tips={tips} signedIn />}
+      {!initialCode && !editing && <TipsStrip tips={tips} signedIn />}
       {fixtures.length === 0 ? (
         <EmptyState icon={<FaFutbol />} title="No matches open right now" body="New fixtures are added regularly. Check back soon." />
       ) : (
@@ -49,6 +51,8 @@ export default async function SportsPage({ searchParams }: PageProps<"/dashboard
           real={real}
           limits={betLimits(cfg)}
           boost={cfg.accaBoost}
+          edit={editing ? { betId: editing.id, ref: editing.ref, stake: editing.stake, picks: editing.picks } : undefined}
+          insurance={cfg.accaInsurance ? { minLegs: cfg.insuranceMinLegs, cap: cfg.insuranceCap * 100 } : null}
           initialCode={initialCode}
           freeBets={freeBets.filter((b) => b.status === "available").map((b) => ({ id: b.id, amount: b.amount, minOdds: b.minOdds, expires: formatDayLabel(b.expiresAt) }))}
           fixtures={fixtures.map((f) => ({

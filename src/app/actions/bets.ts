@@ -2,11 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { formatMoney } from "@/lib/format";
-import { K } from "@/lib/betting";
+import { CASHOUT_PORTIONS, K } from "@/lib/betting";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireAgent, requireUser } from "@/server/auth";
 import { findCustomer } from "@/server/shop";
-import { cashOut, createBooking, loadBooking, placeBet, type Pick } from "@/server/betting";
+import { cashOut, createBooking, loadBooking, placeBet, setAutoCashOut, type Pick } from "@/server/betting";
 import { betLimits, getSettings } from "@/server/settings";
 import { shareBet } from "@/server/shares";
 
@@ -50,6 +50,9 @@ export async function placeBetAction(_prev: BetState, form: FormData): Promise<B
   }
 
   const freeBetId = customer ? "" : String(form.get("freeBet") ?? "");
+  // Edit Bet: the id of the member's open bet that this slip replaces.
+  const editId = String(form.get("edit") ?? "");
+  if (editId && !/^[a-zA-Z0-9]{1,40}$/.test(editId)) return { error: "The bet you're editing wasn't found." };
   if (freeBetId && !/^[a-zA-Z0-9]{1,40}$/.test(freeBetId)) return { error: "That free bet isn't available any more." };
   let stake = 0;
   if (!freeBetId) {
@@ -67,6 +70,8 @@ export async function placeBetAction(_prev: BetState, form: FormData): Promise<B
     boost: cfg.accaBoost,
     liabilityCap: cfg.maxPickLiability * K,
     payerId: customer ? user.id : null,
+    insurance: cfg.accaInsurance ? { minLegs: cfg.insuranceMinLegs, minOdds: 120, cap: cfg.insuranceCap * K } : null,
+    replaceBetId: customer ? null : editId || null,
   });
   if (!r.ok) return { error: r.error, oddsChanged: r.oddsChanged };
 
@@ -74,22 +79,39 @@ export async function placeBetAction(_prev: BetState, form: FormData): Promise<B
   if (customer) revalidatePath("/agent", "layout");
   const pays = formatMoney(r.potential / K, "NGN", 2);
   if (customer) return { success: `Bet placed for ${customer.name}. Reference ${r.ref}. If it wins, ${pays} is paid into their wallet${real ? "" : " (demo)"}.` };
-  return { success: `Bet placed. Reference ${r.ref}. If it wins it pays ${pays}${r.boostBps ? ` (includes a ${r.boostBps / 100}% accumulator boost)` : ""}${freeBetId ? " in winnings" : ""}${real ? "" : " (demo)"}.` };
+  return {
+    success: `${editId ? "Bet updated" : "Bet placed"}. Reference ${r.ref}. If it wins it pays ${pays}${r.boostBps ? ` (includes a ${r.boostBps / 100}% accumulator boost)` : ""}${freeBetId ? " in winnings" : ""}${real ? "" : " (demo)"}.${r.insured ? ` Insured: if only one pick loses you get ${formatMoney(r.insured / K, "NGN", 2)} back${real ? " as a free bet" : ""}.` : ""}`,
+  };
 }
 
 export type CashOutState = { error?: string; success?: string; value?: number } | undefined;
 
 /** Settle an open bet early. `expected` is the offer the member saw (kobo); a lower offer now is returned for them to confirm, never paid silently. */
-export async function cashOutAction(betId: string, expected: number): Promise<CashOutState> {
+/** Cash out all of a bet, or `portion` of what is still running (basis points: 2500, 5000, 7500 or 10000). */
+export async function cashOutAction(betId: string, expected: number, portion = 10_000): Promise<CashOutState> {
   const user = await requireUser();
   if (typeof betId !== "string" || !/^[a-zA-Z0-9]{1,40}$/.test(betId) || typeof expected !== "number") return { error: "That bet wasn't found." };
+  if (!(CASHOUT_PORTIONS as readonly number[]).includes(portion)) return { error: "Choose how much to cash out." };
   const cfg = await getSettings();
   if (!cfg.cashOut) return { error: "Cash out is switched off at the moment." };
   const ip = await clientIp();
-  const r = await cashOut(user.id, betId, expected, cfg.cashOutMargin, (action, target) => auditOp({ actor: user, action, target, ip }));
+  const r = await cashOut(user.id, betId, expected, cfg.cashOutMargin, (action, target) => auditOp({ actor: user, action, target, ip }), portion);
   if (!r.ok) return { error: r.error, value: r.value };
   refresh();
-  return { success: `Cashed out ${r.ref} for ${formatMoney(r.value / K, "NGN", 2)}.` };
+  return { success: `${portion === 10_000 ? "Cashed out" : "Part cashed out"} ${r.ref} for ${formatMoney(r.value / K, "NGN", 2)}.${portion === 10_000 ? "" : " The rest of the bet is still running."}` };
+}
+
+/** Cash the rest of a bet out automatically once the offer reaches `naira`. Empty switches it off. */
+export async function autoCashOutAction(betId: string, naira: string): Promise<CashOutState> {
+  const user = await requireUser();
+  if (typeof betId !== "string" || !/^[a-zA-Z0-9]{1,40}$/.test(betId)) return { error: "That bet wasn't found." };
+  if (!(await getSettings()).cashOut) return { error: "Cash out is switched off at the moment." };
+  const text = String(naira ?? "").replace(/[,\s₦]/g, "");
+  if (text && !/^\d{1,9}(\.\d{1,2})?$/.test(text)) return { error: "Enter an amount, for example 5000." };
+  const r = await setAutoCashOut(user.id, betId, text ? Math.round(Number(text) * K) : null);
+  if (!r.ok) return { error: r.error };
+  refresh();
+  return { success: text ? `Auto cash out set: when the offer reaches ${formatMoney(Number(text), "NGN", 2)} the bet is cashed out for you.` : "Auto cash out switched off." };
 }
 
 export type BookingState = { error?: string; code?: string } | undefined;
