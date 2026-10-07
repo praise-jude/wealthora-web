@@ -8,6 +8,7 @@ import {
   FaCreditCard,
   FaFileLines,
   FaFutbol,
+  FaGamepad,
   FaGauge,
   FaGear,
   FaGift,
@@ -39,6 +40,7 @@ export type NavItem = { slug: string; label: string; icon: ReactNode; badge?: nu
 export const userNav: NavItem[] = [
   { slug: "", label: "Dashboard", icon: <FaHouse /> },
   { slug: "sports", label: "Sports", icon: <FaFutbol /> },
+  { slug: "virtual", label: "Virtual Football", icon: <FaGamepad /> },
   { slug: "bets", label: "My Bets", icon: <FaTicket /> },
   { slug: "leaderboard", label: "Leaderboard", icon: <FaTrophy /> },
   { slug: "predict", label: "Predict & Win", icon: <FaBullseye /> },

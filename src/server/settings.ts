@@ -37,6 +37,7 @@ export function defaultSettings(): Settings {
     agentDailyTransfer: 2_000_000,
     signupsOpen: true,
     realBetting: false,
+    virtualReal: false,
     cashOut: true,
     accaBoost: true,
     adminTwoStep: false,
@@ -67,6 +68,7 @@ async function load(): Promise<Settings> {
   const flag = (k: string) => byKey.get(k) === "true";
   s.maintenanceMode = flag("maintenanceMode");
   s.realBetting = flag("realBetting");
+  s.virtualReal = flag("virtualReal");
   s.adminTwoStep = flag("adminTwoStep");
   // On unless an admin switched them off.
   s.cashOut = byKey.get("cashOut") !== "false";

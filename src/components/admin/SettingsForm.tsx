@@ -88,6 +88,25 @@ export function SettingsForm({ values }: { values: Settings }) {
             </span>
           </label>
         )}
+        <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="virtualReal" defaultChecked={values.virtualReal} className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong>Real-money virtual games.</strong>
+            <span className="block text-xs text-muted">
+              On (and Real-money betting on): Virtual Football stakes come from the Funding wallet and winnings are paid into it. Off: Virtual Football is play money. Its results come
+              from the site&apos;s own random-number system, which has not been tested by a certification lab; regulators usually require that for real-money virtual games.
+            </span>
+          </span>
+        </label>
+        {!values.virtualReal && (
+          <label className="flex items-start gap-3 text-sm">
+            <input type="checkbox" name="virtualRealConfirm" className="mt-1 size-4 accent-orange" />
+            <span>
+              <strong>My licence covers virtual games with real money.</strong>
+              <span className="block text-xs text-muted">Needed only when switching real-money virtual games on.</span>
+            </span>
+          </label>
+        )}
       </fieldset>
 
       <fieldset className="m-0 flex min-w-0 flex-col gap-3 rounded-lg border border-line p-5">

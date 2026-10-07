@@ -3,7 +3,7 @@ import { sql } from "../sql.ts";
 
 /**
  * Profit and loss from real money only (demo play money lives in its own table and never counts). All amounts in kobo.
- *  - stakes: real-money bet stakes (including agents' counter bets)
+ *  - stakes: real-money bet stakes (including agents' counter bets and Virtual Football)
  *  - payouts: winnings, cash-outs and refunded stakes paid back to members
  *  - kept: stakes − payouts (gross gaming revenue)
  *  - rewards: bonuses, referral and Read & Earn rewards and Predict & Win prizes paid into Reward wallets
@@ -22,8 +22,8 @@ export async function profitAndLoss(days: number): Promise<Pnl> {
   const [ledger, wd, bets] = await Promise.all([
     sql<{ day: string; stakes: number; payouts: number; rewards: number; commission: number; deposits: number }>(
       `SELECT ${DAY} AS day,
-         COALESCE(SUM(CASE WHEN kind IN ('bet_stake', 'agent_bet_stake') THEN -amount END), 0)::bigint AS stakes,
-         COALESCE(SUM(CASE WHEN kind IN ('bet_win', 'bet_refund', 'bet_cashout') THEN amount END), 0)::bigint AS payouts,
+         COALESCE(SUM(CASE WHEN kind IN ('bet_stake', 'agent_bet_stake', 'vbet_stake') THEN -amount END), 0)::bigint AS stakes,
+         COALESCE(SUM(CASE WHEN kind IN ('bet_win', 'bet_refund', 'bet_cashout', 'vbet_win') THEN amount END), 0)::bigint AS payouts,
          COALESCE(SUM(CASE WHEN wallet = 'reward' AND amount > 0 THEN amount END), 0)::bigint AS rewards,
          COALESCE(SUM(CASE WHEN kind = 'commission' THEN amount END), 0)::bigint AS commission,
          COALESCE(SUM(CASE WHEN kind IN ('deposit', 'crypto_deposit') AND amount > 0 THEN amount END), 0)::bigint AS deposits

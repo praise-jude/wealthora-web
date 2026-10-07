@@ -135,6 +135,12 @@ Requires **Node 22.13+** (Node 24 recommended). The Postgres user needs rights t
   credited; minimum odds and expiry are the wagering rules; capped per member and never twice for one deposit.
 - **Automatic ID checks** (`src/server/idcheck.ts`): with `DOJAH_APP_ID` and `DOJAH_SECRET_KEY`, NIN/BVN submissions that match the
   account name AND date of birth are approved at once; anything else goes to the KYC queue with the reason.
+- **Virtual Football** (`src/lib/virtual.ts`, `src/server/virtual.ts`, `/dashboard/virtual`): 8 simulated matches between made-up teams
+  every 3 minutes (1X2 and goals 2.5), 45-second live playback, settled automatically. Odds and results share one scoring model with an
+  8% margin (simulated return to player 92%). Results come from a server-only secret (`VIRTUAL_SECRET`, or one made and kept in the
+  settings table) and are never revealed before kick-off. Play money unless BOTH Real-money betting and Real-money virtual games are on
+  in Admin → Settings. The random-number system is not lab-certified; regulators usually require that for real-money virtual games.
+  Virtual stakes count towards members' daily stake and weekly loss limits and appear in the profit report.
 - **Languages** (`src/lib/i18n`): the public pages in English, Pidgin, Yoruba, Hausa and Igbo, chosen in the header. Non-English text was
   machine-drafted; have fluent speakers check it.
 

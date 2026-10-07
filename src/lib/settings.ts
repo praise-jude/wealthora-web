@@ -29,6 +29,8 @@ export type Settings = Record<NumberKey, number> & {
   signupsOpen: boolean;
   /** Members bet with their real Funding wallet. Off = demo (play) money only. */
   realBetting: boolean;
+  /** Virtual Football uses real money (only while realBetting is on too). Off: virtual games are play money. */
+  virtualReal: boolean;
   /** Members can settle an open bet early for the amount offered. */
   cashOut: boolean;
   /** Accumulators of 5 or more picks pay extra winnings. */

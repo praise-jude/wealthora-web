@@ -36,7 +36,7 @@ export async function saveSettings(_prev: SettingsState, form: FormData): Promis
   const cryptoTwo = form.get("cryptoTwoApprovers") === "on";
   if (cryptoTwo !== current.cryptoTwoApprovers) changes.push({ key: "cryptoTwoApprovers", label: "Second approver for large crypto credits", from: current.cryptoTwoApprovers ? "required" : "not required", to: cryptoTwo ? "required" : "not required", value: String(cryptoTwo) });
 
-  const flagChange = (key: "realBetting" | "maintenanceMode" | "cashOut" | "accaBoost" | "adminTwoStep", label: string, on: string, off: string) => {
+  const flagChange = (key: "realBetting" | "virtualReal" | "maintenanceMode" | "cashOut" | "accaBoost" | "adminTwoStep", label: string, on: string, off: string) => {
     const next = form.get(key) === "on";
     if (next !== current[key]) changes.push({ key, label, from: current[key] ? on : off, to: next ? on : off, value: String(next) });
   };
@@ -47,6 +47,10 @@ export async function saveSettings(_prev: SettingsState, form: FormData): Promis
     if (form.get("realBettingConfirm") !== "on") return { error: "Tick the box confirming you hold the betting licence needed to take real-money bets." };
   }
   flagChange("realBetting", "Real-money betting", "ON", "off");
+  if (form.get("virtualReal") === "on" && !current.virtualReal && form.get("virtualRealConfirm") !== "on") {
+    return { error: "Tick the box confirming your licence covers virtual games with real money before switching them on." };
+  }
+  flagChange("virtualReal", "Real-money virtual games", "ON", "off");
   flagChange("maintenanceMode", "Maintenance mode", "ON", "off");
   flagChange("cashOut", "Cash out", "on", "off");
   flagChange("accaBoost", "Accumulator boost", "on", "off");

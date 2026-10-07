@@ -183,6 +183,11 @@ export const tables: Record<string, TableDef> = {
       d("starts_at", true), d("ends_at", true), b("active"), s("created_by", 40), d("created_at", true)],
     indexes: [k("active"), k("ends_at")],
   },
+  // Virtual Football bets. wallet: real | demo. round = round number (see lib/virtual.ts). picks = JSON [{ match, outcome, odds }].
+  virtual_bets: {
+    columns: [s("user_id", 40, true), s("wallet", 10, true), i("round", true), t("picks", true), i("stake", true), i("odds", true), i("potential", true), s("status", 10, true), i("payout"), s("ref", 40, true), d("created_at", true), d("settled_at")],
+    indexes: [k("user_id"), k("status"), k("round"), u("ref")],
+  },
   // Featured picks an admin puts on the home and Sports pages ("Bet of the day", "Weekend 5-fold"). code = the booking code holding the picks.
   tips: { columns: [s("title", 80, true), s("note", 200), s("code", 10, true), b("active"), s("created_by", 40), d("created_at", true)], indexes: [k("active"), k("created_at")] },
   // A member sharing one of their bets. Row id = random share id (the public link /share/<id>). amounts: stake and winnings are shown.

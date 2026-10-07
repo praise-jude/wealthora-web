@@ -147,7 +147,11 @@ export async function rgBetBlock(userId: string, mode: "real" | "demo", stake: n
   if (freeBet) return null;
   if (s.limits.stake_day !== null) {
     const r = await sql<{ n: number }>(
-      `SELECT COALESCE(SUM(stake), 0)::bigint AS n FROM ${tableName("bets")} WHERE user_id = $1 AND COALESCE(wallet, 'demo') = $2 AND free_bet_id IS NULL AND status <> 'void' AND created_at > $3`,
+      // Sportsbook and Virtual Football bets both count towards the limit.
+      `SELECT (
+         (SELECT COALESCE(SUM(stake), 0) FROM ${tableName("bets")} WHERE user_id = $1 AND COALESCE(wallet, 'demo') = $2 AND free_bet_id IS NULL AND status <> 'void' AND created_at > $3)
+       + (SELECT COALESCE(SUM(stake), 0) FROM ${tableName("virtual_bets")} WHERE user_id = $1 AND wallet = $2 AND created_at > $3)
+       )::bigint AS n`,
       [userId, mode, new Date(Date.now() - DAY).toISOString()],
     );
     const used = Number(r.rows[0]?.n ?? 0);
@@ -159,7 +163,10 @@ export async function rgBetBlock(userId: string, mode: "real" | "demo", stake: n
   if (s.limits.loss_week !== null) {
     // Money put on bets in the last 7 days, less what those bets have paid back. Open bets count as at risk.
     const r = await sql<{ n: number }>(
-      `SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0)::bigint AS n FROM ${tableName("bets")} WHERE user_id = $1 AND COALESCE(wallet, 'demo') = $2 AND free_bet_id IS NULL AND created_at > $3`,
+      `SELECT (
+         (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("bets")} WHERE user_id = $1 AND COALESCE(wallet, 'demo') = $2 AND free_bet_id IS NULL AND created_at > $3)
+       + (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("virtual_bets")} WHERE user_id = $1 AND wallet = $2 AND created_at > $3)
+       )::bigint AS n`,
       [userId, mode, new Date(Date.now() - 7 * DAY).toISOString()],
     );
     const lost = Number(r.rows[0]?.n ?? 0);
