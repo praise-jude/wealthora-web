@@ -4,33 +4,35 @@
  *
  * Plain TypeScript with explicit .ts imports so it also runs from Node scripts and tests.
  */
+import { STAKE_KINDS } from "./turnover.ts";
 import { newId, nowIso, op, tableName, transact, isConflict, type Op } from "./appwrite.ts";
 import { sql } from "./sql.ts";
 import { levelFor, pointsFor, VIP_LEVELS, weekKey, weekStart } from "../lib/vip.ts";
 
 /** Stakes on settled bets of one kind of money, all time (kobo). */
+/** Real money staked so far, in every bet and game (from the ledger). Points are earned on all of it. */
 async function settledStakes(userId: string, mode: "real" | "demo"): Promise<number> {
+  if (mode !== "real") return 0;
   const r = await sql<{ n: number }>(
-    `SELECT (
-       (SELECT COALESCE(SUM(stake), 0) FROM ${tableName("bets")} WHERE user_id = $1 AND COALESCE(wallet, 'demo') = $2 AND free_bet_id IS NULL AND status IN ('won', 'lost', 'cashed'))
-     + (SELECT COALESCE(SUM(stake), 0) FROM ${tableName("virtual_bets")} WHERE user_id = $1 AND wallet = $2 AND status IN ('won', 'lost'))
-     )::bigint AS n`,
-    [userId, mode],
+    `SELECT COALESCE(-SUM(amount), 0)::bigint AS n FROM ${tableName("ledger_entries")} WHERE user_id = $1 AND wallet = 'funding' AND status = 'completed' AND kind = ANY($2)`,
+    [userId, STAKE_KINDS],
   );
   return Number(r.rows[0]?.n ?? 0);
 }
 
-/** Real-money net loss over a period: stakes on bets settled in it less what they paid back (kobo, never below 0). */
+/** Money paid back to a member from bets and games: winnings, refunds, cash-outs. */
+const RETURN_KINDS = ["bet_win", "bet_refund", "bet_cashout", "vbet_win", "crash_win", "game_win", "jackpot_win", "jackpot_refund"];
+
+/**
+ * Real-money net loss per member between `from` and `to` (stakes less everything paid back), across sports, virtual sports and
+ * the games. Only members who lost overall are returned.
+ */
 async function netLosses(from: string, to: string, userId?: string): Promise<Map<string, number>> {
   const r = await sql<{ user_id: string; n: number }>(
-    `SELECT user_id, SUM(n)::bigint AS n FROM (
-       SELECT user_id, stake - COALESCE(payout, 0) AS n FROM ${tableName("bets")}
-        WHERE wallet = 'real' AND free_bet_id IS NULL AND status IN ('won', 'lost', 'cashed') AND settled_at >= $1 AND settled_at < $2 ${userId ? "AND user_id = $3" : ""}
-       UNION ALL
-       SELECT user_id, stake - COALESCE(payout, 0) FROM ${tableName("virtual_bets")}
-        WHERE wallet = 'real' AND status IN ('won', 'lost') AND settled_at >= $1 AND settled_at < $2 ${userId ? "AND user_id = $3" : ""}
-     ) x GROUP BY user_id HAVING SUM(n) > 0`,
-    userId ? [from, to, userId] : [from, to],
+    `SELECT user_id, (-SUM(amount))::bigint AS n FROM ${tableName("ledger_entries")}
+      WHERE wallet = 'funding' AND status = 'completed' AND kind = ANY($3) AND created_at >= $1 AND created_at < $2 ${userId ? "AND user_id = $4" : ""}
+      GROUP BY user_id HAVING SUM(amount) < 0`,
+    userId ? [from, to, [...STAKE_KINDS, ...RETURN_KINDS], userId] : [from, to, [...STAKE_KINDS, ...RETURN_KINDS]],
   );
   return new Map(r.rows.map((x) => [x.user_id, Number(x.n)]));
 }

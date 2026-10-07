@@ -7,6 +7,9 @@ import { settleRaces } from "./vracing";
 import { settleCup } from "./cup";
 import { settleK80 } from "./keno80";
 import { scanFraudDaily } from "./fraudrun";
+import { get, nowIso, op, transact } from "./appwrite";
+import { payWeeklyCashback } from "./vip";
+import { weekKey, weekStart } from "../lib/vip";
 
 /**
  * Housekeeping that must happen even if nobody opens a particular page: settle finished Lucky 6 and Virtual Basketball tickets,
@@ -33,6 +36,13 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
     await step("tournament", () => payTournamentIfDue([cfg.tournamentFirst, cfg.tournamentSecond, cfg.tournamentThird].map((n) => n * 100)));
     await step("sportsRace", () => paySportsRaceIfDue([cfg.sportsFirst, cfg.sportsSecond, cfg.sportsThird].map((n) => n * 100)));
     await step("referralGames", () => payReferralGamesIfDue(cfg.referralGamesPct));
+    // VIP cashback on last week's net losses, paid automatically once a week (payWeeklyCashback never pays anyone twice).
+    await step("vipCashback", async () => {
+      const key = `cashbackRun${weekKey(weekStart(Date.now()) - 7 * 86_400_000).replace(/-/g, "")}`;
+      if (await get("settings", key)) return 0;
+      await transact([op.create("settings", key, { value: "running", updated_by: null, updated_at: nowIso() })]);
+      return (await payWeeklyCashback()).paid;
+    });
   }
   // Once a day: look for fraud patterns and raise alerts in Admin → Fraud.
   await step("fraudScan", () => scanFraudDaily());
