@@ -13,6 +13,7 @@ import { get, list, Q } from "@/server/appwrite";
 import { openCashRequest } from "@/server/shop";
 import { getDashboardData, kycOf } from "@/server/queries/dashboard";
 import { paystackEnabled } from "@/server/paystack";
+import { describeCampaign, liveCampaigns } from "@/server/promos";
 import { activeCurrencies, listMyBankDeposits } from "@/server/queries/bank";
 import { listMyCardPayments } from "@/server/queries/cards";
 import { activeAssetIds } from "@/server/queries/cryptoWallets";
@@ -36,12 +37,13 @@ export default async function WalletPage({ searchParams }: PageProps<"/dashboard
   const myAgent = me?.referred_by ? await get<{ name: string; agent: boolean | null; disabled: boolean | null }>("users", me.referred_by) : null;
   const hasAgent = Boolean(myAgent?.agent && !myAgent.disabled);
   const cashOpen = hasAgent ? await openCashRequest(user.id) : null;
-  const [deposits, bankDeposits, currencies, assets, cardPayments] = await Promise.all([
+  const [deposits, bankDeposits, currencies, assets, cardPayments, campaigns] = await Promise.all([
     listMyCryptoDeposits(user.id),
     listMyBankDeposits(user.id),
     activeCurrencies(),
     activeAssetIds().then((ids) => ids.map((id) => assetMeta(id)!)),
     cardEnabled ? listMyCardPayments(user.id) : Promise.resolve([]),
+    liveCampaigns(user.id),
   ]);
 
   return (
@@ -56,6 +58,15 @@ export default async function WalletPage({ searchParams }: PageProps<"/dashboard
 
       <Card id="deposit" className="flex scroll-mt-6 flex-col gap-4 p-[22px]">
         <CardTitle>Deposit</CardTitle>
+        {campaigns.map((c) => (
+          <p key={c.id} className="m-0 flex items-start gap-2.5 rounded-lg border border-orange/40 bg-orange-tint px-4 py-3 text-sm leading-relaxed text-ink">
+            <FaGift className="mt-1 flex-none text-orange" aria-hidden />
+            <span>
+              <strong>{c.name}:</strong> {describeCampaign(c)} on deposits of {formatMoney(c.minDeposit / 100)} or more. Use it on bets with total odds of {(c.minOdds / 100).toFixed(2)}+
+              within {c.days} days; if it wins you keep the winnings.{c.kind === "first" ? " First deposit only." : ""} Ends {formatDateTime(c.endsAt)}.
+            </span>
+          </p>
+        ))}
         <DepositTabs currencies={currencies} assets={assets} bankDeposits={bankDeposits} cryptoDeposits={deposits} memo={memoFor(user.number)} cardEnabled={cardEnabled} cardPayments={cardPayments} returnRef={typeof reference === "string" ? reference : undefined} />
       </Card>
 

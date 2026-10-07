@@ -34,6 +34,7 @@ import { listOpenFixtures } from "@/server/betting";
 import { getCurrentUser } from "@/server/auth";
 import { listTips } from "@/server/tips";
 import { currentRound } from "@/server/predict";
+import { describeCampaign, liveCampaigns } from "@/server/promos";
 import { PredictPromo } from "@/components/landing/PredictPromo";
 import { TipsStrip } from "@/components/TipsStrip";
 import { paystackEnabled } from "@/server/paystack";
@@ -65,7 +66,9 @@ const section = "px-[clamp(20px,4vw,80px)] py-[clamp(56px,8vw,96px)]";
 const h2 = "m-0 text-[clamp(28px,3.5vw,40px)] font-extrabold leading-tight";
 
 export default async function LandingPage() {
-  const [open, tips, viewer, round] = await Promise.all([listOpenFixtures().catch(() => []), listTips(3).catch(() => []), getCurrentUser().catch(() => null), currentRound().catch(() => null)]);
+  const [open, tips, viewer, round, campaigns] = await Promise.all([
+    listOpenFixtures().catch(() => []), listTips(3).catch(() => []), getCurrentUser().catch(() => null), currentRound().catch(() => null), liveCampaigns().catch(() => []),
+  ]);
   const fixtures = open.slice(0, 6);
   const openBySport = (sport: string) => open.filter((f) => f.sport === sport).length;
   const lead = fixtures[0];
@@ -303,6 +306,19 @@ export default async function LandingPage() {
             <p className="m-0 leading-relaxed text-gray-200">Bonuses and referral rewards sit in a separate Reward wallet, so you always know what is a bonus and what is your own money.</p>
           </div>
           <div className="flex flex-col gap-3.5">
+            {campaigns.map((c) => (
+              <div key={c.id} className="flex items-start gap-4 rounded-lg bg-orange p-5 text-white">
+                <span className="mt-[3px] text-xl" aria-hidden>
+                  <FaGift />
+                </span>
+                <div className="flex flex-col gap-1">
+                  <h3 className="m-0 text-base font-bold">{c.name}</h3>
+                  <p className="m-0 text-sm leading-relaxed">
+                    {describeCampaign(c).replace(/^./, (x) => x.toUpperCase())}. Free bet odds {(c.minOdds / 100).toFixed(2)}+, valid {c.days} days. 18+, terms apply.
+                  </p>
+                </div>
+              </div>
+            ))}
             {rewards.map((r) => (
               <div key={r.key} className="flex items-start gap-4 rounded-lg bg-white/10 p-5">
                 <span className="mt-[3px] text-xl text-orange" aria-hidden>

@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { EndCampaignButton, NewCampaignForm } from "@/components/admin/CampaignAdmin";
 import { CancelFreeBetButton, GiveFreeBetForm } from "@/components/admin/FreeBetAdmin";
+import { formatDateTime } from "@/lib/format";
+import { describeCampaign, listCampaigns } from "@/server/promos";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { StatusBadge, type Tone } from "@/components/ui/StatusBadge";
 import { formatMoney, formatSigned } from "@/lib/format";
@@ -15,7 +18,7 @@ const fbTone: Record<string, Tone> = { available: "success", used: "info", expir
 
 export default async function AdminRewardsPage() {
   await requireAdmin("rewards.manage");
-  const [r, cfg, freeBets] = await Promise.all([rewardsOverview(), getSettings(), freeBetsOverview()]);
+  const [r, cfg, freeBets, campaigns] = await Promise.all([rewardsOverview(), getSettings(), freeBetsOverview(), listCampaigns()]);
 
   return (
     <>
@@ -44,6 +47,35 @@ export default async function AdminRewardsPage() {
         <p className="m-0 text-xs text-muted">
           Change these in <Link href="/admin/settings">Settings</Link> and post articles under <Link href="/admin/read-and-earn">Read &amp; Earn</Link>.
         </p>
+      </Card>
+
+      <Card className="flex flex-col gap-4 p-5">
+        <div className="flex flex-col gap-1">
+          <CardTitle>Deposit bonus campaigns</CardTitle>
+          <p className="m-0 max-w-3xl text-sm leading-relaxed text-body">Give members a share of their deposit as a free bet, for example 100% of the first deposit up to ₦10,000.</p>
+        </div>
+        <NewCampaignForm defaultOdds={(cfg.freeBetMinOdds / 100).toFixed(2)} defaultDays={cfg.freeBetDays} />
+        {campaigns.length > 0 && (
+          <ul className="m-0 list-none border-t border-line p-0 pt-1">
+            {campaigns.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line-soft py-2.5 text-[13px] first:border-t-0">
+                <div className="flex min-w-0 flex-1 basis-64 flex-col">
+                  <span className="font-semibold">
+                    {c.name} · {describeCampaign(c)}
+                  </span>
+                  <span className="text-xs text-muted">
+                    Deposits of {formatMoney(c.minDeposit / 100)}+ · odds {(c.minOdds / 100).toFixed(2)}+ · {c.days} days{c.kind === "reload" ? ` · up to ${c.perMember} per member` : ""} ·{" "}
+                    {formatDateTime(c.startsAt)} to {formatDateTime(c.endsAt)} · given {c.given} ({formatMoney(c.total / 100)})
+                  </span>
+                </div>
+                <StatusBadge tone={c.live ? "success" : c.upcoming ? "info" : "neutral"}>
+                  {c.live ? "Running" : c.upcoming ? "Scheduled" : "Ended"}
+                </StatusBadge>
+                {c.stoppable && <EndCampaignButton id={c.id} />}
+              </li>
+            ))}
+          </ul>
+        )}
       </Card>
 
       <Card className="flex flex-col gap-4 p-5">

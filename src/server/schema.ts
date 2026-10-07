@@ -161,8 +161,10 @@ export const tables: Record<string, TableDef> = {
   },
   // A free bet: a stake the house pays for. Winnings are paid, the stake is not. status: available | used | expired | cancelled.
   free_bets: {
-    columns: [s("user_id", 40, true), i("amount", true), s("status", 10, true), i("min_odds", true), d("expires_at", true), s("source", 20, true), s("note", 200), s("bet_id", 40), s("granted_by", 40), d("created_at", true)],
-    indexes: [k("user_id"), k("status"), k("expires_at")],
+    columns: [s("user_id", 40, true), i("amount", true), s("status", 10, true), i("min_odds", true), d("expires_at", true), s("source", 20, true), s("note", 200), s("bet_id", 40), s("granted_by", 40), d("created_at", true),
+      // The deposit bonus campaign that gave it, if any.
+      s("campaign_id", 40)],
+    indexes: [k("user_id"), k("status"), k("expires_at"), k("campaign_id")],
   },
   // Predict & Win: a free game. fixtures = JSON list of fixture ids; closes_at = first kick-off. prize_amount (kobo) is optional:
   // without it the prize is described only. status: open | cancelled | paid. Entries: row id = pe + round id + user id (one each).
@@ -171,6 +173,14 @@ export const tables: Record<string, TableDef> = {
     indexes: [k("status"), k("created_at")],
   },
   predict_entries: { columns: [s("round_id", 40, true), s("user_id", 40, true), t("picks", true), d("created_at", true), d("updated_at", true)], indexes: [k("round_id"), k("user_id")] },
+  // Deposit bonus campaigns: a share of a qualifying deposit given as a free bet (min odds + expiry are the wagering rules).
+  // kind: first (a member's first deposit only) | reload (any deposit). Amounts kobo; percent whole %; min_odds x100;
+  // per_member = most bonuses one member can get from the campaign.
+  bonus_campaigns: {
+    columns: [s("name", 80, true), s("kind", 10, true), i("percent", true), i("max_bonus", true), i("min_deposit", true), i("min_odds", true), i("days", true), i("per_member", true),
+      d("starts_at", true), d("ends_at", true), b("active"), s("created_by", 40), d("created_at", true)],
+    indexes: [k("active"), k("ends_at")],
+  },
   // Featured picks an admin puts on the home and Sports pages ("Bet of the day", "Weekend 5-fold"). code = the booking code holding the picks.
   tips: { columns: [s("title", 80, true), s("note", 200), s("code", 10, true), b("active"), s("created_by", 40), d("created_at", true)], indexes: [k("active"), k("created_at")] },
   // A member sharing one of their bets. Row id = random share id (the public link /share/<id>). amounts: stake and winnings are shown.

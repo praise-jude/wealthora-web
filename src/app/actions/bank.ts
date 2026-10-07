@@ -11,7 +11,7 @@ import { clientIp, findUserByEmail, requireAdmin, requireUser } from "@/server/a
 import { getSettings } from "@/server/settings";
 import { countOpenBankDeposits, getOrAssignAccount, pairingId, type AccountRow } from "@/server/queries/bank";
 import { countOpenDeposits } from "@/server/queries/deposits";
-import { grantWelcomeFreeBet } from "@/server/promos";
+import { grantDepositBonuses, grantWelcomeFreeBet } from "@/server/promos";
 import { rgDepositBlock } from "@/server/rg";
 
 const K = 100;
@@ -161,6 +161,7 @@ export async function decideBankDeposit(form: FormData): Promise<BankDecision> {
       await rewardReferrerIfEligible(d.user_id);
       const cfg = await getSettings();
       await grantWelcomeFreeBet(d.user_id, { amount: cfg.welcomeFreeBet * K, minOdds: cfg.freeBetMinOdds, days: cfg.freeBetDays, minDeposit: cfg.cardMin * K });
+      await grantDepositBonuses(d.user_id);
     }
     revalidatePath("/admin", "layout");
     revalidatePath("/dashboard", "layout");

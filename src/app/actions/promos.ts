@@ -2,11 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { formatMoney } from "@/lib/format";
-import { get, op, transact } from "@/server/appwrite";
+import { get, newId, nowIso, op, transact } from "@/server/appwrite";
 import { auditOp } from "@/server/audit";
 import { clientIp, findUserByEmail, requireAdmin } from "@/server/auth";
 import type { FreeBetRow } from "@/server/betting";
-import { freeBetOps } from "@/server/promos";
+import { checkCampaign, freeBetOps } from "@/server/promos";
 
 export type PromoState = { error?: string; success?: string } | undefined;
 
@@ -49,4 +49,51 @@ export async function cancelFreeBet(id: string): Promise<PromoState> {
   ]);
   revalidatePath("/admin/rewards");
   return { success: "Cancelled." };
+}
+
+const nairaToKobo = (v: FormDataEntryValue | null) => {
+  const t = String(v ?? "").replace(/[,₦\s]/g, "");
+  return /^\d{1,9}$/.test(t) ? Number(t) * 100 : NaN;
+};
+
+/** Start a deposit bonus campaign. Dates are entered in Nigeria time. */
+export async function createCampaignAction(_prev: PromoState, form: FormData): Promise<PromoState> {
+  const admin = await requireAdmin("rewards.manage");
+  const lagos = (v: FormDataEntryValue | null) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(v)) ? `${String(v)}:00+01:00` : "");
+  const odds = Math.round(Number(String(form.get("minOdds") ?? "").trim()) * 100);
+  const checked = checkCampaign({
+    name: String(form.get("name") ?? ""),
+    kind: String(form.get("kind") ?? ""),
+    percent: Number(form.get("percent")),
+    maxBonus: nairaToKobo(form.get("maxBonus")),
+    minDeposit: nairaToKobo(form.get("minDeposit")),
+    minOdds: odds,
+    days: Number(form.get("days")),
+    perMember: Number(form.get("perMember") || 1),
+    startsAt: lagos(form.get("startsAt")),
+    endsAt: lagos(form.get("endsAt")),
+  });
+  if ("error" in checked) return { error: checked.error };
+  const id = newId();
+  await transact([
+    op.create("bonus_campaigns", id, { ...checked.row, active: true, created_by: admin.id, created_at: nowIso() }),
+    auditOp({ actor: admin, action: `started deposit bonus "${checked.row.name}": ${checked.row.percent}% up to ${formatMoney(checked.row.max_bonus / 100)} (${checked.row.kind})`, target: id, ip: await clientIp() }),
+  ]);
+  revalidatePath("/admin/rewards");
+  revalidatePath("/dashboard/wallet");
+  revalidatePath("/");
+  return { success: "Campaign saved. Qualifying deposits get the bonus as a free bet straight after they are credited." };
+}
+
+/** Stop a campaign early. Free bets already given stay valid. */
+export async function endCampaignAction(id: string): Promise<PromoState> {
+  const admin = await requireAdmin("rewards.manage");
+  const c = await get<{ name: string; active: boolean | null }>("bonus_campaigns", String(id).slice(0, 40));
+  if (!c) return { error: "That campaign wasn't found." };
+  if (!c.active) return { success: "It was already stopped." };
+  await transact([op.update("bonus_campaigns", c.$id, { active: false }), auditOp({ actor: admin, action: `stopped deposit bonus "${c.name}"`, target: c.$id, ip: await clientIp() })]);
+  revalidatePath("/admin/rewards");
+  revalidatePath("/dashboard/wallet");
+  revalidatePath("/");
+  return { success: "Stopped. Free bets already given stay valid until they expire." };
 }
