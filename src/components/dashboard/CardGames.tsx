@@ -660,3 +660,62 @@ export function PokerGame({ balance: start, limits, initial }: { balance: number
     </Panel>
   );
 }
+
+// ---------- Dragon Tiger ----------
+
+export function DragonTigerGame({ balance: start, limits }: { balance: number; limits: Limits }) {
+  const [balance, setBalance] = useState(start);
+  const [stake, setStake] = useState("500");
+  const [bet, setBet] = useState<"dragon" | "tiger" | "tie">("dragon");
+  const [cards, setCards] = useState<{ dragon: Card; tiger: Card; shown: number } | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function play() {
+    setBusy(true);
+    setMsg(null);
+    setCards(null);
+    const r = await playGameAction("dragon", stake, { bet });
+    if (r.ok) {
+      const c = r.result as { dragon: Card; tiger: Card };
+      setCards({ ...c, shown: 1 });
+      await sleep(600);
+      setCards({ ...c, shown: 2 });
+      await sleep(300);
+      setBalance(r.balance);
+      const who = c.dragon.r === c.tiger.r ? "Tie" : c.dragon.r > c.tiger.r ? "Dragon wins" : "Tiger wins";
+      setMsg(r.payout > 0 ? { success: `${who}. You get ${naira(r.payout)}.${jackpotNote(r)}` } : { error: `${who}.${jackpotNote(r)}` });
+    } else setMsg({ error: r.error });
+    setBusy(false);
+  }
+  const side = (name: string, card: Card | undefined, show: boolean, colour: string) => (
+    <div className="flex flex-col items-center gap-2">
+      <span className={`text-lg font-extrabold tracking-widest ${colour}`}>{name}</span>
+      {card && show ? <PlayingCard card={card} big /> : <PlayingCard back big />}
+    </div>
+  );
+  const board = (
+    <div className="flex items-center gap-8">
+      {side("🐉 DRAGON", cards?.dragon, (cards?.shown ?? 0) >= 1, "text-red-400")}
+      <span className="text-2xl font-extrabold text-gray-400">VS</span>
+      {side("🐯 TIGER", cards?.tiger, (cards?.shown ?? 0) >= 2, "text-yellow-400")}
+    </div>
+  );
+  return (
+    <Panel board={board} balance={balance} msg={msg}>
+      <StakeBox value={stake} onChange={setStake} limits={limits} disabled={busy} />
+      <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Your bet">
+        {([["dragon", "🐉 Dragon", "2x"], ["tie", "Tie", "12x"], ["tiger", "🐯 Tiger", "2x"]] as const).map(([k, label, pays]) => (
+          <button key={k} type="button" onClick={() => setBet(k)} aria-pressed={bet === k} className={`flex h-14 flex-col items-center justify-center rounded-lg border text-sm font-bold ${bet === k ? "border-orange bg-orange-tint text-ink" : "border-line text-muted"}`}>
+            {label}
+            <span className="text-xs font-normal">{pays}</span>
+          </button>
+        ))}
+      </div>
+      <p className="m-0 text-xs text-muted">One card each; the higher card wins (ace is low). On a tie, Dragon and Tiger bets get half the stake back.</p>
+      <button type="button" disabled={busy} onClick={play} className={playBtn}>
+        {busy ? "Dealing…" : "Deal"}
+      </button>
+    </Panel>
+  );
+}

@@ -7,6 +7,8 @@ import { betBalance } from "@/server/betting";
 import { blackjackMove, hiloMove, penaltyMove, pokerDraw, startBlackjack, startHilo, startPenalty, startPoker, type BjView, type CardResult, type HiloView, type PenaltyView, type PokerView } from "@/server/cards";
 import { claimLoginReward, jackpotAfterPlay, takeFreeSpin, type LoginClaim, type SpinResult } from "@/server/extras";
 import { placeBasketBet } from "@/server/vbasket";
+import { lwHistory, lwResult, myLw, placeLw, settleLw, type LwResult, type LwTicket } from "@/server/livewheel";
+import { lwSpinFor } from "@/lib/livewheel";
 import { k80Balls, myK80, placeK80, settleK80, type K80Result, type K80Ticket } from "@/server/keno80";
 import { k80DrawFor } from "@/lib/keno80";
 import { lottoBalls, myLotto, placeLotto, settleLotto, type LottoResult, type LottoTicket } from "@/server/lotto";
@@ -225,4 +227,30 @@ export async function claimLoginAction(): Promise<LoginClaim> {
   const r = await claimLoginReward(user.id, cfg.loginRewardBase * 100);
   revalidatePath("/dashboard");
   return r;
+}
+
+// ---------- Live Wheel ----------
+
+export async function lwPlaceAction(value: number, stakeText: string): Promise<LwResult> {
+  const user = await requireUser();
+  const cfg = await open();
+  if (!cfg) return OFF;
+  const stake = kobo(stakeText);
+  if (!stake) return { ok: false, error: "Enter your stake." };
+  const ip = await clientIp();
+  const r = await placeLw(user.id, Number(value), stake, betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
+  if (r.ok) await jackpot(r, user.id, stake, r.ref, cfg.jackpotSeed);
+  return r;
+}
+
+/** Polled by the Live Wheel screen. */
+export async function lwPollAction(): Promise<{ tickets: LwTicket[]; balance: number; history: number[]; last: { spin: number; segment: number } | null } | null> {
+  const user = await requireUser();
+  const cfg = await open();
+  if (!cfg) return null;
+  const now = Date.now();
+  await settleLw(now);
+  const lastSpin = lwSpinFor(now) - 1;
+  const [tickets, balance, history, seg] = await Promise.all([myLw(user.id), betBalance(user.id, "real"), lwHistory(15, now), lwResult(lastSpin, now)]);
+  return { tickets, balance, history, last: seg === null ? null : { spin: lastSpin, segment: seg } };
 }

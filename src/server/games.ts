@@ -15,17 +15,17 @@ import { rgBetBlock } from "./rg.ts";
 import { DEFAULT_LIMITS, type BetLimits } from "../lib/betting.ts";
 import { rouletteLabel } from "../lib/games.ts";
 import {
-  COIN_MULT, baccaratCoup, baccaratMultiplier, SCRATCH_PRIZES, rouletteMultiplier, rouletteValid, diceMultiplier, diceWins, formatMult, KENO_DRAWN, KENO_NUMBERS, KENO_PAYS, MINES_TILES, minesMultiplier, PLINKO_ROWS, PLINKO_RISK, raceCard, raceCardAt,
+  COIN_MULT, dragonMultiplier, baccaratCoup, baccaratMultiplier, SCRATCH_PRIZES, rouletteMultiplier, rouletteValid, diceMultiplier, diceWins, formatMult, KENO_DRAWN, KENO_NUMBERS, KENO_PAYS, MINES_TILES, minesMultiplier, PLINKO_ROWS, PLINKO_RISK, raceCard, raceCardAt,
   SLOT_WEIGHTS, slotMultiplier, WHEEL, type Game,
 } from "../lib/games.ts";
 
 const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 export const NAMES: Record<Game, string> = {
   dice: "Dice", plinko: "Plinko", wheel: "Wheel", mines: "Mines", keno: "Keno", slots: "Slots", race: "Horse Racing", coin: "Heads or Tails", roulette: "Roulette", hilo: "Hi-Lo", blackjack: "Blackjack",
-  baccarat: "Baccarat", scratch: "Scratch Card", penalty: "Penalty Shootout", poker: "Video Poker",
+  baccarat: "Baccarat", scratch: "Scratch Card", penalty: "Penalty Shootout", poker: "Video Poker", dragon: "Dragon Tiger",
 };
-export type InstantGame = "dice" | "plinko" | "wheel" | "keno" | "slots" | "race" | "coin" | "roulette" | "baccarat" | "scratch";
-export const INSTANT: InstantGame[] = ["dice", "plinko", "wheel", "keno", "slots", "race", "coin", "roulette", "baccarat", "scratch"];
+export type InstantGame = "dice" | "plinko" | "wheel" | "keno" | "slots" | "race" | "coin" | "roulette" | "baccarat" | "scratch" | "dragon";
+export const INSTANT: InstantGame[] = ["dice", "plinko", "wheel", "keno", "slots", "race", "coin", "roulette", "baccarat", "scratch", "dragon"];
 /** Crypto shuffle of 0..n-1. */
 function shuffled(n: number): number[] {
   const all = Array.from({ length: n }, (_, i) => i);
@@ -87,6 +87,12 @@ function draw(game: InstantGame, params: Record<string, unknown>, now = Date.now
     // The rest of the finishing order is for show: shuffled, after the winner.
     const order = [winner, ...shuffled(6).filter((i) => i !== winner)];
     return { mult: winner === horse ? runners[horse]!.odds : 0, result: { winner, order }, params: { card, horse } };
+  }
+  if (game === "dragon") {
+    const bet = params.bet === "dragon" || params.bet === "tiger" || params.bet === "tie" ? params.bet : null;
+    if (!bet) return null;
+    const dragon = { r: randomInt(1, 14), s: randomInt(0, 4) }, tiger = { r: randomInt(1, 14), s: randomInt(0, 4) };
+    return { mult: dragonMultiplier(bet, dragon, tiger), result: { dragon, tiger }, params: { bet } };
   }
   if (game === "baccarat") {
     const bet = params.bet === "player" || params.bet === "banker" || params.bet === "tie" ? params.bet : null;
@@ -288,7 +294,7 @@ export async function gameHistory(userId: string, limit = 15): Promise<GameHisto
         : b.game === "slots" ? "spun the reels"
         : b.game === "race" ? `backed ${raceCard(p.card ?? 0)[p.horse ?? 0]?.name ?? "a horse"}, ${raceCard(p.card ?? 0)[r.winner ?? 0]?.name ?? "?"} won`
         : b.game === "coin" ? `called ${p.side}, landed ${r.landed}`
-        : b.game === "baccarat" ? `bet on ${(p as { bet?: string }).bet}`
+        : b.game === "baccarat" || b.game === "dragon" ? `bet on ${(p as { bet?: string }).bet}`
         : b.game === "scratch" ? ((r as { prize?: number }).prize ? "matched 3" : "no match")
         : b.game === "roulette" ? `${rouletteLabel(String((p as { bet?: string }).bet ?? ""))}, ball on ${(r as { n?: number }).n}`
         : "spun the wheel";

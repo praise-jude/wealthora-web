@@ -3,7 +3,7 @@
  * Heads or Tails. Multipliers are kept x100 (194 = 1.94x). Every game returns about 97% of stakes over time (Wheel 96.5%);
  * the server draws all randomness.
  */
-export const GAMES = ["dice", "plinko", "wheel", "mines", "keno", "slots", "race", "coin", "roulette", "hilo", "blackjack", "baccarat", "scratch", "penalty", "poker"] as const;
+export const GAMES = ["dice", "plinko", "wheel", "mines", "keno", "slots", "race", "coin", "roulette", "hilo", "blackjack", "baccarat", "scratch", "penalty", "poker", "dragon"] as const;
 export type Game = (typeof GAMES)[number];
 export const RTP = 97;
 
@@ -234,5 +234,13 @@ export const pokerMultiplier = (cards: Card[]) => {
   const h = pokerHand(cards);
   return h ? POKER_PAYS[POKER_HANDS.indexOf(h)]! : 0;
 };
+
+// ---------- Dragon Tiger: one card each, higher wins (ace low); a tie returns half of Dragon/Tiger bets ----------
+/** Dragon or Tiger 2x (96.2%), Tie 12x (92.3%). */
+export function dragonMultiplier(bet: "dragon" | "tiger" | "tie", dragon: Card, tiger: Card): number {
+  if (dragon.r === tiger.r) return bet === "tie" ? 1200 : 50;
+  if (bet === "tie") return 0;
+  return (bet === "dragon") === dragon.r > tiger.r ? 200 : 0;
+}
 
 export const formatMult = (x: number) => `${(x / 100).toFixed(2)}x`;

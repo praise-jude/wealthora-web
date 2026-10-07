@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { RgNotice } from "@/components/dashboard/RgNotice";
-import { BaccaratGame, BlackjackGame, HiloGame, PenaltyGame, PokerGame, RouletteGame, ScratchGame } from "@/components/dashboard/CardGames";
+import { BaccaratGame, DragonTigerGame, BlackjackGame, HiloGame, PenaltyGame, PokerGame, RouletteGame, ScratchGame } from "@/components/dashboard/CardGames";
 import { CoinGame, DiceGame, KenoGame, MinesGame, PlinkoGame, RaceGame, SlotsGame, WheelGame } from "@/components/dashboard/InstantGames";
 import { clockNow } from "@/lib/virtual";
 import { requireUser } from "@/server/auth";
@@ -29,6 +29,7 @@ const INFO: Record<string, { name: string; how: string }> = {
   scratch: { name: "Scratch Card", how: "Buy a card and scratch the nine squares. Three of the same amount wins that many times your stake, up to 1000x." },
   penalty: { name: "Penalty Shootout", how: "Take up to five penalties. Beat the keeper and your winnings grow 1.5x a goal; cash out whenever you like." },
   poker: { name: "Video Poker", how: "Jacks or Better. You get five cards: keep the ones you like, draw once, and get paid on the final hand, from a pair of Jacks (1x) to a Royal Flush (800x)." },
+  dragon: { name: "Dragon Tiger", how: "One card to the Dragon, one to the Tiger: back the higher card. Dragon or Tiger pays 2x, a Tie pays 12x. Ace is low." },
   coin: { name: "Heads or Tails", how: "Call heads or tails and flip. Call it right and win 1.94x your stake." },
 };
 
@@ -76,6 +77,7 @@ export default async function GamePage({ params }: PageProps<"/dashboard/games/[
       {game === "coin" && <CoinGame {...props} />}
       {game === "roulette" && <RouletteGame {...props} />}
       {game === "baccarat" && <BaccaratGame {...props} />}
+      {game === "dragon" && <DragonTigerGame {...props} />}
       {game === "poker" && <PokerGame {...props} initial={poker?.status === "open" ? poker : null} />}
       {game === "scratch" && <ScratchGame {...props} />}
       {game === "penalty" && <PenaltyGame {...props} initial={pen?.status === "open" ? pen : null} />}
