@@ -117,6 +117,7 @@ async function probeHealth(): Promise<AdminOverview["health"]> {
     { name: "SMS alerts", value: process.env.TERMII_API_KEY && process.env.TERMII_SENDER_ID ? "OK" : "Off (optional)", state: "ok" },
     { name: "Secrets key", value: process.env.SECRETS_KEY ? "Set" : "Not set (optional)", state: "ok" },
     { name: "Sports data feed", value: process.env.SPORTS_FEED_KEY ? "Connected" : "Off (optional)", state: "ok" },
+    { name: "Automatic ID checks", value: process.env.DOJAH_APP_ID && process.env.DOJAH_SECRET_KEY ? "Connected (Dojah)" : "Off (optional)", state: "ok" },
     { name: "Queue", value: "Inline", state: "ok" },
     webhooks,
   ];
@@ -222,7 +223,7 @@ export async function getAdminOverview(viewer: SessionUser, days: number): Promi
 }
 
 export async function pendingKyc() {
-  const { rows } = await list<{ user_id: string; id_type: string; id_last4: string; level: number | null; created_at: string; dob?: string | null }>("kyc_submissions", [Q.equal("status", "pending"), Q.asc("created_at"), Q.limit(200)]);
+  const { rows } = await list<{ user_id: string; id_type: string; id_last4: string; level: number | null; created_at: string; dob?: string | null; auto_check?: string | null }>("kyc_submissions", [Q.equal("status", "pending"), Q.asc("created_at"), Q.limit(200)]);
   const users = await getMany<{ name: string; email: string; }>("users", rows.map((r) => r.user_id));
   return rows.map((k) => ({
     id: k.$id,
@@ -234,6 +235,7 @@ export async function pendingKyc() {
     id_type: k.id_type,
     id_last4: k.id_last4,
     dob: k.dob ?? null,
+    autoCheck: k.auto_check ?? null,
     submitted: timeAgo(k.created_at),
   }));
 }

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { rewardReferrerIfEligible } from "@/server/referrals";
 import { first, get, isConflict, newId, nowIso, op, Q, transact, withLock, type Op } from "@/server/appwrite";
 import { idFingerprint } from "@/server/secrets";
+import { AUTO_ID_TYPES, checkIdentity } from "@/server/idcheck";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireAdmin, requireUser } from "@/server/auth";
 import { kycOf } from "@/server/queries/dashboard";
@@ -56,11 +57,26 @@ export async function submitKyc(_prev: KycState, form: FormData): Promise<KycSta
       }
     }
 
+    // NIN and BVN are checked against the national records straight away when Dojah is connected. Only a match on both name and
+    // date of birth is approved automatically; anything else waits for a KYC admin, with the reason.
+    const check = AUTO_ID_TYPES.includes(idType) ? await checkIdentity(idType, idNumber, user.name, dob) : null;
+    const auto = check?.result === "match";
     const id = newId();
+    const now = nowIso();
     await transact([
-      op.create("kyc_submissions", id, { user_id: user.id, status: "pending", level: 1, id_type: idType, id_last4: idNumber.slice(-4), id_hash: idHash, dob, created_at: nowIso() }),
-      auditOp({ actor: user, action: "submitted KYC", target: id, ip: await clientIp() }),
+      op.create("kyc_submissions", id, {
+        user_id: user.id, status: auto ? "verified" : "pending", level: 1, id_type: idType, id_last4: idNumber.slice(-4), id_hash: idHash, dob, created_at: now,
+        auto_check: check && check.result !== "unavailable" ? check.detail.slice(0, 200) : null,
+        ...(auto ? { reason: "Matched automatically against national records", reviewed_by: "auto:dojah", reviewed_at: now } : {}),
+      }),
+      ...(auto ? [op.create("notifications", newId(), { user_id: user.id, title: "You're verified", body: "Your identity matched the national records. KYC Level 1 approved: withdrawals are now unlocked.", read_at: null, created_at: now })] : []),
+      auditOp({ actor: user, action: auto ? `submitted KYC: ${idType} matched automatically (Dojah)` : `submitted KYC${check && check.result !== "unavailable" ? ` · automatic check: ${check.detail}` : ""}`, target: id, ip: await clientIp() }),
     ]);
+    if (auto) {
+      await rewardReferrerIfEligible(user.id);
+      revalidatePath("/dashboard", "layout");
+      return { success: "You're verified. Your details matched the national records, so withdrawals are unlocked." };
+    }
     return { success: "Submitted. We'll review your verification, usually within 24 hours." };
   });
 }

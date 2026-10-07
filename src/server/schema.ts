@@ -32,7 +32,9 @@ export const tables: Record<string, TableDef> = {
   sessions: { columns: [s("user_id", 40, true), d("expires_at", true), s("ip", 64), s("user_agent", 300)], indexes: [k("user_id"), k("expires_at")] },
   login_attempts: { columns: [s("email", 254, true), s("ip", 64), b("success"), d("created_at", true)], indexes: [k("email"), k("ip"), k("created_at")] },
   kyc_submissions: {
-    columns: [s("user_id", 40, true), s("status", 20, true), i("level"), s("id_type", 40), s("id_last4", 8), s("id_hash", 64), s("dob", 10), s("reason", 500), s("reviewed_by", 40), d("reviewed_at"), d("created_at", true)],
+    columns: [s("user_id", 40, true), s("status", 20, true), i("level"), s("id_type", 40), s("id_last4", 8), s("id_hash", 64), s("dob", 10), s("reason", 500), s("reviewed_by", 40), d("reviewed_at"), d("created_at", true),
+      // Result of the automatic NIN/BVN check (Dojah), shown to the KYC admin. Never the ID number itself.
+      s("auto_check", 200)],
     indexes: [k("user_id"), k("status"), k("created_at"), k("id_hash")],
   },
   // Every money movement. Wallets are separate (funding / reward). Balances are always derived from here.
