@@ -183,4 +183,18 @@ export const PENALTY_KICKS = 5;
 /** Multiplier x100 after `goals` goals in a row: 97% × (3/2)^goals. */
 export const penaltyMultiplier = (goals: number) => Math.floor(97 * 1.5 ** goals + 1e-6);
 
+// ---------- Lucky 6: pick 6 of 48, 12 balls drawn every 5 minutes ----------
+export const LOTTO_MS = 5 * 60_000;
+export const LOTTO_NUMBERS = 48;
+export const LOTTO_PICK = 6;
+export const LOTTO_DRAWN = 12;
+/** Balls appear one by one over this long after the draw time. */
+export const LOTTO_SHOW_MS = 24_000;
+/** Multiplier x100 by numbers matched (from the hypergeometric odds; returns 96.9%). */
+export const LOTTO_PAYS: Record<number, number> = { 2: 120, 3: 230, 4: 700, 5: 3800, 6: 41500 };
+/** Draw n takes place at the end of its 5-minute window; bets close 10 seconds before. */
+export const lottoDrawAt = (n: number) => (n + 1) * LOTTO_MS;
+export const lottoDrawFor = (t: number) => Math.floor(t / LOTTO_MS);
+export const LOTTO_CLOSE_MS = 10_000;
+
 export const formatMult = (x: number) => `${(x / 100).toFixed(2)}x`;

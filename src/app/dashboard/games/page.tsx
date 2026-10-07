@@ -25,6 +25,7 @@ const money = (kobo: number) => formatMoney(kobo / K, "NGN", 2);
 const LIST: { href: string; name: string; blurb: string; icon: ReactNode; tag: string }[] = [
   { href: "/dashboard/rocket", name: "Rocket", blurb: "Cash out before the rocket flies away. Up to 1000x.", icon: <FaRocket />, tag: "Live rounds" },
   { href: "/dashboard/games/mines", name: "Mines", blurb: "Find the gems, dodge the mines, cash out any time.", icon: <FaBomb />, tag: "Up to 24x+" },
+  { href: "/dashboard/games/lucky6", name: "Lucky 6", blurb: "Pick 6 numbers. 12 balls drawn every 5 minutes.", icon: <FaTicket />, tag: "Up to 415x" },
   { href: "/dashboard/games/penalty", name: "Penalty Shootout", blurb: "Beat the keeper five times. Each goal grows your win 1.5x.", icon: <FaBall />, tag: "Up to 7.3x" },
   { href: "/dashboard/games/scratch", name: "Scratch Card", blurb: "Scratch nine squares. Match three amounts to win.", icon: <FaTicket />, tag: "Up to 1000x" },
   { href: "/dashboard/games/baccarat", name: "Baccarat", blurb: "Player, Banker or Tie. Closest to 9 wins.", icon: <FaCrown />, tag: "Tie 9x" },
@@ -41,7 +42,7 @@ const LIST: { href: string; name: string; blurb: string; icon: ReactNode; tag: s
   { href: "/dashboard/virtual", name: "Virtual Football", blurb: "A new round of 8 matches every 3 minutes.", icon: <FaFutbol />, tag: "Every 3 min" },
 ];
 const NAMES: Record<string, string> = {
-  dice: "Dice", plinko: "Plinko", wheel: "Wheel", mines: "Mines", keno: "Keno", slots: "Slots", race: "Horse Racing", coin: "Heads or Tails", roulette: "Roulette", hilo: "Hi-Lo", blackjack: "Blackjack", baccarat: "Baccarat", scratch: "Scratch Card", penalty: "Penalty Shootout",
+  dice: "Dice", plinko: "Plinko", wheel: "Wheel", mines: "Mines", keno: "Keno", slots: "Slots", race: "Horse Racing", coin: "Heads or Tails", roulette: "Roulette", hilo: "Hi-Lo", blackjack: "Blackjack", baccarat: "Baccarat", scratch: "Scratch Card", penalty: "Penalty Shootout", lucky6: "Lucky 6",
 };
 
 export default async function GamesPage() {

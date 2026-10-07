@@ -6,6 +6,8 @@ import { clientIp, requireUser } from "@/server/auth";
 import { betBalance } from "@/server/betting";
 import { blackjackMove, hiloMove, penaltyMove, startBlackjack, startHilo, startPenalty, type BjView, type CardResult, type HiloView, type PenaltyView } from "@/server/cards";
 import { jackpotAfterPlay, takeFreeSpin, type SpinResult } from "@/server/extras";
+import { lottoBalls, myLotto, placeLotto, settleLotto, type LottoResult, type LottoTicket } from "@/server/lotto";
+import { lottoDrawFor } from "@/lib/games";
 import { cashOutMines, INSTANT, playInstant, revealMine, startMines, type GameResult, type InstantGame, type MinesResult } from "@/server/games";
 import { betLimits, getSettings } from "@/server/settings";
 
@@ -130,4 +132,30 @@ export async function freeSpinAction(): Promise<SpinResult> {
   const r = await takeFreeSpin(user.id, cfg.dailySpinBase * 100);
   revalidatePath("/dashboard/games");
   return r;
+}
+
+// ---------- Lucky 6 ----------
+
+export async function lottoPlaceAction(picks: number[], stakeText: string): Promise<LottoResult> {
+  const user = await requireUser();
+  const cfg = await open();
+  if (!cfg) return OFF;
+  const stake = kobo(stakeText);
+  if (!stake) return { ok: false, error: "Enter your stake." };
+  const ip = await clientIp();
+  const r = await placeLotto(user.id, Array.isArray(picks) ? picks.slice(0, 6) : [], stake, betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
+  if (r.ok) await jackpot(r, user.id, stake, r.ref, cfg.jackpotSeed);
+  return r;
+}
+
+/** Polled by the Lucky 6 screen: settles finished draws and returns the member's tickets and wallet. */
+export async function lottoPollAction(): Promise<{ tickets: LottoTicket[]; balance: number; last: { draw: number; balls: number[] } | null } | null> {
+  const user = await requireUser();
+  const cfg = await open();
+  if (!cfg) return null;
+  const now = Date.now();
+  await settleLotto(now, betLimits(cfg));
+  const lastDraw = lottoDrawFor(now) - 1;
+  const [tickets, balance, balls] = await Promise.all([myLotto(user.id), betBalance(user.id, "real"), lottoBalls(lastDraw, now)]);
+  return { tickets, balance, last: balls ? { draw: lastDraw, balls } : null };
 }

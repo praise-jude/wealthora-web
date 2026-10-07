@@ -226,6 +226,11 @@ export const tables: Record<string, TableDef> = {
   jackpot_wins: { columns: [s("user_id", 40, true), i("amount", true), s("game_ref", 40, true), d("created_at", true)], indexes: [k("created_at")] },
   // Daily free spin: row id = "fs" + user id + YYYYMMDD (once a day). reward = free bet amount won (0 for none).
   free_spins: { columns: [s("user_id", 40, true), i("segment", true), i("reward", true), d("created_at", true)], indexes: [k("user_id"), k("created_at")] },
+  // Lucky 6 tickets: 6 numbers (JSON) for one 5-minute draw. Real money only.
+  lotto_bets: {
+    columns: [s("user_id", 40, true), i("draw", true), t("picks", true), i("stake", true), s("status", 10, true), i("hits"), i("mult"), i("payout"), s("ref", 40, true), d("created_at", true), d("settled_at")],
+    indexes: [k("user_id"), k("draw"), k("status"), k("created_at"), u("ref")],
+  },
   // Days a member opened the dashboard (for streaks). Row id = ud + user id + YYYYMMDD.
   user_days: { columns: [s("user_id", 40, true), s("day", 10, true), d("created_at", true)], indexes: [k("user_id"), k("day")] },
   // Mission rewards claimed. Row id = mc + user id + mission + period, so each can be claimed once per day or week.

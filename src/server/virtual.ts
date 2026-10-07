@@ -21,7 +21,7 @@ const naira = (kobo: number) => `₦${(kobo / 100).toLocaleString("en-US", { max
 
 let cachedSecret: string | null = null;
 /** VIRTUAL_SECRET, else a random secret made once and kept in the settings table. Never sent to browsers. */
-async function secret(): Promise<string> {
+export async function secret(): Promise<string> {
   if (process.env.VIRTUAL_SECRET) return process.env.VIRTUAL_SECRET;
   if (cachedSecret) return cachedSecret;
   const row = await get<{ value: string }>("settings", "virtualSecret");

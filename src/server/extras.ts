@@ -112,6 +112,7 @@ export async function bigWins(limit = 20, min = 1_000_00): Promise<BigWin[]> {
        UNION ALL SELECT user_id, 'mines', payout, mult, settled_at FROM ${T("mines_games")} WHERE status = 'won' AND payout >= $1
        UNION ALL SELECT user_id, game, payout, mult, settled_at FROM ${T("card_games")} WHERE status = 'won' AND payout >= $1
        UNION ALL SELECT user_id, 'rocket', payout, cashout, settled_at FROM ${T("crash_bets")} WHERE status = 'won' AND payout >= $1
+       UNION ALL SELECT user_id, 'lucky6', payout, mult, settled_at FROM ${T("lotto_bets")} WHERE status = 'won' AND payout >= $1
        UNION ALL SELECT user_id, 'virtual', payout, odds, settled_at FROM ${T("virtual_bets")} WHERE wallet = 'real' AND status = 'won' AND payout >= $1
        UNION ALL SELECT user_id, 'sports', payout, odds, settled_at FROM ${T("bets")} WHERE wallet = 'real' AND status = 'won' AND payout >= $1
        UNION ALL SELECT user_id, 'jackpot', amount, NULL, created_at FROM ${T("jackpot_wins")}
