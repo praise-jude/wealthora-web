@@ -2,6 +2,7 @@ import { audit } from "@/server/audit";
 import { clientIp, getCurrentUser } from "@/server/auth";
 import { getMany, listAll, Q } from "@/server/appwrite";
 import { can } from "@/server/rbac";
+import { profitAndLoss } from "@/server/queries/pnl";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +47,15 @@ const builders: Record<string, Builder> = {
       rows: b
         .sort((x, y) => y.created_at.localeCompare(x.created_at))
         .map((r) => [r.ref, users.get(r.user_id)?.email ?? "", r.wallet === "real" ? "real" : "demo", r.legs, (r.stake / K).toFixed(2), (r.odds / 100).toFixed(2), r.status, ((r.payout ?? 0) / K).toFixed(2), r.created_at, r.free_bet_id ? "yes" : "no", ((r.boost_bps ?? 0) / 100).toString()]),
+    };
+  },
+  pnl: async (since) => {
+    const days = since ? Math.round((Date.now() - new Date(since).getTime()) / 86_400_000) : 366;
+    const p = await profitAndLoss(days);
+    const ngn = (k: number) => (k / K).toFixed(2);
+    return {
+      head: ["Day", "Stakes (NGN)", "Paid out (NGN)", "Kept (NGN)", "Rewards paid (NGN)", "Agent commission (NGN)", "Deposits (NGN)", "Withdrawals paid (NGN)"],
+      rows: p.daily.map((d) => [d.day, ngn(d.stakes), ngn(d.payouts), ngn(d.kept), ngn(d.rewards), ngn(d.commission), ngn(d.deposits), ngn(d.withdrawals)]),
     };
   },
   support: async (since) => {
