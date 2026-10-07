@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { FaFutbol as FaBall, FaTicket, FaCrown } from "react-icons/fa6";
+import { FaFutbol as FaBall, FaTicket, FaCrown, FaBasketball } from "react-icons/fa6";
 import { FaArrowsUpDown, FaBomb, FaCircleDot, FaCoins, FaDharmachakra, FaDice, FaFutbol, FaHorse, FaRocket, FaSpinner, FaTableCells, Fa7, FaClone } from "react-icons/fa6";
 import { BigWinsTicker, FreeSpinCard, JackpotBanner, TournamentCard } from "@/components/dashboard/GamesExtras";
 import { Card, CardTitle } from "@/components/ui/Card";
@@ -39,6 +39,7 @@ const LIST: { href: string; name: string; blurb: string; icon: ReactNode; tag: s
   { href: "/dashboard/games/dice", name: "Dice", blurb: "Pick your chance: roll over or under your number.", icon: <FaDice />, tag: "Up to 48.5x" },
   { href: "/dashboard/games/wheel", name: "Wheel", blurb: "Spin the wheel for up to 6x your stake.", icon: <FaSpinner />, tag: "Up to 6x" },
   { href: "/dashboard/games/coin", name: "Heads or Tails", blurb: "Call it and flip. The simplest bet there is.", icon: <FaCoins />, tag: "1.94x" },
+  { href: "/dashboard/basketball", name: "Virtual Basketball", blurb: "Six games every 3 minutes. Pick winners or total points.", icon: <FaBasketball />, tag: "Every 3 min" },
   { href: "/dashboard/virtual", name: "Virtual Football", blurb: "A new round of 8 matches every 3 minutes.", icon: <FaFutbol />, tag: "Every 3 min" },
 ];
 const NAMES: Record<string, string> = {
