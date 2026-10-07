@@ -1,3 +1,4 @@
+import { InstallApp } from "@/components/InstallApp";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { FaArrowDown, FaArrowRotateLeft, FaArrowUp, FaBitcoin, FaBookOpen, FaBuilding, FaFutbol, FaGift, FaPlus, FaReceipt, FaTicket, FaUserPlus, FaWallet } from "react-icons/fa6";
@@ -51,6 +52,7 @@ export default async function DashboardPage() {
       <h1 className="sr-only">Dashboard</h1>
       <KycBanner status={d.user.kycStatus} reason={d.user.kycReason} />
       <RgNotice until={rg.excludeUntil} kind={rg.excludeKind} />
+      <InstallApp />
       {freeReady.length > 0 && !rg.excluded && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success/30 bg-success-tint px-5 py-4">
           <div className="flex items-center gap-3">

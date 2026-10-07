@@ -18,6 +18,7 @@ import {
   FaUserLock,
   FaWallet,
 } from "react-icons/fa6";
+import { InstallApp } from "@/components/InstallApp";
 import { AgentSection } from "@/components/landing/AgentSection";
 import { FaqItem } from "@/components/landing/FaqItem";
 import { SupportBanner } from "@/components/landing/PhotoBanners";
@@ -30,6 +31,7 @@ import { bannerPhotos, photos, sportCards } from "@/lib/data/photos";
 import { faq, features, rewards, security, steps } from "@/lib/data/landing";
 import { formatDateTime } from "@/lib/format";
 import { listOpenFixtures } from "@/server/betting";
+import { paystackEnabled } from "@/server/paystack";
 
 export const dynamic = "force-dynamic";
 
@@ -122,9 +124,10 @@ export default async function LandingPage() {
               </li>
               <li className="flex items-center gap-2">
                 <FaWallet className="text-orange" aria-hidden />
-                Card, bank transfer or crypto
+                {paystackEnabled() ? "Card, bank transfer or crypto" : "Bank transfer or crypto"}
               </li>
             </ul>
+            <InstallApp variant="dark" className="max-w-[460px]" />
           </div>
 
           {/* A sample bet slip, built from the next real fixture when there is one. */}

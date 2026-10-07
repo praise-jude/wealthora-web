@@ -7,7 +7,7 @@ export const features = [
   { key: "acca", title: "Singles and accumulators", body: "Back one result, or combine up to 10 matches on one slip for a bigger return." },
   { key: "markets", title: "Football, basketball and tennis", body: "Match result, double chance, goals, both teams to score, handicaps, correct score and more." },
   { key: "payout", title: "Fast settlement", body: "Winnings go into your wallet as soon as the result is confirmed." },
-  { key: "wallet", title: "One simple wallet", body: "Deposit by card, bank transfer or crypto. Every naira in and out is on your statement." },
+  { key: "wallet", title: "One simple wallet", body: "Fund it by bank transfer or crypto. Every naira in and out is on your statement." },
   { key: "withdraw", title: "Withdraw your winnings", body: "Request a withdrawal to your own bank account once your identity is verified." },
 ] as const;
 

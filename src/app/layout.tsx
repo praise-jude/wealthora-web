@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { SiteBanner } from "@/components/SiteBanner";
 import { VisitBeacon } from "@/components/VisitBeacon";
+import { AppSetup } from "@/components/InstallApp";
 import { Poppins } from "next/font/google";
 import { site } from "@/lib/site";
 import "./globals.css";
@@ -46,6 +47,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <SiteBanner />
         {children}
         <VisitBeacon />
+        <AppSetup />
       </body>
     </html>
   );

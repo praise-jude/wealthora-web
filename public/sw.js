@@ -1,6 +1,22 @@
-// Wealthora Bet service worker: shows push alerts and opens the site when one is tapped. It caches nothing.
-self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+// Wealthora Bet service worker: makes the site installable as an app, shows push alerts and opens the site when one is tapped.
+// The only thing it caches is a small "you are offline" page; every other request goes to the network as normal.
+const OFFLINE = "/offline.html";
+const CACHE = "wealthora-offline-v1";
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(caches.open(CACHE).then((c) => c.add(OFFLINE)).then(() => self.skipWaiting()));
+});
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
+  );
+});
+
+// Page loads go to the network; only when there is no connection at all is the offline page shown.
+self.addEventListener("fetch", (event) => {
+  if (event.request.mode !== "navigate") return;
+  event.respondWith(fetch(event.request).catch(() => caches.match(OFFLINE)));
+});
 
 self.addEventListener("push", (event) => {
   let data = {};
