@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { FaFutbol as FaBall, FaTicket, FaCrown, FaBasketball, FaDog, FaHorseHead } from "react-icons/fa6";
+import { FaFutbol as FaBall, FaTicket, FaCrown, FaBasketball, FaDog, FaHorseHead, FaTrophy as FaTrophyIcon } from "react-icons/fa6";
 import { FaArrowsUpDown, FaBomb, FaCircleDot, FaCoins, FaDharmachakra, FaDice, FaFutbol, FaHorse, FaRocket, FaSpinner, FaTableCells, Fa7, FaClone } from "react-icons/fa6";
 import { BigWinsTicker, FreeSpinCard, JackpotBanner, TournamentCard } from "@/components/dashboard/GamesExtras";
 import { Card, CardTitle } from "@/components/ui/Card";
@@ -41,6 +41,7 @@ const LIST: { href: string; name: string; blurb: string; icon: ReactNode; tag: s
   { href: "/dashboard/games/dice", name: "Dice", blurb: "Pick your chance: roll over or under your number.", icon: <FaDice />, tag: "Up to 48.5x" },
   { href: "/dashboard/games/wheel", name: "Wheel", blurb: "Spin the wheel for up to 6x your stake.", icon: <FaSpinner />, tag: "Up to 6x" },
   { href: "/dashboard/games/coin", name: "Heads or Tails", blurb: "Call it and flip. The simplest bet there is.", icon: <FaCoins />, tag: "1.94x" },
+  { href: "/dashboard/cup", name: "Virtual Nations Cup", blurb: "16 African nations, a full tournament every 18 minutes.", icon: <FaTrophyIcon />, tag: "New cup every 18 min" },
   { href: "/dashboard/racing/dogs", name: "Virtual Greyhounds", blurb: "Six dogs, a new race every 2 minutes. Win or place.", icon: <FaDog />, tag: "Every 2 min" },
   { href: "/dashboard/racing/horses", name: "Virtual Horse Racing", blurb: "Eight runners every 3 minutes. Back a winner or a place.", icon: <FaHorseHead />, tag: "Every 3 min" },
   { href: "/dashboard/basketball", name: "Virtual Basketball", blurb: "Six games every 3 minutes. Pick winners or total points.", icon: <FaBasketball />, tag: "Every 3 min" },

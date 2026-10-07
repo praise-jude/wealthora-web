@@ -21,9 +21,12 @@ const QUICK = [200, 500, 1000, 2000];
  * 45 seconds). Times come from the server clock, so every visitor sees the same countdown.
  */
 export function VirtualGame({
-  round, kickoff, matches, prevKickoff, played, serverNow, balance, real, limits,
+  round, kickoff, matches, prevKickoff, played, serverNow, balance, real, limits, placeAction = placeVirtualBetAction, title = "Virtual League",
 }: {
   round: number; kickoff: number; matches: Match[]; prevKickoff: number; played: Played[]; serverNow: number; balance: number; real: boolean; limits: BetLimits;
+  /** Where the slip is sent (Virtual Football by default; the Nations Cup passes its own). */
+  placeAction?: typeof placeVirtualBetAction;
+  title?: string;
 }) {
   const router = useRouter();
   const [offset] = useState(() => serverNow - Date.now());
@@ -77,7 +80,7 @@ export function VirtualGame({
 
   function place() {
     start(async () => {
-      const r = await placeVirtualBetAction(round, legs, stake);
+      const r = await placeAction(round, legs, stake);
       setResult(r);
       if (r?.success) setPicked({});
       router.refresh();
@@ -89,7 +92,7 @@ export function VirtualGame({
       <div className="flex min-w-0 flex-col gap-5">
         <section aria-label="Next round" className="overflow-hidden rounded-lg border border-line bg-card">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-field px-4 py-3">
-            <span className="text-[13px] font-bold uppercase tracking-wide text-muted">Round {round % 10000} · Virtual League</span>
+            <span className="text-[13px] font-bold uppercase tracking-wide text-muted">{title === "Virtual League" ? `Round ${round % 10000} · Virtual League` : title}</span>
             <span className={cn("rounded-full px-3 py-1 text-sm font-extrabold tabular-nums", closed ? "bg-danger-tint text-danger" : "bg-orange text-white")} aria-live="polite">
               {closed ? "Kick-off!" : `Kick-off in ${Math.floor(left / 60_000)}:${String(Math.floor((left % 60_000) / 1000)).padStart(2, "0")}`}
             </span>
