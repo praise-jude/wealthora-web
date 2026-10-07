@@ -42,7 +42,10 @@ export async function placeBetAction(_prev: BetState, form: FormData): Promise<B
   // An agent at their counter placing the bet into one of their customers' accounts, paid from the agent's own balance.
   const customerText = String(form.get("customer") ?? "").trim();
   let customer: { id: string; name: string } | null = null;
-  if (form.has("customer")) {
+  // Agent counter with no customer given: a cash ticket, kept under the agent's own account and paid out in cash by the agent.
+  const cashTicket = form.has("customer") && !customerText;
+  if (cashTicket) await requireAgent();
+  if (form.has("customer") && customerText) {
     const agent = await requireAgent();
     const found = customerText ? await findCustomer(agent.id, customerText) : null;
     if (!found) return { error: "That isn't one of your customers. Check the phone number or email, or register them first." };
@@ -50,7 +53,7 @@ export async function placeBetAction(_prev: BetState, form: FormData): Promise<B
     customer = { id: found.$id, name: found.name };
   }
 
-  const freeBetId = customer ? "" : String(form.get("freeBet") ?? "");
+  const freeBetId = customer || cashTicket ? "" : String(form.get("freeBet") ?? "");
   // Edit Bet: the id of the member's open bet that this slip replaces.
   const editId = String(form.get("edit") ?? "");
   if (editId && !/^[a-zA-Z0-9]{1,40}$/.test(editId)) return { error: "The bet you're editing wasn't found." };
@@ -72,15 +75,16 @@ export async function placeBetAction(_prev: BetState, form: FormData): Promise<B
     liabilityCap: cfg.maxPickLiability * K,
     payerId: customer ? user.id : null,
     insurance: cfg.accaInsurance ? { minLegs: cfg.insuranceMinLegs, minOdds: 120, cap: cfg.insuranceCap * K } : null,
-    replaceBetId: customer ? null : editId || null,
+    replaceBetId: customer || cashTicket ? null : editId || null,
   });
   if (!r.ok) return { error: r.error, oddsChanged: r.oddsChanged };
 
   refresh();
   // Followers of a public tipster hear about the new bet.
-  if (!customer) void notifyFollowers(user.id, r.ref, picks.length, combinedOdds(picks.map((p) => p.odds)));
-  if (customer) revalidatePath("/agent", "layout");
+  if (!customer && !cashTicket) void notifyFollowers(user.id, r.ref, picks.length, combinedOdds(picks.map((p) => p.odds)));
+  if (customer || cashTicket) revalidatePath("/agent", "layout");
   const pays = formatMoney(r.potential / K, "NGN", 2);
+  if (cashTicket) return { ref: r.ref, success: `Cash ticket ${r.ref} placed. Print it for the customer. If it wins, ${pays} comes into your balance and you pay the customer in cash on this ticket.` };
   if (customer) return { ref: r.ref, success: `Bet placed for ${customer.name}. Reference ${r.ref}. If it wins, ${pays} is paid into their wallet${real ? "" : " (demo)"}.` };
   return {
     ref: r.ref,

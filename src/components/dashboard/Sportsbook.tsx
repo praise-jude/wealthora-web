@@ -361,9 +361,13 @@ export function Sportsbook({
 
             {forCustomer && (
               <label className="flex flex-col gap-1.5 text-sm font-semibold">
-                Customer&apos;s phone number or email
-                <input value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="0801 234 5678" autoComplete="off" className="h-11 w-full rounded-lg border border-line bg-field px-3 text-sm font-normal text-ink placeholder:text-muted focus:border-orange focus:outline-none" />
-                <span className="text-xs font-normal text-muted">The bet goes into their account and any winnings into their wallet. The stake comes out of your balance, so collect it from them in cash first.</span>
+                Customer&apos;s phone number or email <span className="font-normal text-muted">(optional)</span>
+                <input value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="Leave empty for a cash ticket" autoComplete="off" className="h-11 w-full rounded-lg border border-line bg-field px-3 text-sm font-normal text-ink placeholder:text-muted focus:border-orange focus:outline-none" />
+                <span className="text-xs font-normal text-muted">
+                  {customer.trim()
+                    ? "The bet goes into their account and any winnings into their wallet. The stake comes out of your balance, so collect it from them in cash first."
+                    : "Cash ticket: the bet is kept under your account. Print the ticket for the customer; if it wins, you pay them cash when they bring it back. Collect the stake in cash first."}
+                </span>
               </label>
             )}
 
@@ -443,8 +447,8 @@ export function Sportsbook({
               </p>
             )}
 
-            <button type="button" disabled={pending || !stakeOk || tooBig || freeOddsShort || legs.length > MAX_LEGS || (forCustomer && customer.trim().length < 5)} onClick={submit} className="h-11 rounded-lg bg-orange px-6 text-sm font-bold text-white hover:bg-blue disabled:opacity-60">
-              {pending ? "Placing…" : editing ? "Save changes" : freeBet ? "Place free bet" : forCustomer ? "Place bet for customer" : "Place bet"}
+            <button type="button" disabled={pending || !stakeOk || tooBig || freeOddsShort || legs.length > MAX_LEGS || (forCustomer && customer.trim().length > 0 && customer.trim().length < 5)} onClick={submit} className="h-11 rounded-lg bg-orange px-6 text-sm font-bold text-white hover:bg-blue disabled:opacity-60">
+              {pending ? "Placing…" : editing ? "Save changes" : freeBet ? "Place free bet" : forCustomer ? (customer.trim() ? "Place bet for customer" : "Place cash ticket") : "Place bet"}
             </button>
             {/* The answer also shows here, next to the button: the message at the top of the slip can be scrolled out of view. */}
             {result?.error && (
