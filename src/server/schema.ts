@@ -164,6 +164,9 @@ export const tables: Record<string, TableDef> = {
     columns: [s("user_id", 40, true), i("amount", true), s("status", 10, true), i("min_odds", true), d("expires_at", true), s("source", 20, true), s("note", 200), s("bet_id", 40), s("granted_by", 40), d("created_at", true)],
     indexes: [k("user_id"), k("status"), k("expires_at")],
   },
+  // A member sharing one of their bets. Row id = random share id (the public link /share/<id>). amounts: stake and winnings are shown.
+  // code: a booking code for the picks, when they could still be bet on at the time of sharing.
+  shares: { columns: [s("bet_id", 40, true), s("user_id", 40, true), s("code", 10), b("amounts"), d("created_at", true)], indexes: [k("bet_id"), k("user_id"), k("created_at")] },
   // A shared bet slip. Row id = the booking code. picks = JSON list of selection ids. Anyone with the code can load the same picks.
   bookings: { columns: [t("picks", true), s("created_by", 40), i("uses"), d("created_at", true)], indexes: [k("created_at")] },
   // Safer-gambling settings a member chose for themselves. Row id = user id. Amounts are kobo; empty = no limit.

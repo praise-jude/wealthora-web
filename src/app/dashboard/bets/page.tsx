@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { FaBolt, FaGift, FaTicket } from "react-icons/fa6";
 import { BetActions } from "@/components/dashboard/BetActions";
+import { ShareBet } from "@/components/dashboard/ShareBet";
 import { ButtonLink } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -108,7 +109,8 @@ export default async function BetsPage() {
                       <dd className="m-0 font-bold tabular-nums">{money(b.status === "open" ? b.potential : (b.payout ?? 0))}</dd>
                     </div>
                   </dl>
-                  {b.status === "open" && <BetActions key={`${b.id}:${offers[b.id] ?? "none"}`} betId={b.id} offer={offers[b.id] ?? null} demo={b.mode === "demo"} selectionIds={b.legs.filter((l) => l.status === "open").map((l) => l.selectionId)} />}
+                  {b.status === "open" && <BetActions key={`${b.id}:${offers[b.id] ?? "none"}`} betId={b.id} offer={offers[b.id] ?? null} demo={b.mode === "demo"} />}
+                  {b.status !== "void" && <ShareBet betId={b.id} won={b.status === "won" || b.status === "cashed"} />}
                 </Card>
               </li>
             );

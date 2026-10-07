@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { cashOutAction, createBookingAction } from "@/app/actions/bets";
+import { cashOutAction } from "@/app/actions/bets";
 import { K } from "@/lib/betting";
 import { formatMoney } from "@/lib/format";
 
@@ -10,16 +10,15 @@ const money = (kobo: number) => formatMoney(kobo / K, "NGN", 2);
 const btn = "h-9 rounded-md border border-line px-4 text-xs font-semibold text-ink hover:border-orange hover:text-orange disabled:opacity-60";
 
 /**
- * Buttons under an open bet: cash out (when an offer exists) and share the picks as a booking code.
+ * Cash out under an open bet, when an offer exists. (Sharing, with a booking code, is the Share button.)
  * Cash out asks twice, and the server pays the offer only if it is still at least what was shown here.
  */
-export function BetActions({ betId, offer, selectionIds, demo }: { betId: string; offer: number | null; selectionIds: string[]; demo: boolean }) {
+export function BetActions({ betId, offer, demo }: { betId: string; offer: number | null; demo: boolean }) {
   const router = useRouter();
   const [value, setValue] = useState(offer);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ error?: string; success?: string } | null>(null);
-  const [code, setCode] = useState<string | null>(null);
 
   async function cash() {
     if (value === null) return;
@@ -42,14 +41,7 @@ export function BetActions({ betId, offer, selectionIds, demo }: { betId: string
     setNote({ error: r?.error ?? "Couldn't cash out. Try again." });
   }
 
-  async function share() {
-    setBusy(true);
-    const r = await createBookingAction(selectionIds);
-    setBusy(false);
-    if (r?.code) setCode(r.code);
-    else setNote({ error: r?.error ?? "Couldn't make a booking code." });
-  }
-
+  if (value === null && !note) return null;
   return (
     <div className="flex flex-col gap-2.5 border-t border-line pt-3">
       {note?.error && (
@@ -78,20 +70,6 @@ export function BetActions({ betId, offer, selectionIds, demo }: { betId: string
               Cash out {money(value)}
             </button>
           ))}
-        {code ? (
-          <span className="text-xs text-body">
-            Booking code: <strong className="font-mono text-sm tracking-widest text-ink">{code}</strong>
-            <button type="button" className="ml-2 font-semibold text-blue underline dark:text-series-actual" onClick={() => navigator.clipboard?.writeText(code)}>
-              Copy
-            </button>
-          </span>
-        ) : (
-          selectionIds.length > 0 && (
-            <button type="button" disabled={busy} onClick={share} className={btn}>
-              Share as booking code
-            </button>
-          )
-        )}
       </div>
       {confirming && value !== null && <p className="m-0 text-[11px] leading-relaxed text-muted">Cashing out ends this bet now for the amount shown. It can&apos;t be undone, and you get nothing more if the bet would have won.</p>}
     </div>

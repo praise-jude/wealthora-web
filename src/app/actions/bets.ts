@@ -8,6 +8,7 @@ import { clientIp, requireAgent, requireUser } from "@/server/auth";
 import { findCustomer } from "@/server/shop";
 import { cashOut, createBooking, loadBooking, placeBet, type Pick } from "@/server/betting";
 import { betLimits, getSettings } from "@/server/settings";
+import { shareBet } from "@/server/shares";
 
 export type BetState = { error?: string; success?: string; oddsChanged?: boolean } | undefined;
 
@@ -110,4 +111,14 @@ export async function loadBookingAction(code: string): Promise<LoadBookingState>
   if (!r) return { error: "That booking code wasn't found. Check it and try again." };
   if (Object.keys(r.picks).length === 0) return { error: "Betting has closed on every pick in that booking code." };
   return r;
+}
+
+export type ShareState = { error?: string; id?: string; code?: string | null } | undefined;
+
+/** A public link and picture for one of your own bets. `amounts`: show the stake and winnings on it. */
+export async function shareBetAction(betId: string, amounts: boolean): Promise<ShareState> {
+  const user = await requireUser();
+  if (typeof betId !== "string" || betId.length > 40) return { error: "That bet wasn't found." };
+  const r = await shareBet(user.id, betId, amounts === true);
+  return r.ok ? { id: r.id, code: r.code } : { error: r.error };
 }
