@@ -81,7 +81,7 @@ export async function placeBetAction(_prev: BetState, form: FormData): Promise<B
   if (!customer) void notifyFollowers(user.id, r.ref, picks.length, combinedOdds(picks.map((p) => p.odds)));
   if (customer) revalidatePath("/agent", "layout");
   const pays = formatMoney(r.potential / K, "NGN", 2);
-  if (customer) return { success: `Bet placed for ${customer.name}. Reference ${r.ref}. If it wins, ${pays} is paid into their wallet${real ? "" : " (demo)"}.` };
+  if (customer) return { ref: r.ref, success: `Bet placed for ${customer.name}. Reference ${r.ref}. If it wins, ${pays} is paid into their wallet${real ? "" : " (demo)"}.` };
   return {
     ref: r.ref,
     success: `${editId ? "Bet updated" : "Bet placed"}. Reference ${r.ref}. If it wins it pays ${pays}${r.boostBps ? ` (includes a ${r.boostBps / 100}% accumulator boost)` : ""}${freeBetId ? " in winnings" : ""}${real ? "" : " (demo)"}.${r.insured ? ` Insured: if only one pick loses you get ${formatMoney(r.insured / K, "NGN", 2)} back${real ? " as a free bet" : ""}.` : ""}`,

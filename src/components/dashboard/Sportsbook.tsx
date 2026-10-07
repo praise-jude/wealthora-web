@@ -330,8 +330,8 @@ export function Sportsbook({
           <p role="status" className="m-0 rounded-md bg-success-tint px-3 py-2 text-sm text-success">
             {result.success}
             {result.ref && (
-              <a href={`/dashboard/receipt/${result.ref}`} className="mt-1 block font-bold text-success underline">
-                Print receipt
+              <a href={forCustomer ? `/agent/ticket/${result.ref}` : `/dashboard/receipt/${result.ref}`} className="mt-1 block font-bold text-success underline">
+                {forCustomer ? "Print ticket" : "Print receipt"}
               </a>
             )}
           </p>
@@ -446,6 +446,22 @@ export function Sportsbook({
             <button type="button" disabled={pending || !stakeOk || tooBig || freeOddsShort || legs.length > MAX_LEGS || (forCustomer && customer.trim().length < 5)} onClick={submit} className="h-11 rounded-lg bg-orange px-6 text-sm font-bold text-white hover:bg-blue disabled:opacity-60">
               {pending ? "Placing…" : editing ? "Save changes" : freeBet ? "Place free bet" : forCustomer ? "Place bet for customer" : "Place bet"}
             </button>
+            {/* The answer also shows here, next to the button: the message at the top of the slip can be scrolled out of view. */}
+            {result?.error && (
+              <p role="alert" className="m-0 rounded-md bg-danger-tint px-3 py-2 text-sm text-danger">
+                {result.error}
+              </p>
+            )}
+            {result?.success && (
+              <p role="status" className="m-0 rounded-md bg-success-tint px-3 py-2 text-sm text-success">
+                {result.success}
+                {result.ref && (
+                  <a href={forCustomer ? `/agent/ticket/${result.ref}` : `/dashboard/receipt/${result.ref}`} className="mt-1 block font-bold text-success underline">
+                    {forCustomer ? "Print ticket" : "Print receipt"}
+                  </a>
+                )}
+              </p>
+            )}
           </>
         )}
 
