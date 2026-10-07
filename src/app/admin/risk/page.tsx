@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { cn } from "@/components/ui/cn";
 import { formatOdds, K } from "@/lib/betting";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { getMany } from "@/server/appwrite";
 import { requireAdmin } from "@/server/auth";
 import { biggestOpenBets, exposureByFixture } from "@/server/betting";
+import { crashTotals } from "@/server/crash";
 import { getSettings } from "@/server/settings";
 
 export const metadata: Metadata = { title: "Risk" };
@@ -15,12 +15,10 @@ export const metadata: Metadata = { title: "Risk" };
 const money = (kobo: number) => formatMoney(kobo / K);
 
 /** What the house stands to pay on open bets, by match and by pick, and the limits that cap it. */
-export default async function AdminRiskPage({ searchParams }: PageProps<"/admin/risk">) {
+export default async function AdminRiskPage() {
   await requireAdmin("sportsbook.manage");
-  const sp = await searchParams;
   const cfg = await getSettings();
-  const mode = sp.money === "demo" || sp.money === "real" ? sp.money : cfg.realBetting ? "real" : "demo";
-  const [rows, big] = await Promise.all([exposureByFixture(mode), biggestOpenBets(mode, 10)]);
+  const [rows, big, rocket] = await Promise.all([exposureByFixture("real"), biggestOpenBets("real", 10), crashTotals(7)]);
   const users = await getMany<{ name: string }>("users", big.map((b) => b.userId));
   const staked = rows.reduce((s, r) => s + r.staked, 0);
   const worstTotal = rows.reduce((s, r) => s + r.worst, 0);
@@ -29,23 +27,9 @@ export default async function AdminRiskPage({ searchParams }: PageProps<"/admin/
   return (
     <>
       <Card className="flex flex-col gap-3 p-5">
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Kind of money">
-          {(["real", "demo"] as const).map((m) => (
-            <Link
-              key={m}
-              prefetch={false}
-              href={`/admin/risk?money=${m}`}
-              aria-current={mode === m ? "true" : undefined}
-              className={cn("inline-flex min-h-9 items-center rounded-full border px-3.5 text-sm font-semibold", mode === m ? "border-orange bg-orange-tint text-ink hover:text-ink" : "border-line text-muted hover:text-ink")}
-            >
-              {m === "real" ? "Real money" : "Demo money"}
-            </Link>
-          ))}
-        </div>
         <p className="m-0 max-w-3xl text-sm leading-relaxed text-body">
-          {mode === "demo" ? "Demo bets cost you nothing: this view is for practice. " : ""}
           &quot;Could pay&quot; is what you owe if that pick wins and every other pick on the same accumulators wins too, so it is the most a pick can cost, not a forecast.
-          {!cfg.realBetting && mode === "real" ? " Real-money betting is switched off, so nothing is at risk yet." : ""}
+          {!cfg.realBetting ? " Real-money betting is switched off, so nothing is at risk yet." : ""}
         </p>
       </Card>
 
@@ -75,10 +59,19 @@ export default async function AdminRiskPage({ searchParams }: PageProps<"/admin/
         </p>
       </Card>
 
+      <Card className="flex flex-col gap-2 p-5">
+        <CardTitle>Rocket, last 7 days</CardTitle>
+        <p className="m-0 text-sm text-body">
+          {rocket.bets.toLocaleString("en-US")} bet{rocket.bets === 1 ? "" : "s"} · staked {money(rocket.staked)} · paid out {money(rocket.paid)} · house{" "}
+          <strong className={rocket.staked - rocket.paid < 0 ? "text-danger" : "text-success"}>{money(rocket.staked - rocket.paid)}</strong>
+        </p>
+        <p className="m-0 text-xs text-muted">The house edge is 3% over many rounds; single days can go either way. One bet pays at most the maximum payout above.</p>
+      </Card>
+
       <Card className="flex flex-col p-5">
         <CardTitle className="mb-2">Exposure by match</CardTitle>
         {rows.length === 0 ? (
-          <p className="m-0 py-6 text-center text-sm text-muted">No open {mode === "real" ? "real-money" : "demo"} bets.</p>
+          <p className="m-0 py-6 text-center text-sm text-muted">No open real-money bets.</p>
         ) : (
           <ul className="m-0 list-none p-0">
             {rows.map((r) => (
