@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AgentForm, PayAgentButton } from "@/components/admin/AgentsAdmin";
+import { AgentLeaderboard } from "@/components/AgentLeaderboard";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatMoney } from "@/lib/format";
-import { agentMonth, periodLabel, periodOf, previousPeriod } from "@/server/agents";
+import { agentLeaderboard, agentMonth, periodLabel, periodOf, previousPeriod } from "@/server/agents";
 import { listAll, Q } from "@/server/appwrite";
 import { requireAdmin } from "@/server/auth";
 import { getSettings } from "@/server/settings";
@@ -21,6 +22,7 @@ export default async function AdminAgentsPage() {
   const last = previousPeriod(now);
   const rows = await Promise.all(agents.map(async (a) => ({ a, cur: await agentMonth(a.$id, now, a.agent_bps ?? 0, a.agent_sales_bps ?? 0), prev: await agentMonth(a.$id, last, a.agent_bps ?? 0, a.agent_sales_bps ?? 0) })));
   const due = rows.filter((r) => !r.prev.paid).reduce((s, r) => s + r.prev.total, 0);
+  const ranks = await agentLeaderboard(now, cfg.realBetting ? "real" : "demo");
 
   return (
     <>
@@ -44,6 +46,8 @@ export default async function AdminAgentsPage() {
           </Card>
         ))}
       </section>
+
+      <AgentLeaderboard ranks={ranks} period={periodLabel(now)} admin demo={!cfg.realBetting} />
 
       <Card className="flex flex-col gap-4 p-5">
         <CardTitle>Add or change an agent</CardTitle>

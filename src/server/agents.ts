@@ -123,3 +123,45 @@ export async function agentPlayers(agentId: string, period: string): Promise<Age
     return { id: p.$id, name: p.name, joinedAt: p.created_at, bets: Number(x?.bets ?? 0), staked, paidOut, net: staked - paidOut };
   });
 }
+
+export type AgentRank = { agentId: string; name: string; fullName: string; customers: number; newCustomers: number; sales: number };
+
+/**
+ * Agents ranked for a month by sales: the stakes on bets by the customers they brought in plus bets they placed at their counter,
+ * each bet counted once (a counter bet counts for the agent who placed it). Ties go to more new customers that month.
+ * `mode` follows the site: real money when it is switched on, otherwise demo bets, so agents can compete from day one.
+ */
+export async function agentLeaderboard(period: string, mode: "real" | "demo"): Promise<AgentRank[]> {
+  const agents = await listAll<{ name: string; disabled: boolean | null }>("users", [Q.equal("agent", true), Q.select(["name", "disabled"])]);
+  const ids = agents.filter((a) => !a.disabled).map((a) => a.$id);
+  if (!ids.length) return [];
+  const [from, to] = bounds(period);
+  const [customers, sales] = await Promise.all([
+    sql<{ agent: string; total: number; fresh: number }>(
+      `SELECT referred_by AS agent, COUNT(*)::bigint AS total, COUNT(*) FILTER (WHERE created_at >= $2 AND created_at < $3)::bigint AS fresh
+       FROM ${tableName("users")} WHERE referred_by = ANY($1) GROUP BY referred_by`,
+      [ids, from, to],
+    ),
+    sql<{ agent: string; staked: number }>(
+      `SELECT x.agent, COALESCE(SUM(x.stake), 0)::bigint AS staked FROM (
+         SELECT CASE WHEN b.placed_by = ANY($1) THEN b.placed_by ELSE u.referred_by END AS agent, b.stake
+         FROM ${tableName("bets")} b JOIN ${tableName("users")} u ON u.id = b.user_id
+         WHERE COALESCE(b.wallet, 'demo') = $4 AND b.free_bet_id IS NULL AND b.created_at >= $2 AND b.created_at < $3
+       ) x WHERE x.agent = ANY($1) GROUP BY x.agent`,
+      [ids, from, to, mode],
+    ),
+  ]);
+  const c = new Map(customers.rows.map((r) => [r.agent, r]));
+  const s = new Map(sales.rows.map((r) => [r.agent, Number(r.staked)]));
+  const names = new Map(agents.map((a) => [a.$id, a.name]));
+  return ids
+    .map((id) => {
+      const full = names.get(id) ?? "Agent";
+      const parts = full.trim().split(/\s+/);
+      return {
+        agentId: id, fullName: full, name: parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1]![0]}.` : parts[0]!,
+        customers: Number(c.get(id)?.total ?? 0), newCustomers: Number(c.get(id)?.fresh ?? 0), sales: s.get(id) ?? 0,
+      };
+    })
+    .sort((a, b) => b.sales - a.sales || b.newCustomers - a.newCustomers || a.name.localeCompare(b.name));
+}

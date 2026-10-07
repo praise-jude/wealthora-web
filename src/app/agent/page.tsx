@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { AgentLeaderboard } from "@/components/AgentLeaderboard";
 import { ShareReferral } from "@/components/dashboard/ShareReferral";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { formatMoney } from "@/lib/format";
-import { agentMonth, dayOf, periodLabel, periodOf } from "@/server/agents";
+import { agentLeaderboard, agentMonth, dayOf, periodLabel, periodOf } from "@/server/agents";
 import { get } from "@/server/appwrite";
 import { requireAgent } from "@/server/auth";
 import { getSettings } from "@/server/settings";
@@ -16,6 +17,7 @@ const naira = (kobo: number) => formatMoney(kobo / 100);
 export default async function AgentHomePage() {
   const agent = await requireAgent();
   const [me, cfg, h, days] = await Promise.all([get<{ agent_bps: number | null; agent_sales_bps: number | null }>("users", agent.id), getSettings(), headers(), shopDays(agent.id, 2)]);
+  const ranks = await agentLeaderboard(periodOf(), cfg.realBetting ? "real" : "demo");
   const month = await agentMonth(agent.id, periodOf(), me?.agent_bps ?? 0, me?.agent_sales_bps ?? 0);
   const today = dayOf();
   const t = days.find((d) => d.day === today);
@@ -55,6 +57,8 @@ export default async function AgentHomePage() {
           </Link>
         ))}
       </section>
+
+      <AgentLeaderboard ranks={ranks} period={periodLabel(periodOf())} meId={agent.id} demo={!cfg.realBetting} />
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,360px),1fr))] items-start gap-4">
         <ShareReferral code={agent.referralCode} link={link} reward="" note="Everyone who signs up with your link or code becomes your customer, the same as one you register at the counter." />
