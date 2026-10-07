@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { EndCampaignButton, NewCampaignForm } from "@/components/admin/CampaignAdmin";
+import { PayCashbackButton } from "@/components/dashboard/LoyaltyButtons";
+import { VIP_LEVELS } from "@/lib/vip";
 import { CancelFreeBetButton, GiveFreeBetForm } from "@/components/admin/FreeBetAdmin";
 import { formatDateTime } from "@/lib/format";
 import { describeCampaign, listCampaigns } from "@/server/promos";
@@ -47,6 +49,15 @@ export default async function AdminRewardsPage() {
         <p className="m-0 text-xs text-muted">
           Change these in <Link href="/admin/settings">Settings</Link> and post articles under <Link href="/admin/read-and-earn">Read &amp; Earn</Link>.
         </p>
+      </Card>
+
+      <Card className="flex flex-col gap-3 p-5">
+        <CardTitle>VIP weekly cashback</CardTitle>
+        <p className="m-0 max-w-3xl text-sm leading-relaxed text-body">
+          Members earn 1 point per ₦100 staked and move up levels: {VIP_LEVELS.map((l) => `${l.name} ${l.points.toLocaleString("en-US")}+ (${l.cashbackPct}%)`).join(", ")}. Each week, pay the cashback on
+          last week&apos;s real-money net losses into Reward wallets. Paying twice for the same week is impossible.
+        </p>
+        <PayCashbackButton />
       </Card>
 
       <Card className="flex flex-col gap-4 p-5">

@@ -43,6 +43,7 @@ export function defaultSettings(): Settings {
     cashOut: true,
     accaBoost: true,
     accaInsurance: true,
+    missions: true,
     adminTwoStep: false,
     cryptoTwoApprovers: false,
     maintenanceMode: false,
@@ -77,6 +78,7 @@ async function load(): Promise<Settings> {
   s.cashOut = byKey.get("cashOut") !== "false";
   s.accaBoost = byKey.get("accaBoost") !== "false";
   s.accaInsurance = byKey.get("accaInsurance") !== "false";
+  s.missions = byKey.get("missions") !== "false";
   s.maintenanceMessage = byKey.get("maintenanceMessage") ?? "";
   s.bannerText = byKey.get("bannerText") ?? "";
   s.bannerLevel = byKey.get("bannerLevel") === "warning" ? "warning" : "info";

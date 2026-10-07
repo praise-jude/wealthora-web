@@ -35,6 +35,8 @@ export type Settings = Record<NumberKey, number> & {
   virtualReal: boolean;
   /** Members can settle an open bet early for the amount offered. */
   cashOut: boolean;
+  /** Daily missions and streaks are offered (rewards are small free bets, or play money in demo). */
+  missions: boolean;
   /** Accumulators of enough picks get their stake back (up to a cap) if exactly one pick loses. */
   accaInsurance: boolean;
   /** Accumulators of 5 or more picks pay extra winnings. */

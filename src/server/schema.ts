@@ -192,6 +192,10 @@ export const tables: Record<string, TableDef> = {
     columns: [s("user_id", 40, true), s("wallet", 10, true), i("round", true), t("picks", true), i("stake", true), i("odds", true), i("potential", true), s("status", 10, true), i("payout"), s("ref", 40, true), d("created_at", true), d("settled_at")],
     indexes: [k("user_id"), k("status"), k("round"), u("ref")],
   },
+  // Days a member opened the dashboard (for streaks). Row id = ud + user id + YYYYMMDD.
+  user_days: { columns: [s("user_id", 40, true), s("day", 10, true), d("created_at", true)], indexes: [k("user_id"), k("day")] },
+  // Mission rewards claimed. Row id = mc + user id + mission + period, so each can be claimed once per day or week.
+  mission_claims: { columns: [s("user_id", 40, true), s("mission", 20, true), s("period", 10, true), i("reward", true), s("wallet", 10, true), d("created_at", true)], indexes: [k("user_id"), k("created_at")] },
   // Featured picks an admin puts on the home and Sports pages ("Bet of the day", "Weekend 5-fold"). code = the booking code holding the picks.
   tips: { columns: [s("title", 80, true), s("note", 200), s("code", 10, true), b("active"), s("created_by", 40), d("created_at", true)], indexes: [k("active"), k("created_at")] },
   // A member sharing one of their bets. Row id = random share id (the public link /share/<id>). amounts: stake and winnings are shown.

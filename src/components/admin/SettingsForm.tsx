@@ -126,6 +126,13 @@ export function SettingsForm({ values }: { values: Settings }) {
           </span>
         </label>
         <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="missions" defaultChecked={values.missions} className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong>Daily missions.</strong>
+            <span className="block text-xs text-muted">Members complete small tasks (3 bets today, a 5-pick accumulator, a 5-day streak…) for ₦100–₦300 free bets, or play money while real money is off.</span>
+          </span>
+        </label>
+        <label className="flex items-start gap-3 text-sm">
           <input type="checkbox" name="accaInsurance" defaultChecked={values.accaInsurance} className="mt-1 size-4 accent-orange" />
           <span>
             <strong>Acca insurance.</strong>

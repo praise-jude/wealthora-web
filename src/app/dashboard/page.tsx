@@ -1,3 +1,4 @@
+import { markVisit } from "@/server/missions";
 import { InstallApp } from "@/components/InstallApp";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -41,6 +42,8 @@ const txStatusColor: Record<TxStatus, string> = {
 
 export default async function DashboardPage() {
   const user = await requireUser();
+  // Counts towards the streak mission.
+  await markVisit(user.id).catch(() => {});
   const real = (await getSettings()).realBetting;
   const [d, demo, bets, rg, freeBets] = await Promise.all([getDashboardData(user), real ? Promise.resolve(0) : playBalance(user.id), listBets(user.id, 50), getRg(user.id), listFreeBets(user.id)]);
   const freeReady = freeBets.filter((f) => f.status === "available");
