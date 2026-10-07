@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { FaBolt, FaGift, FaTicket } from "react-icons/fa6";
+import Link from "next/link";
+import { FaBolt, FaGift, FaPrint, FaTicket } from "react-icons/fa6";
 import { BetActions } from "@/components/dashboard/BetActions";
 import { ShareBet } from "@/components/dashboard/ShareBet";
 import { ButtonLink } from "@/components/ui/Button";
@@ -66,7 +67,10 @@ export default async function BetsPage() {
                     <div className="flex flex-col gap-0.5">
                       <span className="text-sm font-bold">{b.legs.length > 1 ? `Accumulator · ${b.legs.length} picks` : "Single"}</span>
                       <span className="text-xs text-muted">
-                        {b.ref} · {formatDateTime(b.createdAt)}
+                        {b.ref} · {formatDateTime(b.createdAt)} ·{" "}
+                        <Link prefetch={false} href={`/dashboard/receipt/${b.ref}`} className="inline-flex items-center gap-1 font-semibold">
+                          <FaPrint aria-hidden /> Print receipt
+                        </Link>
                       </span>
                     </div>
                     <div className="flex items-center gap-2">

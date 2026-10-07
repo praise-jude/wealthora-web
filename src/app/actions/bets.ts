@@ -11,7 +11,7 @@ import { betLimits, getSettings } from "@/server/settings";
 import { shareBet } from "@/server/shares";
 import { notifyFollowers } from "@/server/tipsters";
 
-export type BetState = { error?: string; success?: string; oddsChanged?: boolean } | undefined;
+export type BetState = { error?: string; success?: string; oddsChanged?: boolean; ref?: string } | undefined;
 
 const refresh = () => {
   revalidatePath("/dashboard/sports");
@@ -83,6 +83,7 @@ export async function placeBetAction(_prev: BetState, form: FormData): Promise<B
   const pays = formatMoney(r.potential / K, "NGN", 2);
   if (customer) return { success: `Bet placed for ${customer.name}. Reference ${r.ref}. If it wins, ${pays} is paid into their wallet${real ? "" : " (demo)"}.` };
   return {
+    ref: r.ref,
     success: `${editId ? "Bet updated" : "Bet placed"}. Reference ${r.ref}. If it wins it pays ${pays}${r.boostBps ? ` (includes a ${r.boostBps / 100}% accumulator boost)` : ""}${freeBetId ? " in winnings" : ""}${real ? "" : " (demo)"}.${r.insured ? ` Insured: if only one pick loses you get ${formatMoney(r.insured / K, "NGN", 2)} back${real ? " as a free bet" : ""}.` : ""}`,
   };
 }

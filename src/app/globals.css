@@ -142,3 +142,10 @@
 @media (prefers-reduced-motion: reduce) {
   [class*="animate-[ticker"] { animation: none !important; }
 }
+
+/* Printing a page with a bet receipt prints the receipt only (no menus, headers or chat button). */
+@media print {
+  body:has([data-receipt]) * { visibility: hidden; }
+  [data-receipt], [data-receipt] * { visibility: visible; }
+  [data-receipt] { position: absolute; left: 0; top: 0; }
+}

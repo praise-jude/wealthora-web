@@ -324,6 +324,11 @@ export function Sportsbook({
         {result?.success && (
           <p role="status" className="m-0 rounded-md bg-success-tint px-3 py-2 text-sm text-success">
             {result.success}
+            {result.ref && (
+              <a href={`/dashboard/receipt/${result.ref}`} className="mt-1 block font-bold text-success underline">
+                Print receipt
+              </a>
+            )}
           </p>
         )}
 
