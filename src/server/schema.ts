@@ -27,7 +27,9 @@ export const tables: Record<string, TableDef> = {
       // Which alerts the member asked for besides the in-app ones.
       b("notify_email"), b("notify_sms"),
       // Public tipster: others can see this member's bets (never stakes), follow and copy them.
-      b("tipster")],
+      b("tipster"),
+      // USSD betting PIN (hashed like a password).
+      s("ussd_pin", 300)],
     indexes: [u("email"), u("referral_code"), k("referred_by"), k("role"), k("phone"), k("created_at")],
   },
   // Row id = SHA-256 of the cookie token, so the raw token is never stored.

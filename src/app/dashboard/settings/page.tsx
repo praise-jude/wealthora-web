@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { DataSaverToggle } from "@/components/DataSaver";
+import { UssdPinForm } from "@/components/dashboard/UssdPinForm";
 import { isLite } from "@/server/lite";
 import { FaBell, FaLock, FaShieldHalved } from "react-icons/fa6";
 import { AlertsCard } from "@/components/dashboard/AlertsCard";
@@ -22,7 +23,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/dashboa
   const { twostep } = await searchParams;
   const [two, prefs, keys] = await Promise.all([
     twoStepStatus(user.id),
-    get<{ notify_email: boolean | null; notify_sms: boolean | null }>("users", user.id),
+    get<{ notify_email: boolean | null; notify_sms: boolean | null; ussd_pin: string | null }>("users", user.id),
     vapidKeys().catch(() => null),
   ]);
   const lite = await isLite();
@@ -30,6 +31,16 @@ export default async function SettingsPage({ searchParams }: PageProps<"/dashboa
   return (
     <>
       <h1 className="m-0 text-2xl font-extrabold">Settings</h1>
+      {process.env.USSD_SECRET && process.env.NEXT_PUBLIC_USSD_CODE && (
+        <Card className="flex flex-col gap-3 p-[22px]">
+          <CardTitle>Bet by USSD</CardTitle>
+          <p className="m-0 text-sm text-body">
+            Dial <strong>{process.env.NEXT_PUBLIC_USSD_CODE}</strong> from {user.phone ? <strong>{user.phone}</strong> : "the phone number on your Profile"} to check your balance and place bets with a booking code,
+            no internet needed. Your 4-digit PIN confirms every bet.
+          </p>
+          <UssdPinForm hasPin={Boolean(prefs?.ussd_pin)} />
+        </Card>
+      )}
       <Card className="flex flex-col gap-2 p-[22px]">
         <CardTitle>Data saver</CardTitle>
         <DataSaverToggle on={lite} />
