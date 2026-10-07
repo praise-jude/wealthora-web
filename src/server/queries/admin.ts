@@ -115,6 +115,7 @@ async function probeHealth(): Promise<AdminOverview["health"]> {
     mailConfigured() ? { name: "Email", value: "OK", state: "ok" } : { name: "Email", value: "Not configured", state: "degraded" },
     // Optional extras: shown so you can see what is switched on, but they never count as a problem.
     { name: "SMS alerts", value: process.env.TERMII_API_KEY && process.env.TERMII_SENDER_ID ? "OK" : "Off (optional)", state: "ok" },
+    { name: "WhatsApp alerts", value: process.env.TERMII_API_KEY && process.env.TERMII_WHATSAPP_ID ? "OK" : "Off (optional)", state: "ok" },
     { name: "Secrets key", value: process.env.SECRETS_KEY ? "Set" : "Not set (optional)", state: "ok" },
     { name: "Sports data feed", value: process.env.SPORTS_FEED_KEY ? "Connected" : "Off (optional)", state: "ok" },
     { name: "USSD betting", value: process.env.USSD_SECRET ? "On" : "Off (optional)", state: "ok" },

@@ -7,26 +7,34 @@ import "server-only";
  *   TERMII_SENDER_ID   your approved sender name (up to 11 characters), or your WhatsApp device ID for the whatsapp channel
  *   TERMII_BASE_URL    the base URL Termii shows on your dashboard (defaults to https://v3.api.termii.com)
  *   TERMII_CHANNEL     generic (default), dnd (delivers to do-not-disturb numbers) or whatsapp
+ *   TERMII_WHATSAPP_ID your Termii WhatsApp device/sender ID: switches on WhatsApp alerts as a separate channel from SMS
  * Best-effort: a failed message never affects the action that caused it.
  */
 export const smsConfigured = () => Boolean(process.env.TERMII_API_KEY && process.env.TERMII_SENDER_ID);
+export const whatsappConfigured = () => Boolean(process.env.TERMII_API_KEY && process.env.TERMII_WHATSAPP_ID);
+
+/** A WhatsApp alert through Termii's WhatsApp channel (needs TERMII_WHATSAPP_ID). */
+export async function sendWhatsApp(phone: string, text: string): Promise<boolean> {
+  if (!whatsappConfigured()) return false;
+  return (await sendSmsDetailed(phone, text, { channel: "whatsapp", from: process.env.TERMII_WHATSAPP_ID! })).ok;
+}
 
 export async function sendSms(phone: string, text: string): Promise<boolean> {
   return (await sendSmsDetailed(phone, text)).ok;
 }
 
 /** Same as sendSms, but also returns what the provider said, for the test button in Admin → System Health. */
-export async function sendSmsDetailed(phone: string, text: string): Promise<{ ok: boolean; detail: string }> {
-  if (!smsConfigured()) return { ok: false, detail: "SMS isn't set up: the API key or the sender name is missing." };
+export async function sendSmsDetailed(phone: string, text: string, via?: { channel: string; from: string }): Promise<{ ok: boolean; detail: string }> {
+  if (!via && !smsConfigured()) return { ok: false, detail: "SMS isn't set up: the API key or the sender name is missing." };
   const to = phone.replace(/[^0-9]/g, "");
   if (to.length < 8) return { ok: false, detail: "That phone number isn't valid." };
   const base = (process.env.TERMII_BASE_URL || "https://v3.api.termii.com").replace(/\/$/, "");
-  const channel = ["generic", "dnd", "whatsapp"].includes(process.env.TERMII_CHANNEL ?? "") ? process.env.TERMII_CHANNEL : "generic";
+  const channel = via?.channel ?? (["generic", "dnd", "whatsapp"].includes(process.env.TERMII_CHANNEL ?? "") ? process.env.TERMII_CHANNEL : "generic");
   try {
     const res = await fetch(`${base}/api/sms/send`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ api_key: process.env.TERMII_API_KEY, to, from: process.env.TERMII_SENDER_ID, sms: text.slice(0, 300), type: "plain", channel }),
+      body: JSON.stringify({ api_key: process.env.TERMII_API_KEY, to, from: via?.from ?? process.env.TERMII_SENDER_ID, sms: text.slice(0, 300), type: "plain", channel }),
       signal: AbortSignal.timeout(8_000),
     });
     const body = (await res.text().catch(() => "")).slice(0, 300);

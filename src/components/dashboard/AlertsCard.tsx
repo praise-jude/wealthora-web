@@ -119,7 +119,9 @@ function PushSwitch({ pushKey }: { pushKey: string | null }) {
 }
 
 /** Settings → Alerts: email and SMS choices saved on the account, push switched on per device. */
-export function AlertsCard({ email, sms, emailReady, smsReady, hasPhone, pushKey }: { email: boolean; sms: boolean; emailReady: boolean; smsReady: boolean; hasPhone: boolean; pushKey: string | null }) {
+export function AlertsCard({ email, sms, whatsapp = false, emailReady, smsReady, whatsappReady = false, hasPhone, pushKey }: {
+  email: boolean; sms: boolean; whatsapp?: boolean; emailReady: boolean; smsReady: boolean; whatsappReady?: boolean; hasPhone: boolean; pushKey: string | null;
+}) {
   const [state, onSubmit, pending] = useFormAction<AlertsState>(saveAlertPrefs);
   return (
     <div className="flex max-w-2xl flex-col gap-4">
@@ -155,6 +157,15 @@ export function AlertsCard({ email, sms, emailReady, smsReady, hasPhone, pushKey
               ) : (
                 "SMS alerts aren't switched on for the site yet. Your choice is saved for when they are."
               )}
+            </span>
+          </span>
+        </label>
+        <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="whatsapp" defaultChecked={whatsapp} disabled={!hasPhone} className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong>WhatsApp alerts</strong>
+            <span className="block text-xs text-muted">
+              {!hasPhone ? "Add your phone number on your Profile first." : whatsappReady ? "Sent on WhatsApp to the phone number on your account." : "WhatsApp alerts aren't switched on for the site yet. Your choice is saved for when they are."}
             </span>
           </span>
         </label>

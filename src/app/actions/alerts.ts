@@ -7,12 +7,13 @@ import { pushToUser, removeSubscription, saveSubscription } from "@/server/push"
 
 export type AlertsState = { error?: string; success?: string } | undefined;
 
-/** Save which extra alerts the member wants (email, SMS). In-app notifications are always on. */
+/** Save which extra alerts the member wants (email, SMS, WhatsApp). In-app notifications are always on. */
 export async function saveAlertPrefs(_prev: AlertsState, form: FormData): Promise<AlertsState> {
   const user = await requireUser();
   const sms = form.get("sms") === "on";
-  if (sms && !user.phone) return { error: "Add your phone number on your Profile page first." };
-  await update("users", user.id, { notify_email: form.get("email") === "on", notify_sms: sms });
+  const whatsapp = form.get("whatsapp") === "on";
+  if ((sms || whatsapp) && !user.phone) return { error: "Add your phone number on your Profile page first." };
+  await update("users", user.id, { notify_email: form.get("email") === "on", notify_sms: sms, notify_whatsapp: whatsapp });
   revalidatePath("/dashboard/settings");
   return { success: "Saved." };
 }

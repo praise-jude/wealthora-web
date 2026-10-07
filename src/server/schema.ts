@@ -25,7 +25,7 @@ export const tables: Record<string, TableDef> = {
       // agent_sales_bps: commission on the stakes of bets the agent places at their own counter. registered_by: the agent who opened this account for a customer.
       b("agent"), i("agent_bps"), i("agent_sales_bps"), s("registered_by", 40),
       // Which alerts the member asked for besides the in-app ones.
-      b("notify_email"), b("notify_sms"),
+      b("notify_email"), b("notify_sms"), b("notify_whatsapp"),
       // Public tipster: others can see this member's bets (never stakes), follow and copy them.
       b("tipster"),
       // USSD betting PIN (hashed like a password).
