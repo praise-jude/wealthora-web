@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { FeedControls } from "@/components/admin/FeedCard";
 import { FixtureControls, NewFixtureForm } from "@/components/admin/SportsbookAdmin";
+import { TipsAdmin } from "@/components/admin/TipsAdmin";
+import { listTipsAdmin } from "@/server/tips";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { StatusBadge, type Tone } from "@/components/ui/StatusBadge";
 import { requireAdmin } from "@/server/auth";
@@ -22,7 +24,7 @@ const badge: Record<string, [Tone, string]> = {
 
 export default async function AdminSportsbookPage() {
   await requireAdmin("sportsbook.manage");
-  const [rows, exposure, settings, feedCfg, feed, queued] = await Promise.all([listFixturesAdmin(), realExposure(), getSettings(), getFeedConfig(), getFeedState(), feedQueueSize()]);
+  const [rows, exposure, settings, feedCfg, feed, queued, tips] = await Promise.all([listFixturesAdmin(), realExposure(), getSettings(), getFeedConfig(), getFeedState(), feedQueueSize(), listTipsAdmin()]);
   const connected = feedEnabled();
   const today = dayOf();
   const waiting = rows.filter((r) => (r.status === "open" || r.status === "closed") && r.started && !r.liveOpen).length;
@@ -84,6 +86,11 @@ export default async function AdminSportsbookPage() {
             redeploy. Until then, add fixtures by hand below.
           </p>
         )}
+      </Card>
+
+      <Card className="flex flex-col gap-4 p-5">
+        <CardTitle>Featured picks</CardTitle>
+        <TipsAdmin tips={tips.map((t) => ({ id: t.id, title: t.title, code: t.code, odds: t.odds, showing: t.showing, legs: t.legs.map((l) => ({ pick: l.pick, match: l.match })) }))} />
       </Card>
 
       <Card className="flex flex-col gap-4 p-5">

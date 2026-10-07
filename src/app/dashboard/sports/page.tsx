@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { FaFutbol } from "react-icons/fa6";
 import { RgNotice } from "@/components/dashboard/RgNotice";
+import { TipsStrip } from "@/components/TipsStrip";
+import { listTips } from "@/server/tips";
 import { Sportsbook } from "@/components/dashboard/Sportsbook";
 import { ButtonLink } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -18,7 +20,7 @@ export default async function SportsPage({ searchParams }: PageProps<"/dashboard
   const { code } = await searchParams;
   const cfg = await getSettings();
   const real = cfg.realBetting;
-  const [fixtures, balance, freeBets, rg] = await Promise.all([listOpenFixtures(), betBalance(user.id, real ? "real" : "demo"), listFreeBets(user.id), getRg(user.id)]);
+  const [fixtures, balance, freeBets, rg, tips] = await Promise.all([listOpenFixtures(), betBalance(user.id, real ? "real" : "demo"), listFreeBets(user.id), getRg(user.id), listTips(3)]);
   const initialCode = typeof code === "string" && BOOKING_RE.test(code.toUpperCase()) ? code.toUpperCase() : undefined;
 
   return (
@@ -38,6 +40,7 @@ export default async function SportsPage({ searchParams }: PageProps<"/dashboard
         </div>
       </div>
       <RgNotice until={rg.excludeUntil} kind={rg.excludeKind} />
+      {!initialCode && <TipsStrip tips={tips} signedIn />}
       {fixtures.length === 0 ? (
         <EmptyState icon={<FaFutbol />} title="No matches open right now" body="New fixtures are added regularly. Check back soon." />
       ) : (

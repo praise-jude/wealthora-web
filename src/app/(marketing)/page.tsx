@@ -31,6 +31,9 @@ import { bannerPhotos, photos, sportCards } from "@/lib/data/photos";
 import { faq, features, rewards, security, steps } from "@/lib/data/landing";
 import { formatDateTime } from "@/lib/format";
 import { listOpenFixtures } from "@/server/betting";
+import { getCurrentUser } from "@/server/auth";
+import { listTips } from "@/server/tips";
+import { TipsStrip } from "@/components/TipsStrip";
 import { paystackEnabled } from "@/server/paystack";
 
 export const dynamic = "force-dynamic";
@@ -60,7 +63,7 @@ const section = "px-[clamp(20px,4vw,80px)] py-[clamp(56px,8vw,96px)]";
 const h2 = "m-0 text-[clamp(28px,3.5vw,40px)] font-extrabold leading-tight";
 
 export default async function LandingPage() {
-  const open = await listOpenFixtures().catch(() => []);
+  const [open, tips, viewer] = await Promise.all([listOpenFixtures().catch(() => []), listTips(3).catch(() => []), getCurrentUser().catch(() => null)]);
   const fixtures = open.slice(0, 6);
   const openBySport = (sport: string) => open.filter((f) => f.sport === sport).length;
   const lead = fixtures[0];
@@ -188,6 +191,18 @@ export default async function LandingPage() {
           </div>
         </div>
       </section>
+
+      {/* Featured picks */}
+      {tips.length > 0 && (
+        <section aria-labelledby="tips-title" className="px-[clamp(20px,4vw,80px)] pt-[clamp(40px,6vw,72px)]">
+          <div className="mx-auto flex max-w-[1200px] flex-col gap-6">
+            <h2 id="tips-title" className={h2}>
+              Today&apos;s picks
+            </h2>
+            <TipsStrip tips={tips} signedIn={Boolean(viewer)} />
+          </div>
+        </section>
+      )}
 
       {/* How it works */}
       <section id="how" className={`${section} scroll-mt-16`}>
