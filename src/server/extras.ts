@@ -176,3 +176,129 @@ export async function payTournamentIfDue(prizes: number[], now = Date.now()): Pr
   });
 }
 
+
+// ---------- Weekly sports prize race ----------
+
+export type SportsRaceRow = { userId: string; name: string; odds: number; payout: number; at: string };
+
+/** This week's winning real-money sports bets with the highest odds (one per member, stake ₦200+, no free bets, no agent bets). */
+export async function sportsRaceBoard(start: number, limit = 10): Promise<SportsRaceRow[]> {
+  const from = new Date(start).toISOString(), to = new Date(start + 7 * DAY).toISOString();
+  const r = await sql<{ user_id: string; odds: number; payout: number; at: string }>(
+    `SELECT DISTINCT ON (user_id) user_id, odds, payout, settled_at AS at FROM ${tableName("bets")}
+     WHERE wallet = 'real' AND status = 'won' AND free_bet_id IS NULL AND placed_by IS NULL AND stake >= $1 AND settled_at >= $2 AND settled_at < $3
+     ORDER BY user_id, odds DESC, settled_at ASC`,
+    [TOURNAMENT_MIN_STAKE, from, to],
+  );
+  const rows = r.rows.map((x) => ({ ...x, odds: Number(x.odds), payout: Number(x.payout), at: String(x.at) })).sort((a, b) => b.odds - a.odds || a.at.localeCompare(b.at)).slice(0, limit);
+  const users = await getMany<{ name: string }>("users", rows.map((x) => x.user_id));
+  return rows.map((x) => ({ userId: x.user_id, name: shortName(users.get(x.user_id)?.name), odds: x.odds, payout: x.payout, at: x.at }));
+}
+
+/** Pay last week's sports prizes once (fixed ids, a lock and a marker row). */
+export async function paySportsRaceIfDue(prizes: number[], now = Date.now()): Promise<number> {
+  if (!prizes.some((p) => p > 0)) return 0;
+  const last = weekStart(now) - 7 * DAY;
+  const key = weekKey(last).replace(/-/g, "");
+  if (await get("settings", `sportsRacePaid${key}`)) return 0;
+  return withLock(`sportsrace:${key}`, async () => {
+    if (await get("settings", `sportsRacePaid${key}`)) return 0;
+    const board = await sportsRaceBoard(last, prizes.length);
+    const at = nowIso();
+    const ops: Op[] = [op.create("settings", `sportsRacePaid${key}`, { value: String(board.length), updated_by: null, updated_at: at })];
+    board.forEach((w, i) => {
+      const amount = prizes[i] ?? 0;
+      if (!amount) return;
+      ops.push(
+        op.create("ledger_entries", `sr${key}${i}`, { user_id: w.userId, wallet: "funding", amount, kind: "tournament_prize", status: "completed", ref: `SPR-${key}-${i + 1}`, description: `Sports prize race, week of ${weekKey(last)}: place ${i + 1}`, provider: "promo", created_at: at }),
+        op.create("notifications", newId(), { user_id: w.userId, title: `You placed ${i + 1}${["st", "nd", "rd"][i] ?? "th"} in the sports prize race!`, body: `Your winning bet at odds of ${(w.odds / 100).toFixed(2)} earned ${naira(amount)}, now in your wallet.`, read_at: null, created_at: at }),
+      );
+    });
+    try {
+      await transact(ops);
+    } catch (e) {
+      if (isConflict(e)) return 0;
+      throw e;
+    }
+    return board.length;
+  });
+}
+
+// ---------- Referral share of friends' games ----------
+
+/**
+ * Each week, pay referrers `bps` (100 = 1%) of what the friends they referred staked in the games the week before. Once a week
+ * (marker row, fixed ids). Games here = instant games, Mines, card games, Rocket, Lucky 6 and the virtual sports.
+ */
+export async function payReferralGamesIfDue(bps: number, now = Date.now()): Promise<number> {
+  if (!bps) return 0;
+  const last = weekStart(now) - 7 * DAY;
+  const key = weekKey(last).replace(/-/g, "");
+  if (await get("settings", `refGamesPaid${key}`)) return 0;
+  return withLock(`refgames:${key}`, async () => {
+    if (await get("settings", `refGamesPaid${key}`)) return 0;
+    const T = tableName;
+    const from = new Date(last).toISOString(), to = new Date(last + 7 * DAY).toISOString();
+    const r = await sql<{ referrer: string; staked: number }>(
+      `SELECT u.referred_by AS referrer, SUM(s.stake)::bigint AS staked FROM (
+         SELECT user_id, stake FROM ${T("game_bets")} WHERE created_at >= $1 AND created_at < $2
+         UNION ALL SELECT user_id, stake FROM ${T("mines_games")} WHERE created_at >= $1 AND created_at < $2
+         UNION ALL SELECT user_id, stake FROM ${T("card_games")} WHERE created_at >= $1 AND created_at < $2
+         UNION ALL SELECT user_id, stake FROM ${T("crash_bets")} WHERE created_at >= $1 AND created_at < $2
+         UNION ALL SELECT user_id, stake FROM ${T("lotto_bets")} WHERE created_at >= $1 AND created_at < $2
+         UNION ALL SELECT user_id, stake FROM ${T("bb_bets")} WHERE created_at >= $1 AND created_at < $2
+         UNION ALL SELECT user_id, stake FROM ${T("virtual_bets")} WHERE wallet = 'real' AND created_at >= $1 AND created_at < $2
+       ) s JOIN ${T("users")} u ON u.id = s.user_id
+       WHERE u.referred_by IS NOT NULL AND u.referred_by <> s.user_id GROUP BY u.referred_by`,
+      [from, to],
+    );
+    const at = nowIso();
+    const ops: Op[] = [op.create("settings", `refGamesPaid${key}`, { value: String(r.rows.length), updated_by: null, updated_at: at })];
+    for (const x of r.rows) {
+      const amount = Math.floor((Number(x.staked) * bps) / 10_000);
+      if (amount < 1_00) continue;
+      ops.push(
+        op.create("ledger_entries", `rf${key}${x.referrer}`.slice(0, 80), { user_id: x.referrer, wallet: "funding", amount, kind: "referral_games", status: "completed", ref: `RFG-${key}-${x.referrer.slice(0, 6).toUpperCase()}`, description: `Your share of friends' games, week of ${weekKey(last)}`, provider: "promo", created_at: at }),
+        op.create("notifications", newId(), { user_id: x.referrer, title: "Referral earnings paid", body: `Friends you invited played games last week. Your ${(bps / 100).toFixed(2)}% share, ${naira(amount)}, is in your wallet.`, read_at: null, created_at: at }),
+      );
+    }
+    try {
+      await transact(ops);
+    } catch (e) {
+      if (isConflict(e)) return 0;
+      throw e;
+    }
+    return ops.length - 1;
+  });
+}
+
+// ---------- Admin: games report ----------
+
+export type GameReportRow = { game: string; plays: number; players: number; staked: number; paid: number };
+
+/** Stakes, payouts and players per game since `sinceMs`. Settled or not: stakes are taken at play time. */
+export async function gamesReport(sinceMs: number): Promise<GameReportRow[]> {
+  const T = tableName;
+  const r = await sql<{ game: string; plays: number; players: number; staked: number; paid: number }>(
+    `SELECT game, COUNT(*)::bigint AS plays, COUNT(DISTINCT user_id)::bigint AS players, COALESCE(SUM(stake), 0)::bigint AS staked, COALESCE(SUM(paid), 0)::bigint AS paid FROM (
+       SELECT game, user_id, stake, payout AS paid FROM ${T("game_bets")} WHERE created_at >= $1
+       UNION ALL SELECT 'mines', user_id, stake, COALESCE(payout, 0) FROM ${T("mines_games")} WHERE created_at >= $1
+       UNION ALL SELECT game, user_id, stake, COALESCE(payout, 0) FROM ${T("card_games")} WHERE created_at >= $1
+       UNION ALL SELECT 'rocket', user_id, stake, COALESCE(payout, 0) FROM ${T("crash_bets")} WHERE created_at >= $1
+       UNION ALL SELECT 'lucky6', user_id, stake, COALESCE(payout, 0) FROM ${T("lotto_bets")} WHERE created_at >= $1
+       UNION ALL SELECT 'basketball', user_id, stake, COALESCE(payout, 0) FROM ${T("bb_bets")} WHERE created_at >= $1
+       UNION ALL SELECT 'virtual', user_id, stake, COALESCE(payout, 0) FROM ${T("virtual_bets")} WHERE wallet = 'real' AND created_at >= $1
+     ) x GROUP BY game ORDER BY staked DESC`,
+    [new Date(sinceMs).toISOString()],
+  );
+  return r.rows.map((x) => ({ game: x.game, plays: Number(x.plays), players: Number(x.players), staked: Number(x.staked), paid: Number(x.paid) }));
+}
+
+/** Money paid by the house outside the games' own results: jackpots, tournament and race prizes, referral shares. */
+export async function promoCosts(sinceMs: number): Promise<{ kind: string; amount: number }[]> {
+  const r = await sql<{ kind: string; amount: number }>(
+    `SELECT kind, COALESCE(SUM(amount), 0)::bigint AS amount FROM ${tableName("ledger_entries")} WHERE kind IN ('jackpot_win', 'tournament_prize', 'referral_games') AND created_at >= $1 GROUP BY kind`,
+    [new Date(sinceMs).toISOString()],
+  );
+  return r.rows.map((x) => ({ kind: x.kind, amount: Number(x.amount) }));
+}

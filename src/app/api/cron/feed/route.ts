@@ -1,5 +1,6 @@
 import { feedAudit } from "@/server/feedRunner";
 import { syncFeed } from "@/server/feed";
+import { runHousekeeping } from "@/server/weekly";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -12,5 +13,7 @@ export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) return Response.json({ error: "Not allowed" }, { status: 401 });
   const r = await syncFeed({ audit: feedAudit });
-  return Response.json(r, { headers: { "Cache-Control": "no-store" } });
+  // Settle the timed games and pay weekly prizes on the same schedule.
+  const housekeeping = await runHousekeeping();
+  return Response.json({ ...r, housekeeping }, { headers: { "Cache-Control": "no-store" } });
 }

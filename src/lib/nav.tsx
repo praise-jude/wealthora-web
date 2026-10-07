@@ -84,6 +84,7 @@ export const adminNav: NavItem[] = [
   { slug: "kyc", label: "KYC", icon: <FaIdCard />, badge: 37 },
   { slug: "sportsbook", label: "Sportsbook", icon: <FaFutbol /> },
   { slug: "risk", label: "Risk", icon: <FaTriangleExclamation /> },
+  { slug: "games", label: "Games", icon: <FaDice /> },
   { slug: "payments", label: "Payments", icon: <FaCreditCard />, badge: 4 },
   { slug: "crypto", label: "Crypto", icon: <FaBitcoin /> },
   { slug: "wallets", label: "Wallets", icon: <FaWallet /> },

@@ -31,7 +31,11 @@ export type NumberKey =
   | "dailySpinBase"
   | "tournamentFirst"
   | "tournamentSecond"
-  | "tournamentThird";
+  | "tournamentThird"
+  | "sportsFirst"
+  | "sportsSecond"
+  | "sportsThird"
+  | "referralGamesPct";
 
 export type Settings = Record<NumberKey, number> & {
   signupsOpen: boolean;
@@ -97,6 +101,10 @@ export const SETTING_DEFS: SettingDef[] = [
   { key: "tournamentFirst", group: "Games", label: "Weekly games tournament: 1st prize", help: "The member with the biggest win multiplier in the games this week (Monday to Sunday, stake ₦200 or more) wins this, paid into their wallet automatically. 0 switches the tournament off.", unit: "₦", min: 0, max: 100_000_000 },
   { key: "tournamentSecond", group: "Games", label: "Weekly games tournament: 2nd prize", help: "Paid to the second-biggest multiplier.", unit: "₦", min: 0, max: 100_000_000 },
   { key: "tournamentThird", group: "Games", label: "Weekly games tournament: 3rd prize", help: "Paid to the third-biggest multiplier.", unit: "₦", min: 0, max: 100_000_000 },
+  { key: "sportsFirst", group: "Promotions", label: "Weekly sports prize race: 1st prize", help: "The member whose winning real-money sports bet had the highest odds this week (stake ₦200 or more) wins this, paid into their wallet automatically on Monday. 0 switches the race off.", unit: "₦", min: 0, max: 100_000_000 },
+  { key: "sportsSecond", group: "Promotions", label: "Weekly sports prize race: 2nd prize", help: "Paid to the second-highest winning odds.", unit: "₦", min: 0, max: 100_000_000 },
+  { key: "sportsThird", group: "Promotions", label: "Weekly sports prize race: 3rd prize", help: "Paid to the third-highest winning odds.", unit: "₦", min: 0, max: 100_000_000 },
+  { key: "referralGamesPct", group: "Promotions", label: "Referral share of friends' games (100 = 1%)", help: "Each Monday, members earn this share of what the friends they referred staked in the games the week before, paid into their wallet. 50 = 0.5%. 0 switches it off.", unit: "count", min: 0, max: 500 },
   { key: "insuranceCap", group: "Promotions", label: "Acca insurance: most paid back", help: "If exactly one pick loses, the stake comes back as a free bet, up to this amount.", unit: "₦", min: 0, max: 10_000_000 },
   { key: "agentMaxTransfer", group: "Agents", label: "Most an agent can send or pay out at once", help: "The limit on one transfer from an agent to a customer, and on one cash collection by a customer.", unit: "₦", min: 100, max: 100_000_000 },
   { key: "agentDailyTransfer", group: "Agents", label: "Most an agent can send to customers in 24 hours", help: "Caps how much one agent can move to customers' wallets in a day.", unit: "₦", min: 100, max: 1_000_000_000 },
