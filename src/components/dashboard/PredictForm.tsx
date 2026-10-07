@@ -13,7 +13,7 @@ const OPTIONS: { key: "home" | "draw" | "away"; label: string }[] = [
 ];
 
 /** Pick 1, X or 2 for every match. After the first kick-off the picks are shown read-only, ticked or crossed as results come in. */
-export function PredictForm({ roundId, matches, initial, editable }: { roundId: string; matches: Match[]; initial: Record<string, string>; editable: boolean }) {
+export function PredictForm({ roundId, matches, initial, editable, entryFee = "" }: { roundId: string; matches: Match[]; initial: Record<string, string>; editable: boolean; entryFee?: string }) {
   const router = useRouter();
   const [picks, setPicks] = useState<Record<string, string>>(initial);
   const [state, setState] = useState<PredictState>(undefined);
@@ -94,10 +94,10 @@ export function PredictForm({ roundId, matches, initial, editable }: { roundId: 
       {editable && (
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" disabled={pending || done < matches.length} onClick={submit} className="h-11 rounded-full bg-orange px-7 text-sm font-bold text-white hover:bg-blue disabled:opacity-60">
-            {pending ? "Saving…" : entered ? "Update my picks" : "Submit my picks"}
+            {pending ? "Saving…" : entered ? "Update my picks" : entryFee ? `Enter for ${entryFee}` : "Submit my picks"}
           </button>
           <span className="text-xs text-muted">
-            {done} of {matches.length} picked. Free to enter.
+            {done} of {matches.length} picked. {entryFee ? (entered ? "Changing picks is free." : `${entryFee} is taken from your wallet once.`) : "Free to enter."}
           </span>
         </div>
       )}

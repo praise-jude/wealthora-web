@@ -50,6 +50,27 @@ export function NewRoundForm({ matches }: { matches: { id: string; label: string
           <input name="prizeAmount" inputMode="numeric" placeholder="50000" className={input} autoComplete="off" />
         </label>
       </div>
+      <fieldset className="m-0 flex flex-col gap-3 rounded-lg border border-line p-3">
+        <legend className="px-1 text-xs font-semibold">Jackpot pool (optional, real money)</legend>
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3">
+          <label className={label}>
+            Entry fee, ₦ (empty = free)
+            <input name="entryFee" inputMode="numeric" placeholder="200" className={input} autoComplete="off" />
+          </label>
+          <label className={label}>
+            House cut, % (0 to 50)
+            <input name="housePct" inputMode="numeric" placeholder="10" className={input} autoComplete="off" />
+          </label>
+          <label className={label}>
+            Guaranteed pool, ₦
+            <input name="guarantee" inputMode="numeric" placeholder="100000" className={input} autoComplete="off" />
+          </label>
+        </div>
+        <p className="m-0 text-xs text-muted">
+          With an entry fee, members pay it from their wallet with their first picks. The pool is every fee less your cut, or the guaranteed amount if that is more, and
+          the top scorers share it in their wallets. You pay the difference when the guarantee is higher. Cancelling refunds every fee.
+        </p>
+      </fieldset>
       <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
         <legend className="mb-2 p-0 text-xs font-semibold">Matches ({count} chosen, 5 to 15). Football only, at least 30 minutes before kick-off.</legend>
         {matches.length === 0 ? (
@@ -84,8 +105,8 @@ export function RoundButtons({ id, canPay, canCancel }: { id: string; canPay: bo
   const [state, setState] = useState<PredictState>(undefined);
   const [busy, setBusy] = useState(false);
   async function run(cmd: "pay" | "cancel") {
-    if (cmd === "cancel" && !window.confirm("Cancel this round? Nobody can win it after this.")) return;
-    if (cmd === "pay" && !window.confirm("Pay the prize now? It goes straight into the winners' Reward wallets and can't be undone.")) return;
+    if (cmd === "cancel" && !window.confirm("Cancel this round? Nobody can win it after this, and any entry fees are refunded.")) return;
+    if (cmd === "pay" && !window.confirm("Pay the prize now? It goes straight into the winners' wallets and can't be undone.")) return;
     setBusy(true);
     setState(await roundCommand(id, cmd));
     setBusy(false);

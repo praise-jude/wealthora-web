@@ -42,15 +42,16 @@ export default async function AdminPredictPage() {
                     <div className="flex flex-col gap-0.5">
                       <span className="font-bold">{r.title}</span>
                       <span className="text-xs text-muted">
-                        {r.prize}
-                        {r.prizeAmount ? ` · pays ${formatMoney(r.prizeAmount / 100)}` : " · described only"} · {r.matches.length} matches · {r.entries} player
+                        {r.entryFee
+                          ? `Jackpot · entry ${formatMoney(r.entryFee / 100)} · house ${r.housePct}% · pool ${formatMoney(r.pool / 100)}${r.guarantee ? ` (guaranteed ${formatMoney(r.guarantee / 100)})` : ""}`
+                          : `${r.prize}${r.prizeAmount ? ` · pays ${formatMoney(r.prizeAmount / 100)}` : " · described only"}`} · {r.matches.length} matches · {r.entries} player
                         {r.entries === 1 ? "" : "s"} · closes {formatDateTime(r.closesAt)} · {decided}/{r.matches.length} results in
                       </span>
                     </div>
                     <StatusBadge tone={tone}>{text}</StatusBadge>
                   </div>
                   {boards[i]!.length > 0 && <span className="text-xs text-body">Top: {boards[i]!.map((b) => `${b.name} ${b.score}`).join(" · ")}</span>}
-                  <RoundButtons id={r.id} canPay={r.status === "finished" && Boolean(r.prizeAmount)} canCancel={r.status === "open" || r.status === "closed" || (r.status === "finished" && !r.prizeAmount)} />
+                  <RoundButtons id={r.id} canPay={r.status === "finished" && r.pool > 0} canCancel={r.status === "open" || r.status === "closed" || r.status === "finished"} />
                 </li>
               );
             })}

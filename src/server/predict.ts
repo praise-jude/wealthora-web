@@ -4,10 +4,16 @@
  * out from the results entered or imported for those matches. When every match is finished, an admin can pay the prize,
  * split equally between the top scorers, into their Reward wallets (once: the payment rows have fixed ids).
  *
+ * Jackpot pools: a round can instead charge an entry fee, taken once with a member's first picks (fixed ledger id). The pool is
+ * every fee less the house cut, or the guaranteed amount if that is more, split between the top scorers into their Funding wallets.
+ * Jackpot rounds are real money only (they can be started only while Real-money betting is on). Cancelling one refunds every fee, once.
+ *
  * Plain TypeScript with explicit .ts imports so it also runs from Node scripts and tests.
  */
-import { create, get, getMany, isConflict, list, listAll, newId, nowIso, op, Q, transact, update, withLock, type Op, type Row } from "./appwrite.ts";
-import type { AuditFn, FixtureRow } from "./betting.ts";
+import { create, get, getMany, isConflict, list, listAll, newId, nowIso, op, Q, tableName, transact, update, withLock, type Op, type Row } from "./appwrite.ts";
+import { betBalance, isDemoFixture, type AuditFn, type FixtureRow } from "./betting.ts";
+import { rgBetBlock } from "./rg.ts";
+import { sql } from "./sql.ts";
 
 export const MIN_MATCHES = 5;
 export const MAX_MATCHES = 15;
@@ -17,8 +23,19 @@ const PICKS: Pick[] = ["home", "draw", "away"];
 type RoundRow = {
   title: string; prize: string; prize_amount: number | null; fixtures: string; closes_at: string; status: string;
   created_by: string | null; created_at: string; paid_at: string | null;
+  entry_fee: number | null; house_pct: number | null; guarantee: number | null; wallet: string | null;
 };
-type EntryRow = { round_id: string; user_id: string; picks: string; created_at: string; updated_at: string };
+type EntryRow = { round_id: string; user_id: string; picks: string; created_at: string; updated_at: string; paid: number | null };
+
+const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+/** Fees collected in a round. */
+async function feesIn(roundId: string): Promise<number> {
+  const r = await sql<{ n: number }>(`SELECT COALESCE(SUM(paid), 0)::bigint AS n FROM ${tableName("predict_entries")} WHERE round_id = $1`, [roundId]);
+  return Number(r.rows[0]?.n ?? 0);
+}
+/** What the winners share: a jackpot round's pool (fees less the house cut, at least the guarantee), else the fixed prize. */
+const poolOf = (r: RoundRow, fees: number): number =>
+  r.entry_fee ? Math.max(r.guarantee ?? 0, Math.floor((fees * (100 - (r.house_pct ?? 0))) / 100)) : (r.prize_amount ?? 0);
 
 const parseIds = (s: string): string[] => {
   try {
@@ -46,6 +63,12 @@ export type RoundView = {
   editable: boolean;
   matches: { id: string; home: string; away: string; league: string; startsAt: string; result: Pick | null; void: boolean; score: string | null }[];
   entries: number;
+  /** Jackpot rounds: the fee to enter (kobo), 0 for free rounds. */
+  entryFee: number;
+  /** What the winners share now (kobo): the jackpot pool, or the fixed prize. */
+  pool: number;
+  guarantee: number;
+  housePct: number;
 };
 export type LeaderRow = { userId: string; name: string; score: number; correct: number; decided: number };
 
@@ -61,7 +84,11 @@ async function view(r: Row<RoundRow>, now = Date.now()): Promise<RoundView> {
   const editable = r.status === "open" && new Date(r.closes_at).getTime() > now && matches.every((m) => new Date(m.startsAt).getTime() > now);
   const status: RoundView["status"] = r.status === "cancelled" ? "cancelled" : r.paid_at ? "paid" : finished ? "finished" : editable ? "open" : "closed";
   const entries = Number((await list("predict_entries", [Q.equal("round_id", r.$id), Q.limit(1)])).total ?? 0);
-  return { id: r.$id, title: r.title, prize: r.prize, prizeAmount: r.prize_amount, closesAt: r.closes_at, status, editable, matches, entries };
+  const fees = r.entry_fee ? await feesIn(r.$id) : 0;
+  return {
+    id: r.$id, title: r.title, prize: r.prize, prizeAmount: r.prize_amount, closesAt: r.closes_at, status, editable, matches, entries,
+    entryFee: r.entry_fee ?? 0, pool: poolOf(r, fees), guarantee: r.guarantee ?? 0, housePct: r.house_pct ?? 0,
+  };
 }
 
 /** The round members see: the newest one that isn't cancelled. */
@@ -103,7 +130,10 @@ export async function leaderboard(round: RoundView, limit = 50): Promise<LeaderR
 
 export type PredictResult = { ok: true; message: string } | { ok: false; error: string };
 
-/** Save (or change) a member's picks. Every match must be picked, and only before the first kick-off. */
+/**
+ * Save (or change) a member's picks. Every match must be picked, and only before the first kick-off. In a jackpot round the entry
+ * fee is taken with the first picks, in the same transaction as the entry (fixed ids: never charged twice).
+ */
 export async function savePicks(roundId: string, userId: string, picks: Record<string, string>): Promise<PredictResult> {
   const r = await get<RoundRow>("predict_rounds", roundId);
   if (!r || r.status !== "open") return { ok: false, error: "This round isn't open." };
@@ -119,21 +149,57 @@ export async function savePicks(roundId: string, userId: string, picks: Record<s
   }
   const id = entryId(roundId, userId);
   const at = nowIso();
-  const existing = await get("predict_entries", id);
-  if (existing) await update("predict_entries", id, { picks: JSON.stringify(clean), updated_at: at });
-  else {
+  const updated: PredictResult = { ok: true, message: "Picks updated. You can change them until the first kick-off." };
+  if (await get("predict_entries", id)) {
+    await update("predict_entries", id, { picks: JSON.stringify(clean), updated_at: at });
+    return updated;
+  }
+  const entry = { round_id: roundId, user_id: userId, picks: JSON.stringify(clean), created_at: at, updated_at: at };
+  const fee = r.entry_fee ?? 0;
+  if (fee <= 0) {
     try {
-      await create("predict_entries", id, { round_id: roundId, user_id: userId, picks: JSON.stringify(clean), created_at: at, updated_at: at });
+      await create("predict_entries", id, { ...entry, paid: 0 });
     } catch (e) {
       if (!isConflict(e)) throw e;
       await update("predict_entries", id, { picks: JSON.stringify(clean), updated_at: at });
+      return updated;
     }
+    return { ok: true, message: "You're in! You can change your picks until the first kick-off." };
   }
-  return { ok: true, message: existing ? "Picks updated. You can change them until the first kick-off." : "You're in! You can change your picks until the first kick-off." };
+
+  const blocked = await rgBetBlock(userId, "real", fee, false);
+  if (blocked) return { ok: false, error: blocked };
+  return withLock(`funding:${userId}`, async (): Promise<PredictResult> => {
+    const balance = await betBalance(userId, "real");
+    if (balance < fee) return { ok: false, error: `The entry fee is ${naira(fee)} and your wallet has ${naira(balance)}. Add funds first.` };
+    const ref = `JPE-${roundId.slice(0, 5).toUpperCase()}${userId.slice(0, 4).toUpperCase()}`;
+    const what = `Jackpot entry · ${r.title}`.slice(0, 290);
+    const feeRow = `je${roundId}${userId}`.slice(0, 80);
+    try {
+      await transact([
+        op.create("predict_entries", id, { ...entry, paid: fee }),
+        op.create("ledger_entries", feeRow, { user_id: userId, wallet: "funding", amount: -fee, kind: "jackpot_entry", status: "completed", ref, description: what, provider: "predict", created_at: at }),
+      ]);
+    } catch (e) {
+      if (!isConflict(e)) throw e;
+      await update("predict_entries", id, { picks: JSON.stringify(clean), updated_at: at });
+      return updated;
+    }
+    return { ok: true, message: `You're in! ${naira(fee)} entry paid. You can change your picks free until the first kick-off.` };
+  });
 }
 
 /** Admin: start a round. Matches must be football, open and not yet started. Closes at the first kick-off. */
-export async function createRound(input: { title: string; prize: string; prizeAmount: number | null; fixtureIds: string[] }, adminId: string, audit?: AuditFn): Promise<PredictResult> {
+export async function createRound(
+  input: { title: string; prize: string; prizeAmount: number | null; fixtureIds: string[]; entryFee?: number; housePct?: number; guarantee?: number; realMoney?: boolean },
+  adminId: string,
+  audit?: AuditFn,
+): Promise<PredictResult> {
+  const entryFee = input.entryFee ?? 0, housePct = input.housePct ?? 0, guarantee = input.guarantee ?? 0;
+  if (!Number.isInteger(entryFee) || entryFee < 0 || entryFee > 1_000_000_00 || (entryFee > 0 && entryFee < 50_00)) return { ok: false, error: "The entry fee must be 0 (free) or between ₦50 and ₦1,000,000." };
+  if (!Number.isInteger(housePct) || housePct < 0 || housePct > 50) return { ok: false, error: "The house cut must be 0 to 50%." };
+  if (!Number.isInteger(guarantee) || guarantee < 0 || guarantee > 100_000_000_00) return { ok: false, error: "The guaranteed pool must be a whole naira amount." };
+  if (entryFee > 0 && !input.realMoney) return { ok: false, error: "Jackpot rounds use real money. Switch on Real-money betting in Admin → Settings first." };
   const title = input.title.trim().replace(/\s+/g, " ");
   const prize = input.prize.trim().replace(/\s+/g, " ");
   if (title.length < 3 || title.length > 80) return { ok: false, error: "Give the round a title of 3 to 80 characters." };
@@ -153,21 +219,45 @@ export async function createRound(input: { title: string; prize: string; prizeAm
   if (open.some((r) => new Date(r.closes_at).getTime() > now)) return { ok: false, error: "A round is still taking picks. Wait for it to close, or cancel it first." };
   const closes = new Date(Math.min(...ids.map((id) => new Date(fx.get(id)!.starts_at).getTime()))).toISOString();
   const id = newId();
-  const a = audit?.(`started Predict & Win round "${title}" · ${ids.length} matches · prize ${prize}`, id);
+  const a = audit?.(
+    `started Predict & Win round "${title}" · ${ids.length} matches · ${entryFee > 0 ? `jackpot: entry ${naira(entryFee)}, house ${housePct}%, guaranteed ${naira(guarantee)}` : `prize ${prize}`}`,
+    id,
+  );
   await transact([
-    op.create("predict_rounds", id, { title, prize, prize_amount: input.prizeAmount, fixtures: JSON.stringify(ids), closes_at: closes, status: "open", created_by: adminId, created_at: nowIso(), paid_at: null }),
+    op.create("predict_rounds", id, {
+      title, prize, prize_amount: entryFee > 0 ? null : input.prizeAmount, fixtures: JSON.stringify(ids), closes_at: closes, status: "open", created_by: adminId, created_at: nowIso(), paid_at: null,
+      entry_fee: entryFee, house_pct: housePct, guarantee, wallet: entryFee > 0 ? "real" : null,
+    }),
     ...(a ? [a] : []),
   ]);
   return { ok: true, message: `Round started. Picks close at the first kick-off.` };
 }
 
+/** Cancel a round. In a jackpot round every entry fee goes back, once (fixed ids), in the same transaction. */
 export async function cancelRound(id: string, audit?: AuditFn): Promise<PredictResult> {
-  const r = await get<RoundRow>("predict_rounds", id);
-  if (!r) return { ok: false, error: "That round wasn't found." };
-  if (r.paid_at) return { ok: false, error: "This round's prize was already paid." };
-  const a = audit?.(`cancelled Predict & Win round "${r.title}"`, id);
-  await transact([op.update("predict_rounds", id, { status: "cancelled" }), ...(a ? [a] : [])]);
-  return { ok: true, message: "Round cancelled." };
+  return withLock(`predict:${id}`, async (): Promise<PredictResult> => {
+    const r = await get<RoundRow>("predict_rounds", id);
+    if (!r) return { ok: false, error: "That round wasn't found." };
+    if (r.paid_at) return { ok: false, error: "This round's prize was already paid." };
+    if (r.status === "cancelled") return { ok: false, error: "This round is already cancelled." };
+    const paid = r.entry_fee ? (await listAll<EntryRow>("predict_entries", [Q.equal("round_id", id)])).filter((e) => (e.paid ?? 0) > 0) : [];
+    const at = nowIso();
+    const ops: Op[] = [op.update("predict_rounds", id, { status: "cancelled" })];
+    for (const e of paid) {
+      const amount = e.paid ?? 0;
+      const what = `Jackpot entry refunded · ${r.title}`.slice(0, 290);
+      const ref = `JPR-${id.slice(0, 5).toUpperCase()}${e.user_id.slice(0, 4).toUpperCase()}`;
+      const rowId = `jr${id}${e.user_id}`.slice(0, 80);
+      ops.push(
+        op.create("ledger_entries", rowId, { user_id: e.user_id, wallet: "funding", amount, kind: "jackpot_refund", status: "completed", ref, description: what, provider: "predict", created_at: at }),
+        op.create("notifications", newId(), { user_id: e.user_id, title: "Jackpot round cancelled", body: `"${r.title}" was cancelled, so your ${naira(amount)} entry fee is back in your wallet.`, read_at: null, created_at: at }),
+      );
+    }
+    const a = audit?.(`cancelled Predict & Win round "${r.title}"${paid.length ? ` · refunded ${paid.length} entry fee${paid.length === 1 ? "" : "s"}` : ""}`, id);
+    if (a) ops.push(a);
+    await transact(ops);
+    return { ok: true, message: paid.length ? `Round cancelled. ${paid.length} entry fee${paid.length === 1 ? "" : "s"} refunded.` : "Round cancelled." };
+  });
 }
 
 /**
@@ -182,23 +272,28 @@ export async function payPrize(id: string, audit?: AuditFn): Promise<PredictResu
     if (r.status === "cancelled") return { ok: false, error: "This round was cancelled." };
     const v = await view(r);
     if (v.status !== "finished") return { ok: false, error: "Not every match has a result yet." };
-    if (!r.prize_amount) return { ok: false, error: "This round has no prize amount to pay. The prize is described only; hand it over yourself." };
+    const jackpot = (r.entry_fee ?? 0) > 0;
+    const pool = poolOf(r, jackpot ? await feesIn(id) : 0);
+    if (!pool) return { ok: false, error: jackpot ? "The pool is empty: nobody entered and there is no guarantee." : "This round has no prize amount to pay. The prize is described only; hand it over yourself." };
     const board = await leaderboard(v, 100_000);
     const best = board[0]?.score ?? 0;
     if (best < 1) return { ok: false, error: "Nobody got a result right, so there is no winner." };
     const winners = board.filter((b) => b.score === best);
-    const each = Math.floor(r.prize_amount / winners.length);
+    const each = Math.floor(pool / winners.length);
     const at = nowIso();
-    const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+    const where = jackpot ? "wallet" : "Reward wallet";
     const ops: Op[] = [op.update("predict_rounds", id, { paid_at: at, status: "paid" })];
     for (const w of winners) {
+      const rowId = `pp${id}${w.userId}`.slice(0, 80);
+      const ref = `PWN-${id.slice(0, 6).toUpperCase()}${w.userId.slice(0, 4).toUpperCase()}`;
+      const what = `${jackpot ? "Jackpot" : "Predict & Win prize"} · ${r.title}`.slice(0, 290);
       ops.push(
-        op.create("ledger_entries", `pp${id}${w.userId}`.slice(0, 80), {
-          user_id: w.userId, wallet: "reward", amount: each, kind: "predict_prize", status: "completed", ref: `PWN-${id.slice(0, 6).toUpperCase()}${w.userId.slice(0, 4).toUpperCase()}`,
-          description: `Predict & Win prize · ${r.title}`.slice(0, 290), provider: null, created_at: at,
+        op.create("ledger_entries", rowId, {
+          user_id: w.userId, wallet: jackpot ? "funding" : "reward", amount: each, kind: jackpot ? "jackpot_win" : "predict_prize", status: "completed", ref,
+          description: what, provider: jackpot ? "predict" : null, created_at: at,
         }),
         op.create("notifications", newId(), {
-          user_id: w.userId, title: "You won Predict & Win!", body: `You scored ${best}/${v.matches.filter((m) => m.result).length} in "${r.title}". ${naira(each)} was added to your Reward wallet.`, read_at: null, created_at: at,
+          user_id: w.userId, title: "You won Predict & Win!", body: `You scored ${best}/${v.matches.filter((m) => m.result).length} in "${r.title}". ${naira(each)} was added to your ${where}.`, read_at: null, created_at: at,
         }),
       );
     }
@@ -217,5 +312,5 @@ export async function payPrize(id: string, audit?: AuditFn): Promise<PredictResu
 /** Football matches an admin can put in a round: open and at least 30 minutes from kick-off, soonest first. */
 export async function eligibleMatches(): Promise<{ id: string; label: string; startsAt: string }[]> {
   const rows = await listAll<FixtureRow>("fixtures", [Q.equal("status", "open"), Q.equal("sport", "Football"), Q.gt("starts_at", new Date(Date.now() + 30 * 60_000).toISOString()), Q.asc("starts_at")]);
-  return rows.slice(0, 80).map((f) => ({ id: f.$id, label: `${f.home} v ${f.away} · ${f.league}`, startsAt: f.starts_at }));
+  return rows.filter((f) => !isDemoFixture(f)).slice(0, 80).map((f) => ({ id: f.$id, label: `${f.home} v ${f.away} · ${f.league}`, startsAt: f.starts_at }));
 }

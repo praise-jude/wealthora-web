@@ -5,6 +5,7 @@ import { auditOp } from "@/server/audit";
 import { clientIp, requireAdmin, requireUser, type SessionUser } from "@/server/auth";
 import type { AuditFn } from "@/server/betting";
 import { cancelRound, createRound, payPrize, savePicks } from "@/server/predict";
+import { getSettings } from "@/server/settings";
 
 export type PredictState = { error?: string; success?: string } | undefined;
 
@@ -15,7 +16,7 @@ const refresh = () => {
 };
 const auditAs = (admin: SessionUser, ip: string | null): AuditFn => (action, target) => auditOp({ actor: admin, action, target, ip });
 
-/** A member's picks for the current round: { fixtureId: "home" | "draw" | "away" }. Free to enter. */
+/** A member's picks for the current round: { fixtureId: "home" | "draw" | "away" }. Jackpot rounds take the entry fee with the first picks. */
 export async function savePicksAction(roundId: string, picks: Record<string, string>): Promise<PredictState> {
   const user = await requireUser();
   if (typeof roundId !== "string" || !picks || typeof picks !== "object" || Object.keys(picks).length > 20) return { error: "Your picks couldn't be read. Refresh and try again." };
@@ -29,12 +30,22 @@ export async function createRoundAction(_prev: PredictState, form: FormData): Pr
   const admin = await requireAdmin("rewards.manage");
   const amountText = String(form.get("prizeAmount") ?? "").replace(/[,\s₦]/g, "");
   if (amountText && !/^\d{1,9}$/.test(amountText)) return { error: "Prize amount must be a whole number of naira, or leave it empty." };
+  const nairaField = (name: string) => {
+    const t = String(form.get(name) ?? "").replace(/[,\s₦%]/g, "");
+    return t === "" ? 0 : /^\d{1,9}$/.test(t) ? Number(t) : NaN;
+  };
+  const fee = nairaField("entryFee"), house = nairaField("housePct"), guarantee = nairaField("guarantee");
+  if ([fee, house, guarantee].some(Number.isNaN)) return { error: "Entry fee, house cut and guaranteed pool must be whole numbers." };
   const r = await createRound(
     {
       title: String(form.get("title") ?? ""),
       prize: String(form.get("prize") ?? ""),
       prizeAmount: amountText ? Number(amountText) * 100 : null,
       fixtureIds: form.getAll("match").map(String).slice(0, 30),
+      entryFee: fee * 100,
+      housePct: house,
+      guarantee: guarantee * 100,
+      realMoney: (await getSettings()).realBetting,
     },
     admin.id,
     auditAs(admin, await clientIp()),

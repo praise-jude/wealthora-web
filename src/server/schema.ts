@@ -179,10 +179,12 @@ export const tables: Record<string, TableDef> = {
   // Predict & Win: a free game. fixtures = JSON list of fixture ids; closes_at = first kick-off. prize_amount (kobo) is optional:
   // without it the prize is described only. status: open | cancelled | paid. Entries: row id = pe + round id + user id (one each).
   predict_rounds: {
-    columns: [s("title", 80, true), s("prize", 120, true), i("prize_amount"), t("fixtures", true), d("closes_at", true), s("status", 10, true), s("created_by", 40), d("created_at", true), d("paid_at")],
+    columns: [s("title", 80, true), s("prize", 120, true), i("prize_amount"), t("fixtures", true), d("closes_at", true), s("status", 10, true), s("created_by", 40), d("created_at", true), d("paid_at"),
+      // Jackpot rounds: entry fee (kobo, 0/null = free), house share of the fees (%), guaranteed minimum pool (kobo), and the money used.
+      i("entry_fee"), i("house_pct"), i("guarantee"), s("wallet", 10)],
     indexes: [k("status"), k("created_at")],
   },
-  predict_entries: { columns: [s("round_id", 40, true), s("user_id", 40, true), t("picks", true), d("created_at", true), d("updated_at", true)], indexes: [k("round_id"), k("user_id")] },
+  predict_entries: { columns: [s("round_id", 40, true), s("user_id", 40, true), t("picks", true), d("created_at", true), d("updated_at", true), i("paid")], indexes: [k("round_id"), k("user_id")] },
   // Deposit bonus campaigns: a share of a qualifying deposit given as a free bet (min odds + expiry are the wagering rules).
   // kind: first (a member's first deposit only) | reload (any deposit). Amounts kobo; percent whole %; min_odds x100;
   // per_member = most bonuses one member can get from the campaign.
