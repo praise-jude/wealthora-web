@@ -38,7 +38,7 @@ export type FeedConfig = {
   /** Most API calls per day (your plan's limit, less a few spare). 70% is for syncing, 30% for match pages. */
   dailyRequests: number;
 };
-export const DEFAULT_FEED: FeedConfig = { leagues: [39, 140, 135, 78, 61, 2, 3, 399], days: 3, bookmaker: 8, adjustPct: 0, autoImport: true, autoSettle: true, liveScores: true, liveOdds: false, dailyRequests: 90 };
+export const DEFAULT_FEED: FeedConfig = { leagues: [39, 140, 135, 78, 61, 2, 3, 399], days: 2, bookmaker: 8, adjustPct: 0, autoImport: true, autoSettle: true, liveScores: true, liveOdds: false, dailyRequests: 90 };
 /** Well-known leagues, so admins can tick names instead of looking up ids. */
 export const KNOWN_LEAGUES: [id: number, name: string][] = [
   [39, "Premier League (England)"], [40, "Championship (England)"], [140, "La Liga (Spain)"], [135, "Serie A (Italy)"], [78, "Bundesliga (Germany)"],
@@ -339,7 +339,18 @@ async function importFixtures(cfg: FeedConfig, call: Call, notes: string[], now:
   let found = 0, added = 0;
   for (let d = 0; d < cfg.days; d++) {
     const day = new Date(now + d * 86_400_000 + 3_600_000).toISOString().slice(0, 10);
-    const data = await call<ApiFixture>(`/fixtures?date=${day}&timezone=Africa/Lagos`);
+    let data: ApiFixture[];
+    try {
+      data = await call<ApiFixture>(`/fixtures?date=${day}&timezone=Africa/Lagos`);
+    } catch (e) {
+      // Free API-Football plans only cover yesterday, today and tomorrow: stop at the last day the plan allows
+      // and carry on with the rest of the sync (odds, results) instead of failing it.
+      if (d > 0 && e instanceof Error && /free plans? do not have access/i.test(e.message)) {
+        notes.push(`Your API-Football plan covers fixtures up to ${new Date(now + (d - 1) * 86_400_000 + 3_600_000).toISOString().slice(0, 10)}.`);
+        break;
+      }
+      throw e;
+    }
     for (const api of data) {
       if (!cfg.leagues.includes(api.league.id) || api.fixture.status.short !== "NS") continue;
       if (new Date(api.fixture.date).getTime() < now + 30 * 60_000) continue;
