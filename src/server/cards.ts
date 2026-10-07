@@ -15,16 +15,16 @@ import { first, get, list, newId, nowIso, op, Q, transact, withLock, type Op, ty
 import { betBalance, type AuditFn } from "./betting.ts";
 import { precheck, ref } from "./games.ts";
 import { DEFAULT_LIMITS, type BetLimits } from "../lib/betting.ts";
-import { formatMult, handValue, hiloChance, hiloMultiplier, isBlackjack, PENALTY_KICKS, penaltyMultiplier, type Card } from "../lib/games.ts";
+import { formatMult, handValue, hiloChance, hiloMultiplier, isBlackjack, PENALTY_KICKS, penaltyMultiplier, pokerHand, pokerMultiplier, type Card } from "../lib/games.ts";
 
-type GameKind = "hilo" | "blackjack" | "penalty";
+type GameKind = "hilo" | "blackjack" | "penalty" | "poker";
 type Row0 = { user_id: string; game: GameKind; stake: number; state: string; status: string; mult: number | null; payout: number | null; ref: string; created_at: string; settled_at: string | null };
 type HiloState = { card: Card; steps: { from: number; guess: "hi" | "lo"; to: number }[]; skips: number };
 type BjState = { player: Card[]; dealer: Card[]; doubled: boolean };
 
 const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 const draw = (): Card => ({ r: randomInt(1, 14), s: randomInt(0, 4) });
-const NAME: Record<GameKind, string> = { hilo: "Hi-Lo", blackjack: "Blackjack", penalty: "Penalty Shootout" };
+const NAME: Record<GameKind, string> = { hilo: "Hi-Lo", blackjack: "Blackjack", penalty: "Penalty Shootout", poker: "Video Poker" };
 
 export type HiloView = { id: string; ref: string; stake: number; status: string; card: Card; steps: HiloState["steps"]; mult: number; payout: number | null; skipsLeft: number; chances: { hi: number; lo: number } };
 export type BjView = { id: string; ref: string; stake: number; status: string; player: Card[]; dealer: Card[]; hidden: boolean; playerTotal: number; dealerTotal: number | null; canDouble: boolean; payout: number | null };
@@ -57,9 +57,10 @@ const openGame = (userId: string, game: GameKind) => first<Row0>("card_games", [
 export async function lastCardGame(userId: string, game: "hilo"): Promise<HiloView | null>;
 export async function lastCardGame(userId: string, game: "blackjack"): Promise<BjView | null>;
 export async function lastCardGame(userId: string, game: "penalty"): Promise<PenaltyView | null>;
-export async function lastCardGame(userId: string, game: GameKind): Promise<HiloView | BjView | PenaltyView | null> {
+export async function lastCardGame(userId: string, game: "poker"): Promise<PokerView | null>;
+export async function lastCardGame(userId: string, game: GameKind): Promise<HiloView | BjView | PenaltyView | PokerView | null> {
   const g = (await list<Row0>("card_games", [Q.equal("user_id", userId), Q.equal("game", game), Q.desc("created_at"), Q.limit(1)])).rows[0];
-  return g ? (game === "hilo" ? hiloView(g) : game === "penalty" ? penaltyView(g) : bjView(g)) : null;
+  return g ? (game === "hilo" ? hiloView(g) : game === "penalty" ? penaltyView(g) : game === "poker" ? pokerView(g) : bjView(g)) : null;
 }
 
 /** Take the stake and open a game with its first state. */
@@ -257,5 +258,51 @@ export async function penaltyMove(userId: string, move: 0 | 1 | 2 | "cash", limi
       } else await commit([op.update("card_games", g.$id, { state: JSON.stringify(nst) })]);
     }
     return { ok: true, game: penaltyView((await get<Row0>("card_games", g.$id))!), balance: await betBalance(userId, "real") };
+  });
+}
+
+// ---------- Video Poker (Jacks or Better) ----------
+// Deal five cards from a fresh 52-card deck; the member holds any of them and draws once. Replacement cards come from the 47 not
+// yet seen, drawn only at the draw (nothing hidden is stored). Paid by POKER_PAYS on the final hand.
+
+type PokerState = { hand: Card[]; held: boolean[] | null; result: string | null };
+export type PokerView = { id: string; ref: string; stake: number; status: string; hand: Card[]; held: boolean[] | null; result: string | null; payout: number | null; mult: number };
+
+function pokerView(g: Row<Row0>): PokerView {
+  const st = JSON.parse(g.state) as PokerState;
+  return { id: g.$id, ref: g.ref, stake: g.stake, status: g.status, hand: st.hand, held: st.held, result: st.result, payout: g.payout, mult: g.mult ?? 0 };
+}
+
+/** n distinct cards not in `seen`. */
+function fromDeck(n: number, seen: Card[]): Card[] {
+  const deck: Card[] = [];
+  for (let r = 1; r <= 13; r++) for (let s = 0; s < 4; s++) if (!seen.some((c) => c.r === r && c.s === s)) deck.push({ r, s });
+  const out: Card[] = [];
+  for (let i = 0; i < n; i++) out.push(deck.splice(randomInt(0, deck.length), 1)[0]!);
+  return out;
+}
+
+export async function startPoker(userId: string, stake: number, limits: BetLimits = DEFAULT_LIMITS, audit?: AuditFn): Promise<CardResult<PokerView>> {
+  const s = await start(userId, "poker", stake, { hand: fromDeck(5, []), held: null, result: null } satisfies PokerState, limits, audit);
+  if (!s.ok) return s;
+  return { ok: true, game: pokerView((await get<Row0>("card_games", s.id))!), balance: s.balance };
+}
+
+/** Draw: replace every card not held, then pay the final hand. */
+export async function pokerDraw(userId: string, held: boolean[], limits: BetLimits = DEFAULT_LIMITS): Promise<CardResult<PokerView>> {
+  if (!Array.isArray(held) || held.length !== 5) return { ok: false, error: "Choose which cards to hold." };
+  const open = await openGame(userId, "poker");
+  if (!open) return { ok: false, error: "Deal a hand first." };
+  return withLock(`cards:${open.$id}`, async (): Promise<CardResult<PokerView>> => {
+    const g = (await get<Row0>("card_games", open.$id))!;
+    if (g.status !== "open") return { ok: false, error: "This hand is over." };
+    const st = JSON.parse(g.state) as PokerState;
+    const fresh = fromDeck(held.filter((h) => !h).length, st.hand);
+    let k = 0;
+    const hand = st.hand.map((c, i) => (held[i] ? c : fresh[k++]!));
+    const m = pokerMultiplier(hand);
+    const result = pokerHand(hand);
+    await commit(finishOps(g, m ? "won" : "lost", m, { hand, held: held.map(Boolean), result }, limits, result ?? "no win"));
+    return { ok: true, game: pokerView((await get<Row0>("card_games", g.$id))!), balance: await betBalance(userId, "real") };
   });
 }

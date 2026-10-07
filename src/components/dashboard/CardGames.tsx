@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { blackjackAction, cardStartAction, hiloAction, penaltyAction, playGameAction } from "@/app/actions/games";
-import { bacTotal, formatMult, hiloChance, hiloMultiplier, PENALTY_KICKS, RANK, RED, rouletteLabel, rouletteMultiplier, SUIT, WHEEL_ORDER, type Card } from "@/lib/games";
-import type { BjView, HiloView, PenaltyView } from "@/server/cards";
+import { blackjackAction, cardStartAction, hiloAction, penaltyAction, playGameAction, pokerDrawAction } from "@/app/actions/games";
+import { bacTotal, POKER_HANDS, POKER_PAYS, pokerHand, formatMult, hiloChance, hiloMultiplier, PENALTY_KICKS, RANK, RED, rouletteLabel, rouletteMultiplier, SUIT, WHEEL_ORDER, type Card } from "@/lib/games";
+import type { BjView, HiloView, PenaltyView, PokerView } from "@/server/cards";
 
 type Limits = { minStake: number; maxStake: number };
 type Msg = { error?: string; success?: string } | null;
@@ -568,6 +568,95 @@ export function PenaltyGame({ balance: start, limits, initial }: { balance: numb
           </button>
         </>
       )}
+    </Panel>
+  );
+}
+
+// ---------- Video Poker ----------
+
+export function PokerGame({ balance: start, limits, initial }: { balance: number; limits: Limits; initial: PokerView | null }) {
+  const [balance, setBalance] = useState(start);
+  const [stake, setStake] = useState("100");
+  const [game, setGame] = useState<PokerView | null>(initial);
+  const [held, setHeld] = useState<boolean[]>([false, false, false, false, false]);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [busy, setBusy] = useState(false);
+  const live = game?.status === "open";
+  const showing = game ? (live ? pokerHand(game.hand) : game.result) : null;
+
+  async function deal() {
+    setBusy(true);
+    setMsg(null);
+    setHeld([false, false, false, false, false]);
+    const r = await cardStartAction("poker", stake);
+    if (!r.ok) setMsg({ error: r.error });
+    else {
+      setGame(r.game as PokerView);
+      setBalance(r.balance);
+      if (r.jackpot) setMsg({ success: jackpotNote(r).trim() });
+    }
+    setBusy(false);
+  }
+  async function draw() {
+    setBusy(true);
+    setMsg(null);
+    const r = await pokerDrawAction(held);
+    if (!r.ok) setMsg({ error: r.error });
+    else {
+      setGame(r.game);
+      setBalance(r.balance);
+      setMsg(r.game.status === "won" ? { success: `${r.game.result}! You won ${naira(r.game.payout ?? 0)}.` } : { error: "No winning hand this time." });
+    }
+    setBusy(false);
+  }
+
+  const board = (
+    <>
+      <div className="flex flex-wrap justify-center gap-2">
+        {(game?.hand ?? Array(5).fill(null)).map((c, i) => (
+          <button
+            key={i}
+            type="button"
+            disabled={!live || busy}
+            onClick={() => setHeld((h) => h.map((x, j) => (j === i ? !x : x)))}
+            className={`flex flex-col items-center gap-1 rounded-lg p-1 ${live && held[i] ? "bg-orange/30 ring-2 ring-orange" : ""}`}
+            aria-pressed={live ? held[i] : undefined}
+          >
+            {c ? <PlayingCard card={c} /> : <PlayingCard back />}
+            <span className={`text-[11px] font-extrabold ${live && held[i] ? "text-orange" : "text-transparent"}`}>HELD</span>
+          </button>
+        ))}
+      </div>
+      <span className="text-sm font-bold text-orange">{showing ?? (game ? "No winning hand" : "Deal to start")}</span>
+    </>
+  );
+  return (
+    <Panel board={board} balance={balance} msg={msg}>
+      {live ? (
+        <>
+          <p className="m-0 text-sm text-muted">Tap the cards you want to keep, then draw once. Stake {naira(game!.stake)}.</p>
+          <button type="button" disabled={busy} onClick={draw} className={playBtn}>
+            {busy ? "Drawing…" : "Draw"}
+          </button>
+        </>
+      ) : (
+        <>
+          <StakeBox value={stake} onChange={setStake} limits={limits} disabled={busy} />
+          <button type="button" disabled={busy} onClick={deal} className={playBtn}>
+            {busy ? "Dealing…" : "Deal"}
+          </button>
+        </>
+      )}
+      <table className="w-full text-xs">
+        <tbody>
+          {POKER_HANDS.map((h, i) => (
+            <tr key={h} className={showing === h ? "font-extrabold text-orange" : "text-muted"}>
+              <td className="py-0.5">{h}</td>
+              <td className="py-0.5 text-right tabular-nums">{formatMult(POKER_PAYS[i]!)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </Panel>
   );
 }

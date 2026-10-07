@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { FaBomb, FaGem } from "react-icons/fa6";
 import { minesCashOutAction, minesRevealAction, minesStartAction, playGameAction } from "@/app/actions/games";
 import {
-  COIN_MULT, diceChance, diceMultiplier, formatMult, KENO_NUMBERS, KENO_PAYS, MINES_TILES, minesMultiplier, PLINKO_ROWS, PLINKO_SLOTS, RACE_CARD_MS, raceCard, raceCardAt,
+  COIN_MULT, diceChance, diceMultiplier, formatMult, KENO_NUMBERS, KENO_PAYS, MINES_TILES, minesMultiplier, PLINKO_RISK, PLINKO_ROWS, RACE_CARD_MS, raceCard, raceCardAt,
   SLOT_SYMBOLS, SLOT_THREE, SLOT_TWO_CHERRIES, WHEEL,
 } from "@/lib/games";
 import type { GameResult, MinesView } from "@/server/games";
@@ -147,13 +147,15 @@ export function PlinkoGame({ balance: start, limits }: { balance: number; limits
   const [balance, setBalance] = useState(start);
   const [stake, setStake] = useState("100");
   const [ball, setBall] = useState<{ path: number[]; step: number; slot: number } | null>(null);
+  const [risk, setRisk] = useState<"low" | "medium" | "high">("low");
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState(false);
+  const slots = PLINKO_RISK[risk];
 
   async function play() {
     setBusy(true);
     setMsg(null);
-    const r = await playGameAction("plinko", stake, {});
+    const r = await playGameAction("plinko", stake, { risk });
     if (r.ok) {
       const path = r.result.path as number[];
       for (let s = 0; s <= PLINKO_ROWS; s++) {
@@ -174,14 +176,14 @@ export function PlinkoGame({ balance: start, limits }: { balance: number; limits
           <circle key={`${row}-${i}`} cx={PW / 2 + (i - (row + 2) / 2) * GAP} cy={30 + row * ((PH - 50) / PLINKO_ROWS)} r={3} className="fill-white/50" />
         )),
       )}
-      {PLINKO_SLOTS.map((m, i) => {
+      {slots.map((m, i) => {
         const x = PW / 2 + (i - PLINKO_ROWS / 2) * GAP;
         const hit = ball?.step === PLINKO_ROWS && ball.slot === i;
         return (
           <g key={i}>
             <rect x={x - GAP / 2 + 2} y={PH - 30} width={GAP - 4} height={24} rx={5} className={hit ? "fill-orange" : m >= 200 ? "fill-orange/50" : m >= 100 ? "fill-success/40" : "fill-white/15"} />
             <text x={x} y={PH - 14} textAnchor="middle" className="fill-white text-[10px] font-bold">
-              {(m / 100).toFixed(m % 100 ? 1 : 0)}x
+              {(m / 100).toFixed(m % 10 ? 2 : m % 100 ? 1 : 0)}x
             </text>
           </g>
         );
@@ -192,7 +194,14 @@ export function PlinkoGame({ balance: start, limits }: { balance: number; limits
   return (
     <Layout board={board} balance={balance} msg={msg}>
       <Stake value={stake} onChange={setStake} limits={limits} disabled={busy} />
-      <p className="m-0 text-xs text-muted">The ball bounces left or right at every peg. The edges pay most: up to 5.6x.</p>
+      <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Risk">
+        {(["low", "medium", "high"] as const).map((k) => (
+          <button key={k} type="button" disabled={busy} onClick={() => setRisk(k)} aria-pressed={risk === k} className={`h-10 rounded-lg border text-sm font-bold capitalize ${risk === k ? "border-orange bg-orange-tint text-ink" : "border-line text-muted"}`}>
+            {k}
+          </button>
+        ))}
+      </div>
+      <p className="m-0 text-xs text-muted">The ball bounces left or right at every peg. The edges pay most: up to {formatMult(slots[0]!)} on {risk} risk.</p>
       <button type="button" disabled={busy} onClick={play} className={playBtn}>
         {busy ? "Dropping…" : "Drop ball"}
       </button>

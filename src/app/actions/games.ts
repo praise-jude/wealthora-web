@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireUser } from "@/server/auth";
 import { betBalance } from "@/server/betting";
-import { blackjackMove, hiloMove, penaltyMove, startBlackjack, startHilo, startPenalty, type BjView, type CardResult, type HiloView, type PenaltyView } from "@/server/cards";
+import { blackjackMove, hiloMove, penaltyMove, pokerDraw, startBlackjack, startHilo, startPenalty, startPoker, type BjView, type CardResult, type HiloView, type PenaltyView, type PokerView } from "@/server/cards";
 import { jackpotAfterPlay, takeFreeSpin, type SpinResult } from "@/server/extras";
 import { placeBasketBet } from "@/server/vbasket";
 import { lottoBalls, myLotto, placeLotto, settleLotto, type LottoResult, type LottoTicket } from "@/server/lotto";
@@ -31,7 +31,7 @@ async function jackpot<T extends { ok: boolean }>(r: T, userId: string, stake: n
   return { ...r, jackpot: won, balance: await betBalance(userId, "real") };
 }
 
-type Params = { target?: number; over?: boolean; picks?: number[]; card?: number; horse?: number; side?: string; bet?: string };
+type Params = { target?: number; over?: boolean; picks?: number[]; card?: number; horse?: number; side?: string; bet?: string; risk?: string };
 
 export async function playGameAction(game: string, stakeText: string, params: Params): Promise<WithJackpot<GameResult>> {
   const user = await requireUser();
@@ -50,6 +50,7 @@ export async function playGameAction(game: string, stakeText: string, params: Pa
     horse: Number(params?.horse),
     side: String(params?.side ?? ""),
     bet: String(params?.bet ?? "").slice(0, 10),
+    risk: String(params?.risk ?? "low").slice(0, 10),
   };
   const r = await playInstant(user.id, game as InstantGame, stake, clean, betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
   revalidatePath("/dashboard/games");
@@ -85,7 +86,7 @@ export async function minesCashOutAction(): Promise<MinesResult> {
 
 // ---------- Hi-Lo and Blackjack ----------
 
-export async function cardStartAction(game: "hilo" | "blackjack" | "penalty", stakeText: string): Promise<WithJackpot<CardResult<HiloView | BjView | PenaltyView>>> {
+export async function cardStartAction(game: "hilo" | "blackjack" | "penalty" | "poker", stakeText: string): Promise<WithJackpot<CardResult<HiloView | BjView | PenaltyView | PokerView>>> {
   const user = await requireUser();
   const cfg = await open();
   if (!cfg) return OFF;
@@ -96,6 +97,7 @@ export async function cardStartAction(game: "hilo" | "blackjack" | "penalty", st
   const r =
     game === "hilo" ? await startHilo(user.id, stake, betLimits(cfg), audit)
     : game === "penalty" ? await startPenalty(user.id, stake, betLimits(cfg), audit)
+    : game === "poker" ? await startPoker(user.id, stake, betLimits(cfg), audit)
     : await startBlackjack(user.id, stake, betLimits(cfg), audit);
   return jackpot(r, user.id, stake, r.ok ? r.game.ref : undefined, cfg.jackpotSeed);
 }
@@ -122,6 +124,14 @@ export async function penaltyAction(move: 0 | 1 | 2 | "cash"): Promise<CardResul
   if (!cfg) return OFF;
   if (move !== "cash" && ![0, 1, 2].includes(Number(move))) return { ok: false, error: "Pick a corner." };
   return penaltyMove(user.id, move === "cash" ? "cash" : (Number(move) as 0 | 1 | 2), betLimits(cfg));
+}
+
+export async function pokerDrawAction(held: boolean[]): Promise<CardResult<PokerView>> {
+  const user = await requireUser();
+  const cfg = await open();
+  if (!cfg) return OFF;
+  if (!Array.isArray(held) || held.length !== 5) return { ok: false, error: "Choose which cards to hold." };
+  return pokerDraw(user.id, held.map((h) => h === true), betLimits(cfg));
 }
 
 // ---------- Daily free spin ----------

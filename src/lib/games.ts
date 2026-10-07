@@ -3,7 +3,7 @@
  * Heads or Tails. Multipliers are kept x100 (194 = 1.94x). Every game returns about 97% of stakes over time (Wheel 96.5%);
  * the server draws all randomness.
  */
-export const GAMES = ["dice", "plinko", "wheel", "mines", "keno", "slots", "race", "coin", "roulette", "hilo", "blackjack", "baccarat", "scratch", "penalty"] as const;
+export const GAMES = ["dice", "plinko", "wheel", "mines", "keno", "slots", "race", "coin", "roulette", "hilo", "blackjack", "baccarat", "scratch", "penalty", "poker"] as const;
 export type Game = (typeof GAMES)[number];
 export const RTP = 97;
 
@@ -18,6 +18,12 @@ export const diceWins = (roll: number, target: number, over: boolean) => (over ?
 export const PLINKO_ROWS = 8;
 /** Multiplier x100 for each landing slot (number of rights, 0–8). */
 export const PLINKO_SLOTS = [560, 200, 110, 97, 50, 97, 110, 200, 560];
+/** Slots by risk level (x100). Each returns about 97%: higher risk, bigger edges, smaller middle. */
+export const PLINKO_RISK: Record<"low" | "medium" | "high", number[]> = {
+  low: PLINKO_SLOTS,
+  medium: [1300, 300, 130, 65, 40, 65, 130, 300, 1300],
+  high: [2900, 400, 150, 25, 20, 25, 150, 400, 2900],
+};
 
 // ---------- Wheel: 20 equal segments ----------
 export const WHEEL = [0, 120, 0, 150, 0, 120, 0, 200, 0, 150, 0, 120, 0, 600, 0, 150, 0, 120, 0, 200];
@@ -196,5 +202,37 @@ export const LOTTO_PAYS: Record<number, number> = { 2: 120, 3: 230, 4: 700, 5: 3
 export const lottoDrawAt = (n: number) => (n + 1) * LOTTO_MS;
 export const lottoDrawFor = (t: number) => Math.floor(t / LOTTO_MS);
 export const LOTTO_CLOSE_MS = 10_000;
+
+// ---------- Video Poker: Jacks or Better (8/5), one 52-card deck per hand ----------
+export const POKER_HANDS = ["Royal Flush", "Straight Flush", "Four of a Kind", "Full House", "Flush", "Straight", "Three of a Kind", "Two Pair", "Jacks or Better"] as const;
+/** Multiplier x100 for each hand above (returns 97.3% with best play). */
+export const POKER_PAYS = [80_000, 5_000, 2_500, 800, 500, 400, 300, 200, 100];
+/** The best paying hand in five cards, or null. */
+export function pokerHand(cards: Card[]): (typeof POKER_HANDS)[number] | null {
+  const ranks = cards.map((c) => c.r).sort((a, b) => a - b);
+  const counts = [...new Map(ranks.map((r) => [r, ranks.filter((x) => x === r).length])).values()].sort((a, b) => b - a);
+  const flush = cards.every((c) => c.s === cards[0]!.s);
+  const unique = new Set(ranks).size === 5;
+  const wheel = ranks.join() === "1,2,3,4,5";
+  const broadway = ranks.join() === "1,10,11,12,13";
+  const straight = unique && (ranks[4]! - ranks[0]! === 4 || broadway || wheel);
+  if (flush && broadway) return "Royal Flush";
+  if (flush && straight) return "Straight Flush";
+  if (counts[0] === 4) return "Four of a Kind";
+  if (counts[0] === 3 && counts[1] === 2) return "Full House";
+  if (flush) return "Flush";
+  if (straight) return "Straight";
+  if (counts[0] === 3) return "Three of a Kind";
+  if (counts[0] === 2 && counts[1] === 2) return "Two Pair";
+  if (counts[0] === 2) {
+    const pair = ranks.find((r) => ranks.filter((x) => x === r).length === 2)!;
+    if (pair === 1 || pair >= 11) return "Jacks or Better";
+  }
+  return null;
+}
+export const pokerMultiplier = (cards: Card[]) => {
+  const h = pokerHand(cards);
+  return h ? POKER_PAYS[POKER_HANDS.indexOf(h)]! : 0;
+};
 
 export const formatMult = (x: number) => `${(x / 100).toFixed(2)}x`;

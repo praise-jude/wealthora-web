@@ -15,14 +15,14 @@ import { rgBetBlock } from "./rg.ts";
 import { DEFAULT_LIMITS, type BetLimits } from "../lib/betting.ts";
 import { rouletteLabel } from "../lib/games.ts";
 import {
-  COIN_MULT, baccaratCoup, baccaratMultiplier, SCRATCH_PRIZES, rouletteMultiplier, rouletteValid, diceMultiplier, diceWins, formatMult, KENO_DRAWN, KENO_NUMBERS, KENO_PAYS, MINES_TILES, minesMultiplier, PLINKO_ROWS, PLINKO_SLOTS, raceCard, raceCardAt,
+  COIN_MULT, baccaratCoup, baccaratMultiplier, SCRATCH_PRIZES, rouletteMultiplier, rouletteValid, diceMultiplier, diceWins, formatMult, KENO_DRAWN, KENO_NUMBERS, KENO_PAYS, MINES_TILES, minesMultiplier, PLINKO_ROWS, PLINKO_RISK, raceCard, raceCardAt,
   SLOT_WEIGHTS, slotMultiplier, WHEEL, type Game,
 } from "../lib/games.ts";
 
 const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 export const NAMES: Record<Game, string> = {
   dice: "Dice", plinko: "Plinko", wheel: "Wheel", mines: "Mines", keno: "Keno", slots: "Slots", race: "Horse Racing", coin: "Heads or Tails", roulette: "Roulette", hilo: "Hi-Lo", blackjack: "Blackjack",
-  baccarat: "Baccarat", scratch: "Scratch Card", penalty: "Penalty Shootout",
+  baccarat: "Baccarat", scratch: "Scratch Card", penalty: "Penalty Shootout", poker: "Video Poker",
 };
 export type InstantGame = "dice" | "plinko" | "wheel" | "keno" | "slots" | "race" | "coin" | "roulette" | "baccarat" | "scratch";
 export const INSTANT: InstantGame[] = ["dice", "plinko", "wheel", "keno", "slots", "race", "coin", "roulette", "baccarat", "scratch"];
@@ -62,7 +62,8 @@ function draw(game: InstantGame, params: Record<string, unknown>, now = Date.now
   if (game === "plinko") {
     const path = Array.from({ length: PLINKO_ROWS }, () => randomInt(0, 2));
     const slot = path.reduce((a, b) => a + b, 0);
-    return { mult: PLINKO_SLOTS[slot]!, result: { path, slot }, params: {} };
+    const risk = params.risk === "medium" || params.risk === "high" ? params.risk : "low";
+    return { mult: PLINKO_RISK[risk][slot]!, result: { path, slot }, params: { risk } };
   }
   if (game === "keno") {
     const raw = Array.isArray(params.picks) ? params.picks : [];
@@ -282,7 +283,7 @@ export async function gameHistory(userId: string, limit = 15): Promise<GameHisto
       const r = JSON.parse(b.result) as { roll?: number; slot?: number; hits?: number; reels?: number[]; winner?: number; landed?: string };
       const detail =
         b.game === "dice" ? `rolled ${((r.roll ?? 0) / 100).toFixed(2)}, ${p.over ? "over" : "under"} ${p.target}`
-        : b.game === "plinko" ? `landed in slot ${(r.slot ?? 0) + 1}`
+        : b.game === "plinko" ? `${(p as { risk?: string }).risk ?? "low"} risk, slot ${(r.slot ?? 0) + 1}`
         : b.game === "keno" ? `${r.hits ?? 0} of ${p.picks?.length ?? 0} numbers`
         : b.game === "slots" ? "spun the reels"
         : b.game === "race" ? `backed ${raceCard(p.card ?? 0)[p.horse ?? 0]?.name ?? "a horse"}, ${raceCard(p.card ?? 0)[r.winner ?? 0]?.name ?? "?"} won`
