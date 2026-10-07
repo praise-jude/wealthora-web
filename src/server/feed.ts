@@ -180,6 +180,8 @@ export async function apiGetExtra<T>(path: string): Promise<T[] | null> {
   }
 }
 type Call = <T>(path: string) => Promise<T[]>;
+/** Most API calls in one sync, under API-Football's per-minute limit. */
+const PER_SYNC = 9;
 type Imported = FixtureRow & { ext_id?: string | null; odds_at?: string | null };
 
 export type SyncResult = { ran: boolean; summary: string; error?: string };
@@ -206,10 +208,16 @@ export async function syncFeed(opts: { force?: boolean; audit?: AuditFn; now?: n
   }
   const today = new Date(now + 3_600_000).toISOString().slice(0, 10);
   const used = { n: state.day === today ? state.requests : 0 };
+  // API-Football also limits requests per minute (about 10 on the free plan): one sync makes at most PER_SYNC calls, and a
+  // "too many requests" answer pauses the sync until the next one instead of failing it. Syncs run every 10 minutes.
+  let thisRun = 0;
   const call: Call = async <T,>(path: string): Promise<T[]> => {
     if (used.n >= syncBudget(cfg)) throw new Budget(`Daily request limit for syncing (${syncBudget(cfg)} of ${cfg.dailyRequests}) reached; the feed carries on tomorrow.`);
+    if (thisRun >= PER_SYNC) throw new Budget("The rest carries on in the next sync (API-Football allows only a few requests a minute).");
     used.n++;
+    thisRun++;
     const res = await fetch(API() + path, { headers: { "x-apisports-key": KEY() }, signal: AbortSignal.timeout(20_000) });
+    if (res.status === 429) throw new Budget("API-Football asked to slow down; the rest carries on in the next sync.");
     if (!res.ok) throw new Error(`API-Football answered ${res.status} on ${path.split("?")[0]}`);
     const body = (await res.json()) as { response?: T[]; errors?: unknown };
     const errors = body.errors && typeof body.errors === "object" ? Object.values(body.errors as Record<string, string>) : [];
