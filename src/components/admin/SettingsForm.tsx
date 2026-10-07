@@ -93,8 +93,9 @@ export function SettingsForm({ values }: { values: Settings }) {
           <span>
             <strong>Real-money virtual games.</strong>
             <span className="block text-xs text-muted">
-              On (and Real-money betting on): Virtual Football stakes come from the Funding wallet and winnings are paid into it. Off: Virtual Football is play money. Its results come
-              from the site&apos;s own random-number system, which has not been tested by a certification lab; regulators usually require that for real-money virtual games.
+              On (and Real-money betting on): Virtual Football, Rocket, Mines, Plinko, Dice and Wheel are open, with stakes from the Funding wallet and winnings paid into it. Off:
+              the games are closed. Their results come from the site&apos;s own random-number system, which has not been tested by a certification lab; regulators usually require
+              that for real-money games.
             </span>
           </span>
         </label>
