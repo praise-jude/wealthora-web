@@ -14,6 +14,7 @@ import { finishSpecials } from "./specials";
 import { sweepDuels } from "./duels";
 import { sweepBills } from "./bills";
 import { settleFantasy } from "./fantasy";
+import { sendWeeklyReports } from "./betreport";
 import { lotto90 } from "./keno80";
 import { danfo, jet, settleEnded as settleRocket } from "./crash";
 import { scanFraudDaily } from "./fraudrun";
@@ -54,6 +55,7 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
     await step("duels", () => sweepDuels());
     await step("bills", () => sweepBills());
     await step("fantasy", () => settleFantasy());
+    await step("weeklyReports", () => sendWeeklyReports());
     await step("groups", () => sweepGroups({ limits: betLimits(cfg), boost: cfg.accaBoost, boostTop: cfg.accaBoostTop }));
     await step("cashback", () => payCashbacks(cfg.freeBetMinOdds, cfg.freeBetDays));
     await step("savings", () => sweepAllSavings({ minWithdrawal: cfg.minWithdrawal, threshold: cfg.withdrawalThreshold, turnoverPct: cfg.withdrawTurnoverPct }));
