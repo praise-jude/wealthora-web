@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireAdmin, requireUser } from "@/server/auth";
+import { isAdminRole } from "@/server/rbac";
 import { askAssistant, testAssistant, type AssistantReply } from "@/server/assistant";
 import { createGroup, joinGroup, ownerAction, type GroupRules } from "@/server/groups";
 import { getLang } from "@/server/lang";
@@ -106,7 +107,7 @@ export async function askAction(question: string): Promise<AssistantReply> {
   const user = await requireUser();
   const cfg = await getSettings();
   if (!cfg.aiDailyQuestions) return { ok: false, error: "The assistant isn't switched on." };
-  return askAssistant(user.id, user.name.split(" ")[0] ?? "", String(question ?? ""), await getLang(), cfg.aiDailyQuestions);
+  return askAssistant(user.id, user.name.split(" ")[0] ?? "", String(question ?? ""), await getLang(), cfg.aiDailyQuestions, isAdminRole(user.role));
 }
 
 /** Admin → System Health: send the connected AI one test question. */

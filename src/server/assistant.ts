@@ -151,7 +151,8 @@ async function recentForm(userId: string): Promise<{ staked: number; returned: n
   return { staked: Number(x?.staked ?? 0), returned: Number(x?.returned ?? 0), bets: Number(x?.bets ?? 0) };
 }
 
-export async function askAssistant(userId: string, firstName: string, question: string, lang: string, dailyLimit: number): Promise<AssistantReply> {
+/** `showErrors`: admins see the AI provider's real error instead of "busy" (to fix keys and limits). */
+export async function askAssistant(userId: string, firstName: string, question: string, lang: string, dailyLimit: number, showErrors = false): Promise<AssistantReply> {
   const p = provider();
   if (!p) return { ok: false, error: "The assistant isn't switched on yet." };
   // Free AI tiers may learn from what they are sent, so they get nothing personal.
@@ -163,10 +164,11 @@ export async function askAssistant(userId: string, firstName: string, question: 
   const rg = await getRg(userId);
 
   // The open pre-match fixtures, numbered, with the main prices. Picks come back as "number:market:outcome".
-  const fixtures = (await listOpenFixtures()).filter((f) => !f.live).slice(0, 60);
+  // Free AI plans cap how much text one request can carry, so they get fewer matches (soonest first) in a short form.
+  const fixtures = (await listOpenFixtures()).filter((f) => !f.live).slice(0, p === "claude" ? 60 : 25);
   const lines = fixtures.map((f, i) => {
     const prices = MARKETS.flatMap(([m, outs]) => outs.filter((o) => f.prices[`${m}:${o}`]?.status === "open").map((o) => `${m}:${o}=${formatOdds(f.prices[`${m}:${o}`]!.odds)}`));
-    return `${i + 1}. ${f.home} v ${f.away} (${f.sport}, ${f.league}, ${new Date(f.startsAt).toLocaleString("en-GB", { timeZone: "Africa/Lagos", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}) ${prices.join(" ")}`;
+    return `${i + 1}. ${f.home} v ${f.away} (${f.league}, ${new Date(f.startsAt).toLocaleString("en-GB", { timeZone: "Africa/Lagos", weekday: "short", hour: "2-digit", minute: "2-digit" })}) ${prices.join(" ")}`;
   });
   const form = await recentForm(userId);
   const history = await chatHistory(userId, 4);
@@ -197,8 +199,14 @@ export async function askAssistant(userId: string, firstName: string, question: 
     ...history.flatMap((h): Turn[] => [{ role: "user", content: h.q }, { role: "assistant", content: JSON.stringify({ reply: h.a, picks: [] }) }]),
     { role: "user", content: q },
   ];
-  const out = await complete(p, system.split("\n").filter((l, i, all) => l !== "" || all[i - 1] !== "").join("\n"), messages);
-  if ("error" in out) return { ok: false, error: "The assistant is busy. Please try again in a minute." };
+  const tidy = (t: string) => t.split("\n").filter((l, i, all) => l !== "" || all[i - 1] !== "").join("\n");
+  let out = await complete(p, tidy(system), messages);
+  // Too big for a free plan's per-request or per-minute limit: try again with only the 8 soonest matches and no history.
+  if ("error" in out && /too large|tokens per minute|TPM|context|request.*large|rate.?limit|413/i.test(out.error)) {
+    const fewer = `${system.slice(0, system.indexOf("Matches open for betting"))}Matches open for betting (Nigeria time):\n${lines.slice(0, 8).join("\n") || "(none right now)"}`;
+    out = await complete(p, tidy(fewer), [{ role: "user", content: q }]);
+  }
+  if ("error" in out) return { ok: false, error: showErrors ? `Admin only: ${out.error}` : "The assistant is busy. Please try again in a minute." };
   const text = out.text;
 
   let reply = text.trim();

@@ -119,6 +119,11 @@ async function probeHealth(): Promise<AdminOverview["health"]> {
     { name: "Secrets key", value: process.env.SECRETS_KEY ? "Set" : "Not set (optional)", state: "ok" },
     { name: "Sports data feed", value: process.env.SPORTS_FEED_KEY ? "Connected" : "Off (optional)", state: "ok" },
     { name: "USSD betting", value: process.env.USSD_SECRET ? "On" : "Off (optional)", state: "ok" },
+    {
+      name: "AI assistant",
+      value: process.env.ANTHROPIC_API_KEY ? "Claude" : process.env.GEMINI_API_KEY ? "Gemini" : process.env.GROQ_API_KEY ? "Groq (test in System Health)" : "Off (optional)",
+      state: "ok",
+    },
     { name: "Automatic ID checks", value: process.env.DOJAH_APP_ID && process.env.DOJAH_SECRET_KEY ? "Connected (Dojah)" : "Off (optional)", state: "ok" },
     { name: "Queue", value: "Inline", state: "ok" },
     webhooks,

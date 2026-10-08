@@ -85,7 +85,12 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
           </ul>
         </Card>
         <Card className="flex flex-col gap-2.5 p-5">
-          <CardTitle>System health</CardTitle>
+          <div className="flex items-center justify-between gap-2">
+            <CardTitle>System health</CardTitle>
+            <Link href="/admin/system-health" prefetch={false} className="text-[13px] font-semibold">
+              Open System Health / test the AI →
+            </Link>
+          </div>
           <SystemHealthGrid items={o.health} />
         </Card>
       </div>
