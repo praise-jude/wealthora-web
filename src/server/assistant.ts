@@ -2,8 +2,12 @@
  * "Ask Wealthora": a betting assistant members can ask in English, Pidgin, Yorùbá, Hausa or Igbo. It sees the matches open for
  * betting (with odds) and the member's own recent results, explains odds and markets, and can suggest picks, which the member
  * loads into their slip with one tap (the member always decides and places the bet). It never promises wins, and it steers members
- * who are chasing losses towards a break and their limits. Uses the Claude API (ANTHROPIC_API_KEY); members get a daily number of
- * questions (Admin → Settings).
+ * who are chasing losses towards a break and their limits. Members get a daily number of questions (Admin → Settings).
+ *
+ * Works with whichever AI key is set in the environment, in this order:
+ *   ANTHROPIC_API_KEY (Claude, paid)  ·  GEMINI_API_KEY (Google Gemini Flash, free tier)  ·  GROQ_API_KEY (Llama on Groq, free tier)
+ * On the free tiers the provider may use what is sent to improve its products, so nothing personal is sent then: no name and no
+ * betting history, only the question, the language and the list of matches.
  *
  * Plain TypeScript with explicit .ts imports so it also runs from Node scripts and tests.
  */
@@ -13,8 +17,61 @@ import { getRg } from "./rg.ts";
 import { sql } from "./sql.ts";
 import { formatOdds, pickLabel } from "../lib/betting.ts";
 
-const MODEL = process.env.ASSISTANT_MODEL || "claude-haiku-4-5-20251001";
-export const assistantReady = () => Boolean(process.env.ANTHROPIC_API_KEY);
+type Provider = "claude" | "gemini" | "groq";
+const provider = (): Provider | null =>
+  process.env.ANTHROPIC_API_KEY ? "claude" : process.env.GEMINI_API_KEY ? "gemini" : process.env.GROQ_API_KEY ? "groq" : null;
+const MODELS: Record<Provider, string> = {
+  claude: process.env.ASSISTANT_MODEL || "claude-haiku-4-5-20251001",
+  gemini: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+  groq: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
+};
+export const assistantReady = () => provider() !== null;
+
+type Turn = { role: "user" | "assistant"; content: string };
+/** Ask the configured AI. Returns its text, or null when it failed. */
+async function complete(p: Provider, system: string, messages: Turn[]): Promise<string | null> {
+  const timeout = AbortSignal.timeout(30_000);
+  try {
+    if (p === "claude") {
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": process.env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify({ model: MODELS.claude, max_tokens: 700, system, messages }),
+        signal: timeout,
+      });
+      const data = (await res.json()) as { content?: { type: string; text?: string }[]; error?: { message?: string } };
+      if (!res.ok) return (console.error("[assistant] Claude error", res.status, data.error?.message), null);
+      return data.content?.find((c) => c.type === "text")?.text ?? "";
+    }
+    if (p === "gemini") {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODELS.gemini}:generateContent`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: system }] },
+          contents: messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
+          generationConfig: { maxOutputTokens: 1200, temperature: 0.6, responseMimeType: "application/json" },
+        }),
+        signal: timeout,
+      });
+      const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[]; error?: { message?: string } };
+      if (!res.ok) return (console.error("[assistant] Gemini error", res.status, data.error?.message), null);
+      return data.candidates?.[0]?.content?.parts?.map((x) => x.text ?? "").join("") ?? "";
+    }
+    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: { "content-type": "application/json", Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
+      body: JSON.stringify({ model: MODELS.groq, max_tokens: 700, temperature: 0.6, response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, ...messages] }),
+      signal: timeout,
+    });
+    const data = (await res.json()) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
+    if (!res.ok) return (console.error("[assistant] Groq error", res.status, data.error?.message), null);
+    return data.choices?.[0]?.message?.content ?? "";
+  } catch (e) {
+    console.error("[assistant] request failed", e);
+    return null;
+  }
+}
 const LANG_NAME: Record<string, string> = { en: "English", pcm: "Nigerian Pidgin", yo: "Yorùbá", ha: "Hausa", ig: "Igbo" };
 /** Markets shown to the assistant, in this order (keeps the prompt short). */
 const MARKETS: [string, string[]][] = [["1x2", ["home", "draw", "away"]], ["ou25", ["over", "under"]], ["btts", ["yes", "no"]], ["dc", ["1x", "x2", "12"]], ["ml", ["home", "away"]]];
@@ -44,7 +101,10 @@ async function recentForm(userId: string): Promise<{ staked: number; returned: n
 }
 
 export async function askAssistant(userId: string, firstName: string, question: string, lang: string, dailyLimit: number): Promise<AssistantReply> {
-  if (!assistantReady()) return { ok: false, error: "The assistant isn't switched on yet." };
+  const p = provider();
+  if (!p) return { ok: false, error: "The assistant isn't switched on yet." };
+  // Free AI tiers may learn from what they are sent, so they get nothing personal.
+  const personal = p === "claude";
   const q = question.trim().replace(/\s+/g, " ").slice(0, 500);
   if (q.length < 2) return { ok: false, error: "Type a question." };
   const used = await questionsToday(userId);
@@ -61,7 +121,7 @@ export async function askAssistant(userId: string, firstName: string, question: 
   const history = await chatHistory(userId, 4);
 
   const system = [
-    `You are "Ask Wealthora", the betting assistant of Wealthora Bet, a licensed Nigerian sportsbook. You are talking to ${firstName || "a member"}.`,
+    `You are "Ask Wealthora", the betting assistant of Wealthora Bet, a licensed Nigerian sportsbook. You are talking to ${personal && firstName ? firstName : "a member"}.`,
     `Always answer in ${LANG_NAME[lang] ?? "English"} (if they write in another language, answer in theirs). Be friendly, short (under 120 words) and plain.`,
     "You can explain odds, markets and bet types (Single, Accumulator, Flexi Cut, System, Bet Builder, cash out, booking codes, group tickets, Win & Save), and suggest picks from the list of matches below.",
     "Rules you must follow:",
@@ -70,7 +130,11 @@ export async function askAssistant(userId: string, firstName: string, question: 
     "- Never encourage borrowing, chasing losses or staking more to win money back. If the member seems upset, is chasing, or has lost a lot recently, gently suggest a break and the Safer Gambling page (deposit and loss limits, time out).",
     "- Never ask for passwords, PINs or card details. Don't discuss anything unrelated to betting on this site; politely steer back.",
     `- The member is ${rg.excluded ? "ON A BREAK FROM BETTING: do not suggest any picks; kindly remind them their break is active." : "allowed to bet."}`,
-    `Member's last 7 days (real money): ${form.bets} bets, staked ₦${(form.staked / 100).toLocaleString("en-US")}, returned ₦${(form.returned / 100).toLocaleString("en-US")}.`,
+    personal
+      ? `Member's last 7 days (real money): ${form.bets} bets, staked ₦${(form.staked / 100).toLocaleString("en-US")}, returned ₦${(form.returned / 100).toLocaleString("en-US")}.`
+      : form.staked > 0 && form.returned < form.staked / 2 && form.bets >= 10
+        ? "Note: this member has been betting a lot recently and losing more than they win; gently mention taking a break and setting limits."
+        : "",
     'Reply with JSON only, no other text: {"reply": "<your answer>", "picks": ["<match number>:<market>:<outcome>", ...]}. Use "picks": [] when not suggesting picks.',
     "Markets: 1x2 (home/draw/away), ou25 (over/under 2.5 goals), btts (yes/no both teams score), dc (1x/x2/12 double chance), ml (home/away winner).",
     "",
@@ -78,28 +142,12 @@ export async function askAssistant(userId: string, firstName: string, question: 
     lines.length ? lines.join("\n") : "(none right now)",
   ].join("\n");
 
-  const messages = [
-    ...history.flatMap((h) => [{ role: "user", content: h.q }, { role: "assistant", content: JSON.stringify({ reply: h.a, picks: [] }) }]),
+  const messages: Turn[] = [
+    ...history.flatMap((h): Turn[] => [{ role: "user", content: h.q }, { role: "assistant", content: JSON.stringify({ reply: h.a, picks: [] }) }]),
     { role: "user", content: q },
   ];
-  let text = "";
-  try {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-api-key": process.env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: MODEL, max_tokens: 700, system, messages }),
-      signal: AbortSignal.timeout(30_000),
-    });
-    const data = (await res.json()) as { content?: { type: string; text?: string }[]; error?: { message?: string } };
-    if (!res.ok) {
-      console.error("[assistant] API error", res.status, data.error?.message);
-      return { ok: false, error: "The assistant is busy. Please try again in a minute." };
-    }
-    text = data.content?.find((c) => c.type === "text")?.text ?? "";
-  } catch (e) {
-    console.error("[assistant] request failed", e);
-    return { ok: false, error: "The assistant is busy. Please try again in a minute." };
-  }
+  const text = await complete(p, system.split("\n").filter((l, i, all) => l !== "" || all[i - 1] !== "").join("\n"), messages);
+  if (text === null) return { ok: false, error: "The assistant is busy. Please try again in a minute." };
 
   let reply = text.trim();
   let raw: string[] = [];
