@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireAdmin, requireUser } from "@/server/auth";
-import { askAssistant, type AssistantReply } from "@/server/assistant";
+import { askAssistant, testAssistant, type AssistantReply } from "@/server/assistant";
 import { createGroup, joinGroup, ownerAction, type GroupRules } from "@/server/groups";
 import { getLang } from "@/server/lang";
 import { chatMessages, moderateChat, postChat, shareBetInChat, type ChatMsg } from "@/server/matchchat";
@@ -107,6 +107,12 @@ export async function askAction(question: string): Promise<AssistantReply> {
   const cfg = await getSettings();
   if (!cfg.aiDailyQuestions) return { ok: false, error: "The assistant isn't switched on." };
   return askAssistant(user.id, user.name.split(" ")[0] ?? "", String(question ?? ""), await getLang(), cfg.aiDailyQuestions);
+}
+
+/** Admin → System Health: send the connected AI one test question. */
+export async function testAssistantAction() {
+  await requireAdmin("health.read");
+  return testAssistant();
 }
 
 // ---------- Watch-party chat ----------

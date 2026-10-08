@@ -28,8 +28,8 @@ const MODELS: Record<Provider, string> = {
 export const assistantReady = () => provider() !== null;
 
 type Turn = { role: "user" | "assistant"; content: string };
-/** Ask the configured AI. Returns its text, or null when it failed. */
-async function complete(p: Provider, system: string, messages: Turn[]): Promise<string | null> {
+/** Ask the configured AI. Returns its text, or what went wrong. */
+async function complete(p: Provider, system: string, messages: Turn[]): Promise<{ text: string } | { error: string }> {
   const timeout = AbortSignal.timeout(30_000);
   try {
     if (p === "claude") {
@@ -40,8 +40,8 @@ async function complete(p: Provider, system: string, messages: Turn[]): Promise<
         signal: timeout,
       });
       const data = (await res.json()) as { content?: { type: string; text?: string }[]; error?: { message?: string } };
-      if (!res.ok) return (console.error("[assistant] Claude error", res.status, data.error?.message), null);
-      return data.content?.find((c) => c.type === "text")?.text ?? "";
+      if (!res.ok) return (console.error("[assistant] Claude error", res.status, data.error?.message), { error: `Claude said: ${data.error?.message ?? res.status}` });
+      return { text: data.content?.find((c) => c.type === "text")?.text ?? "" };
     }
     if (p === "gemini") {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODELS.gemini}:generateContent`, {
@@ -55,8 +55,8 @@ async function complete(p: Provider, system: string, messages: Turn[]): Promise<
         signal: timeout,
       });
       const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[]; error?: { message?: string } };
-      if (!res.ok) return (console.error("[assistant] Gemini error", res.status, data.error?.message), null);
-      return data.candidates?.[0]?.content?.parts?.map((x) => x.text ?? "").join("") ?? "";
+      if (!res.ok) return (console.error("[assistant] Gemini error", res.status, data.error?.message), { error: `Gemini said: ${data.error?.message ?? res.status}` });
+      return { text: data.candidates?.[0]?.content?.parts?.map((x) => x.text ?? "").join("") ?? "" };
     }
     const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
@@ -65,12 +65,35 @@ async function complete(p: Provider, system: string, messages: Turn[]): Promise<
       signal: timeout,
     });
     const data = (await res.json()) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
-    if (!res.ok) return (console.error("[assistant] Groq error", res.status, data.error?.message), null);
-    return data.choices?.[0]?.message?.content ?? "";
+    if (!res.ok) return (console.error("[assistant] Groq error", res.status, data.error?.message), { error: `Groq said: ${data.error?.message ?? res.status}` });
+    return { text: data.choices?.[0]?.message?.content ?? "" };
   } catch (e) {
     console.error("[assistant] request failed", e);
-    return null;
+    return { error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/** Which AI is connected (for Admin → System Health). */
+export const assistantStatus = () => {
+  const p = provider();
+  return { provider: p, model: p ? MODELS[p] : null, keys: { claude: Boolean(process.env.ANTHROPIC_API_KEY), gemini: Boolean(process.env.GEMINI_API_KEY), groq: Boolean(process.env.GROQ_API_KEY) } };
+};
+
+/** Send one short test question to the connected AI. */
+export async function testAssistant(): Promise<{ ok: true; provider: string; ms: number; reply: string } | { ok: false; error: string }> {
+  const p = provider();
+  if (!p) return { ok: false, error: "No AI key is set. Add GEMINI_API_KEY (or GROQ_API_KEY / ANTHROPIC_API_KEY) in Vercel, then redeploy." };
+  const t0 = Date.now();
+  const r = await complete(p, 'You are a test. Reply with JSON only: {"reply": "<one short friendly sentence in Nigerian Pidgin saying the assistant is working>", "picks": []}', [{ role: "user", content: "Are you working?" }]);
+  if ("error" in r) return { ok: false, error: r.error };
+  let reply = r.text.trim();
+  try {
+    const j = JSON.parse(/\{[\s\S]*\}/.exec(reply)?.[0] ?? "") as { reply?: string };
+    if (j.reply) reply = j.reply;
+  } catch {
+    /* show the raw text */
+  }
+  return { ok: true, provider: `${p} (${MODELS[p]})`, ms: Date.now() - t0, reply: reply.slice(0, 300) };
 }
 const LANG_NAME: Record<string, string> = { en: "English", pcm: "Nigerian Pidgin", yo: "Yorùbá", ha: "Hausa", ig: "Igbo" };
 /** Markets shown to the assistant, in this order (keeps the prompt short). */
@@ -146,8 +169,9 @@ export async function askAssistant(userId: string, firstName: string, question: 
     ...history.flatMap((h): Turn[] => [{ role: "user", content: h.q }, { role: "assistant", content: JSON.stringify({ reply: h.a, picks: [] }) }]),
     { role: "user", content: q },
   ];
-  const text = await complete(p, system.split("\n").filter((l, i, all) => l !== "" || all[i - 1] !== "").join("\n"), messages);
-  if (text === null) return { ok: false, error: "The assistant is busy. Please try again in a minute." };
+  const out = await complete(p, system.split("\n").filter((l, i, all) => l !== "" || all[i - 1] !== "").join("\n"), messages);
+  if ("error" in out) return { ok: false, error: "The assistant is busy. Please try again in a minute." };
+  const text = out.text;
 
   let reply = text.trim();
   let raw: string[] = [];
