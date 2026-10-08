@@ -230,14 +230,22 @@ export async function syncFeed(opts: { force?: boolean; audit?: AuditFn; now?: n
   let error: string | null = null;
   let lastImport = state.lastImport;
   try {
-    if (started.length) await results(started, cfg, call, opts.audit, notes);
+    // Results first, but a problem there must not stop new matches and odds from coming in.
+    if (started.length) {
+      try {
+        await results(started, cfg, call, opts.audit, notes);
+      } catch (e) {
+        if (e instanceof Budget) throw e;
+        error = `Results: ${e instanceof Error ? e.message : String(e)}`;
+      }
+    }
     if (cfg.autoImport && cfg.leagues.length > 0 && (opts.force || !lastImport || now - new Date(lastImport).getTime() > 6 * 3_600_000)) {
       await importFixtures(cfg, call, notes, now);
       lastImport = new Date(now).toISOString();
     }
     await refreshOdds(cfg, call, opts.audit, notes, now);
   } catch (e) {
-    error = e instanceof Budget ? null : e instanceof Error ? e.message : String(e);
+    error = e instanceof Budget ? error : e instanceof Error ? e.message : String(e);
     if (e instanceof Budget) notes.push(e.message);
   } finally {
     const next: FeedState = { day: today, requests: used.n, lastRun: new Date(now).toISOString(), lastImport, summary: (notes.join(" ") || "Nothing new.").slice(0, 220), error: error?.slice(0, 140) ?? null };
@@ -253,9 +261,23 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 async function results(started: Row<Imported>[], cfg: FeedConfig, call: Call, audit: AuditFn | undefined, notes: string[]) {
   let settled = 0, cancelled = 0, scores = 0, liveUpdated = 0;
-  for (let i = 0; i < started.length; i += 20) {
-    const batch = started.slice(i, i + 20);
-    const data = await call<ApiFixture>(`/fixtures?ids=${batch.map(extNum).join("-")}`);
+  // One request per match day (Nigeria time) covers all of that day's matches. (Asking for several matches by id isn't allowed
+  // on the free API-Football plan.)
+  const byDay = new Map<string, Row<Imported>[]>();
+  for (const f of started) {
+    const day = new Date(new Date(f.starts_at).getTime() + 3_600_000).toISOString().slice(0, 10);
+    byDay.set(day, [...(byDay.get(day) ?? []), f]);
+  }
+  for (const [day, batch] of byDay) {
+    let data: ApiFixture[];
+    try {
+      data = await call<ApiFixture>(`/fixtures?date=${day}&timezone=Africa/Lagos`);
+    } catch (e) {
+      // e.g. a day the free plan can't look up any more: note it and carry on with the other days.
+      if (e instanceof Budget) throw e;
+      notes.push(`Results for ${day}: ${e instanceof Error ? e.message : String(e)} (${batch.length} match${batch.length === 1 ? "" : "es"} - settle or cancel by hand in Admin → Fixtures).`);
+      continue;
+    }
     for (const api of data) {
       const f = batch.find((b) => extNum(b) === api.fixture.id);
       if (!f) continue;
