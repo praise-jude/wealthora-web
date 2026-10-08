@@ -1,0 +1,44 @@
+/**
+ * Every game an admin can switch off or give its own stake limit (Admin → Games → Game controls). The key is the last part of the
+ * game's address (/dashboard/rocket → "rocket", /dashboard/racing/dogs → "dogs"), so pages, bets and the Games hub share it.
+ */
+export const GAMES: { key: string; name: string; group: "Live and crash" | "Draws" | "Casino" | "Virtual sports" }[] = [
+  { key: "rocket", name: "Rocket", group: "Live and crash" },
+  { key: "jet", name: "Jet", group: "Live and crash" },
+  { key: "livewheel", name: "Live Wheel", group: "Live and crash" },
+  { key: "keno80", name: "Keno 80", group: "Draws" },
+  { key: "lotto90", name: "Lotto 5/90", group: "Draws" },
+  { key: "lucky6", name: "Lucky 6", group: "Draws" },
+  { key: "mines", name: "Mines", group: "Casino" },
+  { key: "penalty", name: "Penalty Shootout", group: "Casino" },
+  { key: "scratch", name: "Scratch Card", group: "Casino" },
+  { key: "poker", name: "Video Poker", group: "Casino" },
+  { key: "dragon", name: "Dragon Tiger", group: "Casino" },
+  { key: "baccarat", name: "Baccarat", group: "Casino" },
+  { key: "blackjack", name: "Blackjack", group: "Casino" },
+  { key: "roulette", name: "Roulette", group: "Casino" },
+  { key: "hilo", name: "Hi-Lo", group: "Casino" },
+  { key: "race", name: "Horse Racing (instant)", group: "Casino" },
+  { key: "slots", name: "Slots", group: "Casino" },
+  { key: "keno", name: "Keno (instant)", group: "Casino" },
+  { key: "plinko", name: "Plinko", group: "Casino" },
+  { key: "dice", name: "Dice", group: "Casino" },
+  { key: "wheel", name: "Wheel", group: "Casino" },
+  { key: "coin", name: "Heads or Tails", group: "Casino" },
+  { key: "virtual", name: "Virtual Football", group: "Virtual sports" },
+  { key: "instant", name: "Instant Virtuals", group: "Virtual sports" },
+  { key: "cup", name: "Virtual Nations Cup", group: "Virtual sports" },
+  { key: "dogs", name: "Virtual Greyhounds", group: "Virtual sports" },
+  { key: "horses", name: "Virtual Horse Racing", group: "Virtual sports" },
+  { key: "tennis", name: "Virtual Tennis", group: "Virtual sports" },
+  { key: "boxing", name: "Virtual Boxing", group: "Virtual sports" },
+  { key: "basketball", name: "Virtual Basketball", group: "Virtual sports" },
+];
+export const GAME_KEYS = new Set(GAMES.map((g) => g.key));
+export const gameName = (key: string) => GAMES.find((g) => g.key === key)?.name ?? key;
+
+/** One game's controls: switched off, and its own most-per-bet in kobo (null = the site's maximum stake). */
+export type GameControl = { off: boolean; max: number | null };
+export type GameControls = Record<string, GameControl>;
+/** The game key for a page address ("/dashboard/games/keno80" → "keno80"). */
+export const gameKeyOf = (href: string) => href.split("/").filter(Boolean).pop() ?? "";

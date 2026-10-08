@@ -10,6 +10,7 @@ import { betBalance } from "@/server/betting";
 import { lwHistory, lwResult, myLw, settleLw } from "@/server/livewheel";
 import { getRg } from "@/server/rg";
 import { betLimits, getSettings } from "@/server/settings";
+import { gameOff } from "@/server/gamecontrols";
 
 export const metadata: Metadata = { title: "Live Wheel" };
 export const dynamic = "force-dynamic";
@@ -17,6 +18,8 @@ export const dynamic = "force-dynamic";
 export default async function LiveWheelPage() {
   const user = await requireUser();
   const cfg = await getSettings();
+  // Switched off in Admin → Games → Game controls.
+  if (await gameOff("livewheel")) redirect("/dashboard/games?closed=livewheel");
   if (!cfg.realBetting || !cfg.virtualReal) redirect("/dashboard/games");
   const now = clockNow();
   await settleLw(now);

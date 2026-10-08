@@ -11,6 +11,7 @@ import { betBalance } from "@/server/betting";
 import { boardMatches, myInstant, nextBoard } from "@/server/instant";
 import { getRg } from "@/server/rg";
 import { betLimits, getSettings } from "@/server/settings";
+import { gameOff } from "@/server/gamecontrols";
 
 export const metadata: Metadata = { title: "Instant Virtuals" };
 export const dynamic = "force-dynamic";
@@ -19,6 +20,8 @@ const money = (kobo: number) => formatMoney(kobo / 100, "NGN", 2);
 export default async function InstantPage() {
   const user = await requireUser();
   const cfg = await getSettings();
+  // Switched off in Admin → Games → Game controls.
+  if (await gameOff("instant")) redirect("/dashboard/games?closed=instant");
   if (!cfg.realBetting || !cfg.virtualReal) redirect("/dashboard/games");
   const [board, balance, rg, tickets] = await Promise.all([nextBoard(user.id), betBalance(user.id, "real"), getRg(user.id), myInstant(user.id)]);
   const limits = betLimits(cfg);

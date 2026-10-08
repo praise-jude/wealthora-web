@@ -10,6 +10,7 @@ import { betBalance } from "@/server/betting";
 import { k80Balls, myK80, settleK80 } from "@/server/keno80";
 import { getRg } from "@/server/rg";
 import { betLimits, getSettings } from "@/server/settings";
+import { gameOff } from "@/server/gamecontrols";
 
 export const metadata: Metadata = { title: "Keno 80" };
 export const dynamic = "force-dynamic";
@@ -17,6 +18,8 @@ export const dynamic = "force-dynamic";
 export default async function Keno80Page() {
   const user = await requireUser();
   const cfg = await getSettings();
+  // Switched off in Admin → Games → Game controls.
+  if (await gameOff("keno80")) redirect("/dashboard/games?closed=keno80");
   if (!cfg.realBetting || !cfg.virtualReal) redirect("/dashboard/games");
   const now = clockNow();
   const limits = betLimits(cfg);

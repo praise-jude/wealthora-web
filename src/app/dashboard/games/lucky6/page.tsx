@@ -10,6 +10,7 @@ import { betBalance } from "@/server/betting";
 import { lottoBalls, myLotto, settleLotto } from "@/server/lotto";
 import { getRg } from "@/server/rg";
 import { betLimits, getSettings } from "@/server/settings";
+import { gameOff } from "@/server/gamecontrols";
 
 export const metadata: Metadata = { title: "Lucky 6" };
 export const dynamic = "force-dynamic";
@@ -17,6 +18,8 @@ export const dynamic = "force-dynamic";
 export default async function Lucky6Page() {
   const user = await requireUser();
   const cfg = await getSettings();
+  // Switched off in Admin → Games → Game controls.
+  if (await gameOff("lucky6")) redirect("/dashboard/games?closed=lucky6");
   if (!cfg.realBetting || !cfg.virtualReal) redirect("/dashboard/games");
   const now = clockNow();
   const limits = betLimits(cfg);

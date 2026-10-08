@@ -5,6 +5,7 @@ import { clientIp, requireUser } from "@/server/auth";
 import { betBalance } from "@/server/betting";
 import { cashOutCrash, crashState, jet, placeCrashBet, type CrashState } from "@/server/crash";
 import { betLimits, getSettings } from "@/server/settings";
+import { gameBlock } from "@/server/gamecontrols";
 
 export type CrashActionState = { error?: string; success?: string } | undefined;
 
@@ -37,6 +38,8 @@ export async function crashBetAction(stakeText: string, autoText: string, game: 
   const autoRaw = String(autoText ?? "").replace(/[\sx×]/gi, "");
   const auto = autoRaw === "" ? null : Math.round(Number(autoRaw) * 100);
   if (auto !== null && !Number.isFinite(auto)) return { error: "Auto cash-out must be a number, like 2.00." };
+  const closed = await gameBlock(game, Math.round(naira * 100));
+  if (closed) return { error: closed };
   const ip = await clientIp();
   const r = await engine(game).placeCrashBet(user.id, Math.round(naira * 100), auto, betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
   return r.ok ? { success: r.message } : { error: r.error };

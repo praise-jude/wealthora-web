@@ -18,6 +18,7 @@ import { lottoBalls, myLotto, placeLotto, settleLotto, type LottoResult, type Lo
 import { lottoDrawFor } from "@/lib/games";
 import { cashOutMines, INSTANT, playInstant, revealMine, startMines, type GameResult, type InstantGame, type MinesResult } from "@/server/games";
 import { betLimits, getSettings } from "@/server/settings";
+import { gameBlock } from "@/server/gamecontrols";
 
 /** The games run on real money only, while Real-money betting and Real-money virtual games are both on. */
 async function open() {
@@ -47,6 +48,8 @@ export async function playGameAction(game: string, stakeText: string, params: Pa
   if (!INSTANT.includes(game as InstantGame)) return { ok: false, error: "Unknown game." };
   const stake = kobo(stakeText);
   if (!stake) return { ok: false, error: "Enter your stake." };
+  const closed = await gameBlock(game, stake);
+  if (closed) return { ok: false, error: closed };
   const ip = await clientIp();
   // Only plain values go through; each game checks its own settings.
   const clean = {
@@ -71,6 +74,8 @@ export async function minesStartAction(stakeText: string, mines: number): Promis
   const stake = kobo(stakeText);
   if (!stake) return { ok: false, error: "Enter your stake." };
   const ip = await clientIp();
+  const closed = await gameBlock("mines", stake);
+  if (closed) return { ok: false, error: closed };
   const r = await startMines(user.id, stake, Number(mines), betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
   return jackpot(r, user.id, stake, r.ok ? r.game.ref : undefined, cfg.jackpotSeed);
 }
@@ -100,6 +105,8 @@ export async function cardStartAction(game: "hilo" | "blackjack" | "penalty" | "
   const stake = kobo(stakeText);
   if (!stake) return { ok: false, error: "Enter your stake." };
   const ip = await clientIp();
+  const closed = await gameBlock(game, stake);
+  if (closed) return { ok: false, error: closed };
   const audit = (action: string, target?: string) => auditOp({ actor: user, action, target, ip });
   const r =
     game === "hilo" ? await startHilo(user.id, stake, betLimits(cfg), audit)
@@ -161,6 +168,8 @@ export async function lottoPlaceAction(picks: number[], stakeText: string): Prom
   const stake = kobo(stakeText);
   if (!stake) return { ok: false, error: "Enter your stake." };
   const ip = await clientIp();
+  const closed = await gameBlock("lucky6", stake);
+  if (closed) return { ok: false, error: closed };
   const r = await placeLotto(user.id, Array.isArray(picks) ? picks.slice(0, 6) : [], stake, betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
   if (r.ok) await jackpot(r, user.id, stake, r.ref, cfg.jackpotSeed);
   return r;
@@ -188,6 +197,8 @@ export async function basketBetAction(round: number, picks: { match: number; out
   if (!stake) return { error: "Enter your stake." };
   if (!Number.isInteger(round) || !Array.isArray(picks) || picks.length > 6) return { error: "Your slip couldn't be read. Refresh and try again." };
   const ip = await clientIp();
+  const closed = await gameBlock("basketball", stake);
+  if (closed) return { error: closed };
   const r = await placeBasketBet(user.id, round, picks.map((p) => ({ match: Number(p.match), outcome: String(p.outcome), odds: Number(p.odds) })), stake, betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
   if (!r.ok) return { error: r.error };
   await jackpot({ ok: true }, user.id, stake, r.ref, cfg.jackpotSeed);
@@ -205,6 +216,8 @@ export async function k80PlaceAction(picks: number[], stakeText: string, game: D
   if (!stake) return { ok: false, error: "Enter your stake." };
   const ip = await clientIp();
   if (!isDrawKey(game)) return OFF;
+  const closed = await gameBlock(game, stake);
+  if (closed) return { ok: false, error: closed };
   const r = await drawEngines[game].place(user.id, Array.isArray(picks) ? picks.slice(0, 10) : [], stake, betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
   if (r.ok) await jackpot(r, user.id, stake, r.ref, cfg.jackpotSeed);
   return r;
@@ -243,6 +256,8 @@ export async function lwPlaceAction(value: number, stakeText: string): Promise<L
   const stake = kobo(stakeText);
   if (!stake) return { ok: false, error: "Enter your stake." };
   const ip = await clientIp();
+  const closed = await gameBlock("livewheel", stake);
+  if (closed) return { ok: false, error: closed };
   const r = await placeLw(user.id, Number(value), stake, betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
   if (r.ok) await jackpot(r, user.id, stake, r.ref, cfg.jackpotSeed);
   return r;
@@ -270,6 +285,8 @@ export async function tennisBetAction(round: number, picks: { match: number; out
   if (!stake) return { error: "Enter your stake." };
   if (!Number.isInteger(round) || !Array.isArray(picks) || picks.length > 4) return { error: "Your slip couldn't be read. Refresh and try again." };
   const ip = await clientIp();
+  const closed = await gameBlock("tennis", stake);
+  if (closed) return { error: closed };
   const r = await placeTennisBet(user.id, round, picks.map((p) => ({ match: Number(p.match), outcome: String(p.outcome), odds: Number(p.odds) })), stake, betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
   if (!r.ok) return { error: r.error };
   await jackpot({ ok: true }, user.id, stake, r.ref, cfg.jackpotSeed);
@@ -287,6 +304,8 @@ export async function boxingBetAction(round: number, picks: { match: number; out
   if (!stake) return { error: "Enter your stake." };
   if (!Number.isInteger(round) || !Array.isArray(picks) || picks.length > 4) return { error: "Your slip couldn't be read. Refresh and try again." };
   const ip = await clientIp();
+  const closed = await gameBlock("boxing", stake);
+  if (closed) return { error: closed };
   const r = await placeBoxingBet(user.id, round, picks.map((p) => ({ match: Number(p.match), outcome: String(p.outcome), odds: Number(p.odds) })), stake, betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
   if (!r.ok) return { error: r.error };
   await jackpot({ ok: true }, user.id, stake, r.ref, cfg.jackpotSeed);
@@ -304,6 +323,8 @@ export async function instantPlayAction(board: number, picks: { match: number; o
   if (!stake) return { ok: false, error: "Enter your stake." };
   if (!Number.isInteger(board) || !Array.isArray(picks) || picks.length > 8) return { ok: false, error: "Your slip couldn't be read. Refresh and try again." };
   const ip = await clientIp();
+  const closed = await gameBlock("instant", stake);
+  if (closed) return { ok: false, error: closed };
   const r = await playInstantVirtual(user.id, board, picks.map((p) => ({ match: Number(p.match), outcome: String(p.outcome), odds: Number(p.odds) })), stake, betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
   if (r.ok) await jackpot({ ok: true }, user.id, stake, r.ref, cfg.jackpotSeed);
   return r;

@@ -14,6 +14,7 @@ import { betBalance } from "@/server/betting";
 import { getRg } from "@/server/rg";
 import { betLimits, getSettings } from "@/server/settings";
 import { myRaceBets, raceResult, settleRaces } from "@/server/vracing";
+import { gameOff } from "@/server/gamecontrols";
 
 export const dynamic = "force-dynamic";
 const money = (kobo: number) => formatMoney(kobo / 100, "NGN", 2);
@@ -30,6 +31,8 @@ export default async function RacingPage({ params }: PageProps<"/dashboard/racin
   const setup = RACE_SETUP[kind];
   const user = await requireUser();
   const cfg = await getSettings();
+  // Switched off in Admin → Games → Game controls.
+  if (await gameOff(kind)) redirect(`/dashboard/games?closed=${kind}`);
   if (!cfg.realBetting || !cfg.virtualReal) redirect("/dashboard/games");
   const now = clockNow();
   await settleRaces(now);

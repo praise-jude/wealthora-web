@@ -10,6 +10,7 @@ import { betBalance } from "@/server/betting";
 import { lotto90 } from "@/server/keno80";
 import { getRg } from "@/server/rg";
 import { betLimits, getSettings } from "@/server/settings";
+import { gameOff } from "@/server/gamecontrols";
 
 export const metadata: Metadata = { title: "Lotto 5/90" };
 export const dynamic = "force-dynamic";
@@ -17,6 +18,8 @@ export const dynamic = "force-dynamic";
 export default async function Lotto90Page() {
   const user = await requireUser();
   const cfg = await getSettings();
+  // Switched off in Admin → Games → Game controls.
+  if (await gameOff("lotto90")) redirect("/dashboard/games?closed=lotto90");
   if (!cfg.realBetting || !cfg.virtualReal) redirect("/dashboard/games");
   const now = clockNow();
   const limits = betLimits(cfg);

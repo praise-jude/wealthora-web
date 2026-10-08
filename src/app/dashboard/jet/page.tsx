@@ -13,6 +13,8 @@ import { betBalance } from "@/server/betting";
 import { jet } from "@/server/crash";
 import { getRg } from "@/server/rg";
 import { betLimits, getSettings } from "@/server/settings";
+import { gameOff } from "@/server/gamecontrols";
+import { redirect } from "next/navigation";
 
 export const metadata: Metadata = { title: "Jet" };
 export const dynamic = "force-dynamic";
@@ -22,6 +24,8 @@ const money = (kobo: number) => formatMoney(kobo / K, "NGN", 2);
 export default async function JetPage() {
   const user = await requireUser();
   const cfg = await getSettings();
+  // Switched off in Admin → Games → Game controls.
+  if (await gameOff("jet")) redirect("/dashboard/games?closed=jet");
   if (!cfg.realBetting || !cfg.virtualReal)
     return (
       <>

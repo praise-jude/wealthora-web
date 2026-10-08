@@ -6,6 +6,7 @@ import { clientIp, requireUser } from "@/server/auth";
 import { betLimits, getSettings } from "@/server/settings";
 import { placeVirtualBet } from "@/server/virtual";
 import { placeCupBet } from "@/server/cup";
+import { gameBlock } from "@/server/gamecontrols";
 
 export type VirtualState = { error?: string; success?: string } | undefined;
 
@@ -17,6 +18,8 @@ export async function placeVirtualBetAction(round: number, picks: { match: numbe
   if (!Number.isInteger(round) || !Array.isArray(picks) || picks.length > 8) return { error: "Your slip couldn't be read. Refresh and try again." };
   const cfg = await getSettings();
   const mode = cfg.realBetting && cfg.virtualReal ? "real" : "demo";
+  const closed = await gameBlock("virtual", Math.round(naira * 100));
+  if (closed) return { error: closed };
   const ip = await clientIp();
   const r = await placeVirtualBet(
     user.id, round,
@@ -37,6 +40,8 @@ export async function placeCupBetAction(round: number, picks: { match: number; o
   if (!Number.isInteger(round) || !Array.isArray(picks) || picks.length > 8) return { error: "Your slip couldn't be read. Refresh and try again." };
   const cfg = await getSettings();
   if (!cfg.realBetting || !cfg.virtualReal) return { error: "The Nations Cup isn't available right now." };
+  const closed = await gameBlock("cup", Math.round(naira * 100));
+  if (closed) return { error: closed };
   const ip = await clientIp();
   const r = await placeCupBet(user.id, round, picks.map((p) => ({ match: Number(p.match), outcome: String(p.outcome), odds: Number(p.odds) })), Math.round(naira * 100), betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
   if (!r.ok) return { error: r.error };

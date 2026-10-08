@@ -13,6 +13,7 @@ import { betBalance } from "@/server/betting";
 import { getRg } from "@/server/rg";
 import { betLimits, getSettings } from "@/server/settings";
 import { myTennisBets, settleTennis, tnResultsFor } from "@/server/vtennis";
+import { gameOff } from "@/server/gamecontrols";
 
 export const metadata: Metadata = { title: "Virtual Tennis" };
 export const dynamic = "force-dynamic";
@@ -21,6 +22,8 @@ const money = (kobo: number) => formatMoney(kobo / 100, "NGN", 2);
 export default async function TennisPage() {
   const user = await requireUser();
   const cfg = await getSettings();
+  // Switched off in Admin → Games → Game controls.
+  if (await gameOff("tennis")) redirect("/dashboard/games?closed=tennis");
   if (!cfg.realBetting || !cfg.virtualReal) redirect("/dashboard/games");
   const now = clockNow();
   await settleTennis(now);

@@ -7,6 +7,7 @@ import { clientIp, requireUser } from "@/server/auth";
 import { jackpotAfterPlay } from "@/server/extras";
 import { betLimits, getSettings } from "@/server/settings";
 import { placeRaceBet } from "@/server/vracing";
+import { gameBlock } from "@/server/gamecontrols";
 
 export async function raceBetAction(kind: string, race: number, runner: number, market: string, odds: number, stakeText: string): Promise<{ error?: string; success?: string }> {
   const user = await requireUser();
@@ -16,6 +17,8 @@ export async function raceBetAction(kind: string, race: number, runner: number, 
   const n = Number(String(stakeText ?? "").replace(/[,\s₦]/g, ""));
   if (!Number.isFinite(n) || n <= 0) return { error: "Enter your stake." };
   const stake = Math.round(n * 100);
+  const closed = await gameBlock(kind, stake);
+  if (closed) return { error: closed };
   const ip = await clientIp();
   const r = await placeRaceBet(user.id, kind as RaceKind, Number(race), Number(runner), market, Number(odds), stake, betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
   if (!r.ok) return { error: r.error };

@@ -11,6 +11,8 @@ import { betBalance } from "@/server/betting";
 import { getRg } from "@/server/rg";
 import { betLimits, getSettings } from "@/server/settings";
 import { listVirtualBets, resultsFor, settleVirtual } from "@/server/virtual";
+import { gameOff } from "@/server/gamecontrols";
+import { redirect } from "next/navigation";
 
 export const metadata: Metadata = { title: "Virtual Football" };
 export const dynamic = "force-dynamic";
@@ -21,6 +23,8 @@ export default async function VirtualPage() {
   const user = await requireUser();
   await settleVirtual(user.id);
   const cfg = await getSettings();
+  // Switched off in Admin → Games → Game controls.
+  if (await gameOff("virtual")) redirect("/dashboard/games?closed=virtual");
   const real = cfg.realBetting && cfg.virtualReal;
   const now = clockNow();
   const round = roundAt(now);

@@ -18,6 +18,8 @@ import { gameHistory } from "@/server/games";
 import { weekStart } from "@/lib/vip";
 import { clockNow } from "@/lib/virtual";
 import { getSettings } from "@/server/settings";
+import { getGameControls } from "@/server/gamecontrols";
+import { gameKeyOf, gameName } from "@/lib/gamecontrols";
 import { getLang } from "@/server/lang";
 import { fill, memberDict } from "@/lib/i18n/member";
 
@@ -62,7 +64,7 @@ const NAMES: Record<string, string> = {
   dice: "Dice", plinko: "Plinko", wheel: "Wheel", mines: "Mines", keno: "Keno", slots: "Slots", race: "Horse Racing", coin: "Heads or Tails", roulette: "Roulette", hilo: "Hi-Lo", blackjack: "Blackjack", baccarat: "Baccarat", scratch: "Scratch Card", penalty: "Penalty Shootout", lucky6: "Lucky 6", poker: "Video Poker", keno80: "Keno 80", lotto90: "Lotto 5/90", dragon: "Dragon Tiger", livewheel: "Live Wheel",
 };
 
-export default async function GamesPage() {
+export default async function GamesPage({ searchParams }: PageProps<"/dashboard/games">) {
   const user = await requireUser();
   const cfg = await getSettings();
   if (!cfg.realBetting || !cfg.virtualReal)
@@ -73,6 +75,9 @@ export default async function GamesPage() {
       </>
     );
   const t = memberDict(await getLang()).games;
+  const { closed } = await searchParams;
+  const controls = await getGameControls();
+  const shown = LIST.filter((g) => !controls[gameKeyOf(g.href)]?.off);
   const prizes = [cfg.tournamentFirst, cfg.tournamentSecond, cfg.tournamentThird].map((n) => n * 100);
   // Weekly prizes and timed games are settled by the first visit after they are due too (once: fixed ids).
   await runHousekeeping();
@@ -87,11 +92,16 @@ export default async function GamesPage() {
         <h1 className="m-0 text-2xl font-extrabold">{t.title}</h1>
         <p className="m-0 max-w-2xl text-sm leading-relaxed text-body">{t.intro}</p>
       </div>
+      {typeof closed === "string" && /^[a-z0-9]{1,20}$/.test(closed) && (
+        <p role="status" className="m-0 rounded-lg border border-line bg-field px-4 py-3 text-sm text-body">
+          {gameName(closed)} is closed for now. Try one of the other games below.
+        </p>
+      )}
       <BigWinsTicker wins={wins} />
       <JackpotBanner amount={jackpot} />
       <FreeSpinCard status={spin} />
       <section aria-label="Games" className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-3">
-        {LIST.map((g) => (
+        {shown.map((g) => (
           <Link key={g.href} href={g.href} prefetch={false} className="group flex flex-col gap-2 rounded-2xl bg-black p-5 text-white no-underline shadow-card hover:ring-2 hover:ring-orange">
             <span className="flex items-center justify-between">
               <span className="text-3xl text-orange">{g.icon}</span>

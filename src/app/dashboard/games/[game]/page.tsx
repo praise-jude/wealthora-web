@@ -11,6 +11,7 @@ import { lastCardGame } from "@/server/cards";
 import { lastMines } from "@/server/games";
 import { getRg } from "@/server/rg";
 import { betLimits, getSettings } from "@/server/settings";
+import { gameOff } from "@/server/gamecontrols";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +45,8 @@ export default async function GamePage({ params }: PageProps<"/dashboard/games/[
   if (!info) notFound();
   const user = await requireUser();
   const cfg = await getSettings();
+  // Switched off in Admin → Games → Game controls.
+  if (await gameOff(game)) redirect(`/dashboard/games?closed=${game}`);
   if (!cfg.realBetting || !cfg.virtualReal) redirect("/dashboard/games");
   const limits = betLimits(cfg);
   const [balance, rg, mines, hilo, bj, pen, poker] = await Promise.all([

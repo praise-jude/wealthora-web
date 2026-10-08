@@ -16,6 +16,7 @@ import { betBalance } from "@/server/betting";
 import { cupStages, myCupBets, settleCup } from "@/server/cup";
 import { getRg } from "@/server/rg";
 import { betLimits, getSettings } from "@/server/settings";
+import { gameOff } from "@/server/gamecontrols";
 
 export const metadata: Metadata = { title: "Virtual Nations Cup" };
 export const dynamic = "force-dynamic";
@@ -24,6 +25,8 @@ const money = (kobo: number) => formatMoney(kobo / 100, "NGN", 2);
 export default async function CupPage() {
   const user = await requireUser();
   const cfg = await getSettings();
+  // Switched off in Admin → Games → Game controls.
+  if (await gameOff("cup")) redirect("/dashboard/games?closed=cup");
   if (!cfg.realBetting || !cfg.virtualReal) redirect("/dashboard/games");
   const now = clockNow();
   await settleCup(now);

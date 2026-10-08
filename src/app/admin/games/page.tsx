@@ -8,6 +8,8 @@ import { clockNow } from "@/lib/virtual";
 import { requireAdmin } from "@/server/auth";
 import { bigWins, gamesReport, jackpotAmount, promoCosts } from "@/server/extras";
 import { getSettings } from "@/server/settings";
+import { GameControlsForm } from "@/components/admin/GameControlsForm";
+import { getGameControls } from "@/server/gamecontrols";
 
 export const metadata: Metadata = { title: "Games" };
 export const dynamic = "force-dynamic";
@@ -28,6 +30,9 @@ export default async function AdminGamesPage({ searchParams }: PageProps<"/admin
   const since = clockNow() - days * 86_400_000;
   const cfg = await getSettings();
   const [rows, costs, jackpot, wins] = await Promise.all([gamesReport(since), promoCosts(since), jackpotAmount(cfg.jackpotSeed * 100), bigWins(15, 10_000_00)]);
+  const [controls, week] = await Promise.all([getGameControls(), days === 7 ? Promise.resolve(rows) : gamesReport(clockNow() - 7 * 86_400_000)]);
+  // Report names to game-control keys (the report calls Virtual Greyhounds "greyhounds").
+  const stats = Object.fromEntries(week.map((r) => [r.game === "greyhounds" ? "dogs" : r.game, { staked: r.staked, paid: r.paid }]));
   const staked = rows.reduce((s, r) => s + r.staked, 0), paid = rows.reduce((s, r) => s + r.paid, 0);
   const extra = costs.reduce((s, c) => s + c.amount, 0);
 
@@ -65,6 +70,11 @@ export default async function AdminGamesPage({ searchParams }: PageProps<"/admin
           </Card>
         ))}
       </section>
+
+      <Card id="controls" className="flex flex-col gap-3 p-5">
+        <CardTitle>Game controls</CardTitle>
+        <GameControlsForm controls={controls} siteMax={cfg.maxStake * 100} stats={stats} />
+      </Card>
 
       <Card className="flex flex-col p-5">
         <CardTitle className="mb-2">By game</CardTitle>
