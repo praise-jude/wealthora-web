@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createFixtureAction, fixtureCommand, liveScoreAction, settleFixtureAction, updateOddsAction, type SportsbookState } from "@/app/actions/sportsbook";
+import { createFixtureAction, fixtureCommand, liveScoreAction, settleFixtureAction, streamAction, updateOddsAction, type SportsbookState } from "@/app/actions/sportsbook";
 import { cn } from "@/components/ui/cn";
 import { deriveFromResult, formatOdds, mainMarket, marketKey, marketLabel, marketsIn, outcomesOf, parseMarket, parseOdds, SPORT_MARKETS, SPORTS, type Family, type Sport } from "@/lib/betting";
 import { useFormAction } from "@/lib/useFormAction";
@@ -174,20 +174,22 @@ type Controls = {
   /** Live betting is on, the match has kicked off and its time limit hasn't passed. */
   liveOpen: boolean;
   liveHome: number | null; liveAway: number | null; liveNote: string | null;
+  stream?: string | null;
 };
 
 /** Per-fixture controls: change odds, stop/resume betting, live betting, enter the result, or cancel. Every action is audit-logged. */
-export function FixtureControls({ id, sport, status, started, openLegs, prices, inPlay, liveOpen, liveHome, liveAway, liveNote }: Controls) {
+export function FixtureControls({ id, sport, status, started, openLegs, prices, inPlay, liveOpen, liveHome, liveAway, liveNote, stream }: Controls) {
   const router = useRouter();
-  const [panel, setPanel] = useState<"" | "odds" | "settle" | "live">("");
+  const [panel, setPanel] = useState<"" | "odds" | "settle" | "live" | "stream">("");
   const [busy, setBusy] = useState(false);
   const [quick, setQuick] = useState<SportsbookState>(undefined);
   const [oddsState, onOdds, oddsPending] = useFormAction<SportsbookState>(updateOddsAction.bind(null, id));
   const [settleState, onSettle, settlePending] = useFormAction<SportsbookState>(settleFixtureAction.bind(null, id));
   const [liveState, onLive, livePending] = useFormAction<SportsbookState>(liveScoreAction.bind(null, id));
+  const [streamState, onStream, streamPending] = useFormAction<SportsbookState>(streamAction.bind(null, id));
   useEffect(() => {
-    if (oddsState?.success || settleState?.success || liveState?.success) router.refresh();
-  }, [oddsState, settleState, liveState, router]);
+    if (oddsState?.success || settleState?.success || liveState?.success || streamState?.success) router.refresh();
+  }, [oddsState, settleState, liveState, streamState, router]);
 
   async function run(command: "close" | "open" | "void" | "finish" | "live_on" | "live_off") {
     if (command === "void" && !window.confirm("Cancel this fixture? Every pick on it becomes void and single bets are refunded. This can't be undone.")) return;
@@ -244,11 +246,27 @@ export function FixtureControls({ id, sport, status, started, openLegs, prices, 
             Enter result
           </button>
         )}
+        <button type="button" className={btn} onClick={() => setPanel(panel === "stream" ? "" : "stream")}>
+          {stream ? "▶ Live stream (on)" : "Live stream"}
+        </button>
         <button type="button" disabled={busy} className={btn} onClick={() => run("void")}>
           Cancel fixture
         </button>
       </div>
       <Feedback state={quick} />
+      {panel === "stream" && (
+        <form onSubmit={onStream} className="flex flex-col gap-2 rounded-lg bg-field p-4">
+          <Feedback state={streamState} />
+          <label className="flex flex-col gap-1 text-xs font-semibold">
+            Stream link (YouTube, Twitch, Vimeo or your licensed provider). Leave empty and save to remove it.
+            <input name="url" defaultValue={stream ?? ""} placeholder="https://www.youtube.com/live/…" className="h-10 rounded-lg border border-line bg-card px-3 text-sm font-normal text-ink focus:border-orange focus:outline-none" />
+          </label>
+          <span className="text-xs text-muted">Only show matches you have the broadcast rights to. Members who have made a deposit can watch it on the match page.</span>
+          <button type="submit" disabled={streamPending} className={primary}>
+            {streamPending ? "Saving…" : "Save stream"}
+          </button>
+        </form>
+      )}
       {panel === "odds" && (
         <form onSubmit={onOdds} className="flex flex-col gap-3 rounded-lg bg-field p-4">
           <Feedback state={oddsState} />

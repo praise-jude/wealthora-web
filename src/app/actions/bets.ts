@@ -76,6 +76,10 @@ export async function placeBetAction(_prev: BetState, form: FormData): Promise<B
     payerId: customer ? user.id : null,
     insurance: cfg.accaInsurance ? { minLegs: cfg.insuranceMinLegs, minOdds: 120, cap: cfg.insuranceCap * K } : null,
     replaceBetId: customer || cashTicket ? null : editId || null,
+    boostTop: cfg.accaBoostTop,
+    // Bet type from the slip: Flexi Cut (cut 1–3) or a system bet (combinations of k picks).
+    cut: customer || cashTicket ? null : Number(form.get("cut") ?? 0) || null,
+    system: customer || cashTicket ? null : Number(form.get("system") ?? 0) || null,
   });
   if (!r.ok) return { error: r.error, oddsChanged: r.oddsChanged };
 
@@ -90,6 +94,25 @@ export async function placeBetAction(_prev: BetState, form: FormData): Promise<B
     ref: r.ref,
     success: `${editId ? "Bet updated" : "Bet placed"}. Reference ${r.ref}. If it wins it pays ${pays}${r.boostBps ? ` (includes a ${r.boostBps / 100}% accumulator boost)` : ""}${freeBetId ? " in winnings" : ""}${real ? "" : " (demo)"}.${r.insured ? ` Insured: if only one pick loses you get ${formatMoney(r.insured / K, "NGN", 2)} back${real ? " as a free bet" : ""}.` : ""}`,
   };
+}
+
+/** Bet on an admin's boosted combo exactly as offered, at its boosted price. */
+export async function placeBoostedAction(tipId: string, odds: number, stakeText: string): Promise<BetState> {
+  const user = await requireUser();
+  const cfg = await getSettings();
+  if (!cfg.realBetting) return { error: "Boosted combos are only for real-money betting." };
+  if (!/^[a-zA-Z0-9]{1,40}$/.test(String(tipId)) || !Number.isInteger(odds)) return { error: "That boosted combo wasn't found." };
+  const text = String(stakeText ?? "").replace(/[,\s₦]/g, "");
+  if (!/^\d{1,9}(\.\d{1,2})?$/.test(text)) return { error: "Enter your stake as an amount, for example 500." };
+  const tip = await import("@/server/tips").then((m) => m.boostedPicks(tipId));
+  if (!tip) return { error: "That boosted combo has closed." };
+  const ip = await clientIp();
+  const r = await placeBet(user.id, tip, Math.round(Number(text) * K), (action, target) => auditOp({ actor: user, action, target, ip }), "real", {
+    limits: betLimits(cfg), liabilityCap: cfg.maxPickLiability * K, boosted: { tipId, odds },
+  });
+  if (!r.ok) return { error: r.error, oddsChanged: r.oddsChanged };
+  refresh();
+  return { ref: r.ref, success: `Boosted combo placed. Reference ${r.ref}. If every pick wins it pays ${formatMoney(r.potential / K, "NGN", 2)}.` };
 }
 
 export type CashOutState = { error?: string; success?: string; value?: number } | undefined;

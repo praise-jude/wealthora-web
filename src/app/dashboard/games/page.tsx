@@ -55,6 +55,7 @@ const LIST: { href: string; name: string; blurb: string; icon: ReactNode; tag: s
   { href: "/dashboard/tennis", name: "Virtual Tennis", blurb: "Four matches every 3 minutes. Winner or exact set score.", icon: <FaTableTennisPaddleBall />, tag: "Every 3 min" },
   { href: "/dashboard/boxing", name: "Virtual Boxing", blurb: "Four fights every 3 minutes. Winner, knockout or points.", icon: <FaHandFist />, tag: "Every 3 min" },
   { href: "/dashboard/basketball", name: "Virtual Basketball", blurb: "Six games every 3 minutes. Pick winners or total points.", icon: <FaBasketball />, tag: "Every 3 min" },
+  { href: "/dashboard/instant", name: "Instant Virtuals", blurb: "Your own 8 matches, played the moment you press Play.", icon: <FaFutbol />, tag: "No waiting" },
   { href: "/dashboard/virtual", name: "Virtual Football", blurb: "A new round of 8 matches every 3 minutes.", icon: <FaFutbol />, tag: "Every 3 min" },
 ];
 const NAMES: Record<string, string> = {

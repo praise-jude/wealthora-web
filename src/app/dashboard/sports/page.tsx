@@ -9,7 +9,7 @@ import { ButtonLink } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatDateTime, formatDayLabel } from "@/lib/format";
 import { requireUser } from "@/server/auth";
-import { betBalance, BOOKING_RE, editableBet, listOpenFixtures } from "@/server/betting";
+import { betBalance, BOOKING_RE, editableBet, hotPicks, listOpenFixtures } from "@/server/betting";
 import { listFreeBets } from "@/server/promos";
 import { getRg } from "@/server/rg";
 import { betLimits, getSettings } from "@/server/settings";
@@ -24,6 +24,7 @@ export default async function SportsPage({ searchParams }: PageProps<"/dashboard
   const cfg = await getSettings();
   const real = cfg.realBetting;
   const [fixtures, balance, freeBets, rg, tips, favourites] = await Promise.all([listOpenFixtures(), betBalance(user.id, real ? "real" : "demo"), listFreeBets(user.id), getRg(user.id), listTips(3), listFavourites(user.id)]);
+  const hot = real ? await hotPicks(10).catch(() => []) : [];
   // Edit Bet: the member's own open bet, loaded into the slip.
   const editing = typeof edit === "string" && /^[a-zA-Z0-9]{1,40}$/.test(edit) ? await editableBet(user.id, edit) : null;
   const m = memberDict(await getLang());
@@ -53,6 +54,8 @@ export default async function SportsPage({ searchParams }: PageProps<"/dashboard
         <Sportsbook
           balance={balance}
           t={{ ...m.slip, ...m.bet }}
+          boostTop={cfg.accaBoostTop}
+          hot={hot}
           real={real}
           limits={betLimits(cfg)}
           boost={cfg.accaBoost}
@@ -66,6 +69,7 @@ export default async function SportsPage({ searchParams }: PageProps<"/dashboard
             id: f.id, sport: f.sport, league: f.league, home: f.home, away: f.away, kickoff: formatDateTime(f.startsAt), live: f.live,
             score: f.live && f.liveHome !== null && f.liveAway !== null ? `${f.liveHome}–${f.liveAway}${f.liveNote ? ` · ${f.liveNote}` : ""}` : null,
             prices: f.prices,
+            stream: Boolean(f.stream),
           }))}
         />
       )}

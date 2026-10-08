@@ -8,7 +8,7 @@ export const K = 100;
 export const PLAY_GRANT = 10_000 * K;
 export const MIN_STAKE = 100 * K;
 export const MAX_STAKE = 5_000 * K;
-export const MAX_LEGS = 10;
+export const MAX_LEGS = 20;
 export const MAX_PAYOUT = 1_000_000 * K;
 export const MIN_ODDS = 101;
 export const MAX_ODDS = 100_000;
@@ -266,16 +266,82 @@ export function payoutFor(stake: number, odds: number[], cap: number = MAX_PAYOU
 // ---------- Accumulator boost ----------
 /** A pick only counts towards the boost when its odds are at least this (1.20), so it can't be padded with near-certainties. */
 export const BOOST_MIN_ODDS = 120;
-/** Extra winnings by number of qualifying picks, in basis points (500 = 5%). */
-export const BOOST_TABLE: [legs: number, bps: number][] = [[5, 500], [6, 800], [7, 1000], [8, 1500], [9, 2000], [10, 2500]];
+/** Extra winnings by number of qualifying picks, in basis points (500 = 5%): the built-in table, topping out at 200% for 20 picks. */
+export const BOOST_TABLE: [legs: number, bps: number][] = [
+  [5, 500], [6, 800], [7, 1000], [8, 1500], [9, 2000], [10, 2500], [11, 3000], [12, 4000], [13, 5000], [14, 6000], [15, 7500], [16, 9000], [17, 11000],
+  [18, 13000], [19, 15000], [20, 20000],
+];
+/** The top of the built-in table, in %. Admin → Settings "Acca boost: top boost" scales the whole table (e.g. 300 = 1.5 × every step). */
+export const BOOST_TOP_PCT = 200;
 
-/** The boost for these picks (0 = none). Only picks at 1.20 or more count. */
-export function boostBps(odds: number[]): number {
+/** The boost for these picks (0 = none). Only picks at 1.20 or more count. `topPct` is the boost for the full 20 picks. */
+export function boostBps(odds: number[], topPct: number = BOOST_TOP_PCT): number {
   const n = odds.filter((o) => o >= BOOST_MIN_ODDS).length;
   let bps = 0;
   for (const [legs, b] of BOOST_TABLE) if (n >= legs) bps = b;
-  return bps;
+  return Math.floor((bps * Math.max(0, topPct)) / BOOST_TOP_PCT);
 }
+/** The scale a placed bet's boost was worked out with (top % of the table), from what it was given, so settlement uses the same table. */
+export function boostTopOf(storedBps: number, odds: number[]): number {
+  const base = boostBps(odds);
+  return base > 0 ? (storedBps * BOOST_TOP_PCT) / base : BOOST_TOP_PCT;
+}
+
+// ---------- Flexi Cut ----------
+/**
+ * Flexi Cut: an accumulator that still wins with up to `cut` losing picks, for a lower payout. The payout is the full accumulator's
+ * payout times the chance every pick wins divided by the chance at most `cut` lose (chances read from the odds), so it costs the
+ * house no more than the accumulator itself. The same amount is paid whether 0 or `cut` picks lose.
+ */
+export const FLEX_RULES: { cut: number; minLegs: number }[] = [{ cut: 1, minLegs: 3 }, { cut: 2, minLegs: 5 }, { cut: 3, minLegs: 8 }];
+export function flexFactor(odds: number[], cut: number): number {
+  if (cut <= 0) return 1;
+  // at[j] = chance exactly j picks lose so far (j up to cut).
+  let at = [1, ...Array(cut).fill(0)] as number[];
+  let all = 1;
+  for (const o of odds) {
+    const p = Math.min(1, 100 / o);
+    all *= p;
+    const next = at.map((v, j) => v * p + (j > 0 ? at[j - 1]! * (1 - p) : 0));
+    at = next;
+  }
+  const atMost = at.reduce((s, v) => s + v, 0);
+  return atMost > 0 ? all / atMost : 1;
+}
+/** What a Flexi Cut bet pays if it wins (kobo, rounded down). With no more picks than the cut it is just the stake back. */
+export function flexPayout(stake: number, odds: number[], cut: number): number {
+  if (odds.length <= cut) return stake;
+  return Math.floor(rawPayout(stake, odds) * flexFactor(odds, cut));
+}
+
+// ---------- System bets ----------
+/** System bets: every combination of `k` picks from the n on the slip is its own accumulator; the stake is split evenly between them. */
+export const SYSTEM_MIN_LEGS = 3;
+export const SYSTEM_MAX_LEGS = 8;
+export function combos(n: number, k: number): number[][] {
+  const out: number[][] = [];
+  const pick = (start: number, acc: number[]) => {
+    if (acc.length === k) return void out.push(acc);
+    for (let i = start; i <= n - (k - acc.length); i++) pick(i + 1, [...acc, i]);
+  };
+  if (k >= 1 && k <= n) pick(0, []);
+  return out;
+}
+export const systemLines = (n: number, k: number) => combos(n, k).length;
+/** What a system bet pays back for these leg results (void picks count as 1.00; a line with a lost pick pays nothing). */
+function systemPay(stake: number, odds: (number | null)[], k: number): number {
+  const lines = combos(odds.length, k);
+  if (!lines.length) return 0;
+  let total = BigInt(0);
+  for (const line of lines) {
+    if (line.some((i) => odds[i] === null)) continue;
+    const o = line.map((i) => odds[i]!);
+    total += BigInt(stake) * product(o) / scale(o.length);
+  }
+  return toNumber(total / BigInt(lines.length));
+}
+/** The most a system bet can pay: every pick wins. */
+export const systemPotential = (stake: number, odds: number[], k: number) => systemPay(stake, odds, k);
 
 /** Add the boost to a payout. The boost is paid on the winnings only (payout minus stake), never on the stake. */
 export function withBoost(stake: number, payout: number, bps: number): number {
@@ -287,12 +353,17 @@ export type BetKind = {
   /** Placed with a free bet: winnings are paid, the stake is not. */ free?: boolean;
   /** Accumulator boost applies. */ boosted?: boolean;
   /** Bet Builder: one price (x100) for all the picks together, paid only if every pick wins. */ builderOdds?: number | null;
+  /** The boost table's top % the bet was placed with (Admin → Settings), so settlement pays the same scale. */ boostTop?: number;
+  /** Flexi Cut: the bet still wins with up to this many losing picks. */ cut?: number | null;
+  /** System bet: every combination of this many picks is its own line. */ system?: number | null;
 };
 
 /** What a bet would pay if every pick won, before the maximum-payout check. */
 export function potentialFor(stake: number, odds: number[], kind: BetKind = {}): number {
   const base = rawPayout(stake, odds);
-  const boosted = kind.boosted ? withBoost(stake, base, boostBps(odds)) : base;
+  if (kind.system) return systemPotential(stake, odds, kind.system);
+  if (kind.cut) return flexPayout(stake, odds, kind.cut);
+  const boosted = kind.boosted ? withBoost(stake, base, boostBps(odds, kind.boostTop)) : base;
   return kind.free ? Math.max(0, boosted - stake) : boosted;
 }
 
@@ -302,7 +373,25 @@ export function potentialFor(stake: number, odds: number[], kind: BetKind = {}):
  * Returns null while it still depends on a leg that is not decided. `cap` is the most the bet may pay (what it showed when placed).
  */
 export function betOutcome(stake: number, legs: { odds: number; status: string }[], kind: BetKind = {}, cap: number = MAX_PAYOUT): { status: "won" | "lost" | "void"; payout: number } | null {
-  if (legs.some((l) => l.status === "lost")) return { status: "lost", payout: 0 };
+  const lost = legs.filter((l) => l.status === "lost").length;
+  const decided = legs.every((l) => l.status === "won" || l.status === "void" || l.status === "lost");
+  // System bet: lost once every line has a losing pick; otherwise it waits for every pick, then pays the lines that came in.
+  if (kind.system) {
+    if (lost > legs.length - kind.system) return { status: "lost", payout: 0 };
+    if (!decided) return null;
+    if (legs.every((l) => l.status === "void")) return { status: "void", payout: stake };
+    const pay = Math.min(systemPay(stake, legs.map((l) => (l.status === "lost" ? null : l.status === "void" ? 100 : l.odds)), kind.system), cap);
+    return pay > 0 ? { status: "won", payout: pay } : { status: "lost", payout: 0 };
+  }
+  // Flexi Cut: up to `cut` losing picks are allowed; the payout is worked out on the picks that weren't cancelled.
+  if (kind.cut) {
+    if (lost > kind.cut) return { status: "lost", payout: 0 };
+    if (!decided) return null;
+    const live = legs.filter((l) => l.status !== "void").map((l) => l.odds);
+    if (live.length === 0) return { status: "void", payout: stake };
+    return { status: "won", payout: Math.min(flexPayout(stake, live, kind.cut), cap) };
+  }
+  if (lost) return { status: "lost", payout: 0 };
   if (legs.some((l) => l.status !== "won" && l.status !== "void")) return null;
   // Bet Builder: the picks were priced together, so they win together; a cancelled pick cancels the whole bet.
   if (kind.builderOdds) {

@@ -49,6 +49,7 @@ const kindMap: Record<string, TxKind> = {
   agent_cash_in: "deposit",
   agent_fund: "withdrawal",
   agent_cash_hold: "withdrawal",
+  gift_sent: "promo",
 };
 const statusMap: Record<string, TxStatus> = { completed: "Completed", pending: "Pending", processing: "Processing", failed: "Failed" };
 

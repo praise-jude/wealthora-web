@@ -62,7 +62,7 @@ export default async function BetsPage() {
                 <Card className="flex flex-col gap-3 p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-col gap-0.5">
-                      <span className="text-sm font-bold">{b.legs.length > 1 ? fill(m.bet.acca, { n: b.legs.length }) : m.bet.single}</span>
+                      <span className="text-sm font-bold">{b.kind ? `${b.kind} · ${b.legs.length} picks` : b.legs.length > 1 ? fill(m.bet.acca, { n: b.legs.length }) : m.bet.single}</span>
                       <span className="text-xs text-muted">
                         {b.ref} · {formatDateTime(b.createdAt)} ·{" "}
                         <Link prefetch={false} href={`/dashboard/receipt/${b.ref}`} className="inline-flex items-center gap-1 font-semibold">

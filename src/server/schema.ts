@@ -135,6 +135,8 @@ export const tables: Record<string, TableDef> = {
     columns: [s("sport", 30, true), s("league", 100, true), s("home", 100, true), s("away", 100, true), d("starts_at", true), s("status", 10, true), i("home_score"), i("away_score"), b("featured"), s("created_by", 40), d("settled_at"), d("created_at", true),
       // Live (in-play) betting: bets are taken after kick-off while in_play is on. live_* is the score shown to members during the match.
       b("in_play"), i("live_home"), i("live_away"), s("live_note", 40),
+      // Live video: an embeddable player link the admin has the rights to show (YouTube, Twitch, Vimeo or a licensed provider).
+      s("stream_url", 400),
       // Half-time score, entered with the result when the fixture has first-half markets.
       i("ht_home"), i("ht_away"),
       // Imported from the data feed: the provider's id ("apif:<id>") and when its odds were last copied.
@@ -155,6 +157,9 @@ export const tables: Record<string, TableDef> = {
       // boost_bps > 0: an accumulator boost applies. free_bet_id: placed with a free bet (winnings only are paid). status also takes "cashed" (cashed out early).
       // placed_by: the agent who placed (and paid for) this bet at their counter on the member's behalf.
       i("boost_bps"), s("free_bet_id", 40), s("placed_by", 40),
+      // cut: Flexi Cut (wins with up to this many losing picks). system_k: system bet, every combination of this many picks is a line.
+      // special_id: placed on an admin's boosted combo (tips row) at its boosted price (held in builder_odds).
+      i("cut"), i("system_k"), s("special_id", 40),
       // insured: what acca insurance pays back if exactly one pick loses (0/null = not insured).
       // part_bps: share of the bet still running after partial cash-outs (null = all of it); cashed_part: paid out so far by them.
       // auto_cashout: cash the rest out automatically once the offer reaches this (kobo). status "edited": replaced by an edited bet.
@@ -272,6 +277,12 @@ export const tables: Record<string, TableDef> = {
     columns: [s("user_id", 40, true), i("round", true), t("picks", true), i("stake", true), i("odds", true), i("potential", true), s("status", 10, true), i("payout"), s("ref", 40, true), d("created_at", true), d("settled_at")],
     indexes: [k("user_id"), k("status"), k("round"), u("ref")],
   },
+  // Instant Virtual Football tickets (real money only), played and settled the moment they are placed. Row id fixed per member and board.
+  // results = JSON [[home, away], ...] for the board's 8 matches.
+  iv_bets: {
+    columns: [s("user_id", 40, true), i("board", true), t("picks", true), t("results", true), i("stake", true), i("odds", true), i("potential", true), s("status", 10, true), i("payout", true), s("ref", 40, true), d("created_at", true)],
+    indexes: [k("user_id"), k("created_at"), u("ref")],
+  },
   // Daily login rewards: row id = "lr" + user id + YYYYMMDD (once a day). step = day 1–7 of the streak; reward = free bet (kobo).
   login_rewards: { columns: [s("user_id", 40, true), s("day", 10, true), i("step", true), i("reward", true), d("created_at", true)], indexes: [k("user_id"), k("day")] },
   // Live Wheel bets: a value (2/4/6/12/24) on one 2-minute spin. Real money only.
@@ -295,7 +306,8 @@ export const tables: Record<string, TableDef> = {
   // Match centre data cached from the sports data feed (live events and stats, head-to-head, table). Row id = fixture id.
   match_info: { columns: [t("data", true), d("fetched_at", true)], indexes: [] },
   // Featured picks an admin puts on the home and Sports pages ("Bet of the day", "Weekend 5-fold"). code = the booking code holding the picks.
-  tips: { columns: [s("title", 80, true), s("note", 200), s("code", 10, true), b("active"), s("created_by", 40), d("created_at", true)], indexes: [k("active"), k("created_at")] },
+  // boost_odds (x100): a boosted price for the whole slip ("Boosted combo"); max_stake (kobo): the most one member can stake on it.
+  tips: { columns: [s("title", 80, true), s("note", 200), s("code", 10, true), b("active"), s("created_by", 40), d("created_at", true), i("boost_odds"), i("max_stake")], indexes: [k("active"), k("created_at")] },
   // A member sharing one of their bets. Row id = random share id (the public link /share/<id>). amounts: stake and winnings are shown.
   // code: a booking code for the picks, when they could still be bet on at the time of sharing.
   shares: { columns: [s("bet_id", 40, true), s("user_id", 40, true), s("code", 10), b("amounts"), d("created_at", true)], indexes: [k("bet_id"), k("user_id"), k("created_at")] },

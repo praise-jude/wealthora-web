@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { checkPrices, mainMarket, marketLabel, parseOdds, SPORTS } from "@/lib/betting";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireAdmin, type SessionUser } from "@/server/auth";
-import { createFixture, finishSettlement, setBetting, setInPlay, setLiveScore, settleFixture, updateOdds, voidFixture, type AdminResult, type AuditFn } from "@/server/betting";
+import { toEmbed } from "@/lib/stream";
+import { createFixture, finishSettlement, setBetting, setStream, setInPlay, setLiveScore, settleFixture, updateOdds, voidFixture, type AdminResult, type AuditFn } from "@/server/betting";
 
 export type SportsbookState = { error?: string; success?: string } | undefined;
 
@@ -103,6 +104,21 @@ export async function liveScoreAction(id: string, _prev: SportsbookState, form: 
   if (Number.isNaN(home) || Number.isNaN(away)) return { error: "Enter the current score as two whole numbers." };
   const note = String(form.get("note") ?? "").trim().replace(/\s+/g, " ").slice(0, 40);
   return done(await setLiveScore(id, home, away, note, auditAs(admin, await clientIp())));
+}
+
+/** Save (or with an empty link, remove) a fixture's live video. Only show streams you have the rights to. */
+export async function streamAction(id: string, _prev: SportsbookState, form: FormData): Promise<SportsbookState> {
+  const admin = await requireAdmin("sportsbook.manage");
+  const raw = String(form.get("url") ?? "").trim();
+  let url: string | null = null;
+  if (raw) {
+    const e = toEmbed(raw);
+    if ("error" in e) return { error: e.error };
+    url = e.url;
+  }
+  const r = await setStream(id, url, auditAs(admin, await clientIp()));
+  if (r.ok) revalidatePath(`/dashboard/match/${id}`);
+  return done(r);
 }
 
 export async function fixtureCommand(id: string, command: "close" | "open" | "void" | "finish" | "live_on" | "live_off"): Promise<SportsbookState> {

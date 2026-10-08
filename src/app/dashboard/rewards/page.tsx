@@ -10,6 +10,8 @@ import { listFreeBets } from "@/server/promos";
 import { formatOdds } from "@/lib/betting";
 import { StatusBadge, type Tone } from "@/components/ui/StatusBadge";
 import { getSettings } from "@/server/settings";
+import { GiftCard } from "@/components/dashboard/GiftCard";
+import { sentGifts } from "@/server/gifts";
 
 export const metadata: Metadata = { title: "Rewards" };
 
@@ -18,7 +20,7 @@ const fbTone: Record<string, Tone> = { available: "success", used: "info", expir
 
 export default async function RewardsPage() {
   const user = await requireUser();
-  const [r, cfg, freeBets] = await Promise.all([myRewards(user.id), getSettings(), listFreeBets(user.id)]);
+  const [r, cfg, freeBets, gifts] = await Promise.all([myRewards(user.id), getSettings(), listFreeBets(user.id), sentGifts(user.id)]);
 
   return (
     <>
@@ -36,6 +38,13 @@ export default async function RewardsPage() {
           </Card>
         ))}
       </section>
+
+      {cfg.realBetting && cfg.giftMax > 0 && (
+        <Card id="gift" className="flex flex-col gap-3 p-5">
+          <CardTitle>Gift a free bet</CardTitle>
+          <GiftCard max={cfg.giftMax * 100} sent={gifts} />
+        </Card>
+      )}
 
       {(freeBets.length > 0 || cfg.welcomeFreeBet > 0) && (
         <Card className="flex flex-col gap-3 p-5">

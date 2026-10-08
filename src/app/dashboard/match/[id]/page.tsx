@@ -16,6 +16,10 @@ import { betBalance } from "@/server/betting";
 import { betLimits, getSettings } from "@/server/settings";
 import type { FixtureRow, SelectionRow } from "@/server/betting";
 import { isLiveStatus, matchInfo } from "@/server/matchinfo";
+import { playerSrc } from "@/lib/stream";
+import { site } from "@/lib/site";
+import { sql } from "@/server/sql";
+import { tableName } from "@/server/appwrite";
 
 export const metadata: Metadata = { title: "Match" };
 export const dynamic = "force-dynamic";
@@ -48,6 +52,10 @@ export default async function MatchPage({ params }: PageProps<"/dashboard/match/
       : [];
   const balance = builderMarkets.length ? await betBalance(user.id, "real") : 0;
   const limits = betLimits(cfg);
+  // Live video: members who have made a deposit can watch (like the big bookmakers, to keep the stream for real customers).
+  const canWatch = f.stream_url
+    ? Number((await sql<{ n: number }>(`SELECT COUNT(*)::bigint AS n FROM ${tableName("ledger_entries")} WHERE user_id = $1 AND kind IN ('deposit', 'crypto_deposit', 'agent_deposit') AND status = 'completed'`, [user.id])).rows[0]?.n ?? 0) > 0
+    : false;
   const possession = info?.stats.find((x) => x.label === "Ball Possession");
   const homePossession = possession ? Number.parseInt(possession.home, 10) : NaN;
   const score = info?.score.home != null ? `${info.score.home} – ${info.score.away}` : f.status === "settled" ? `${f.home_score} – ${f.away_score}` : f.live_home != null ? `${f.live_home} – ${f.live_away}` : null;
@@ -75,6 +83,31 @@ export default async function MatchPage({ params }: PageProps<"/dashboard/match/
           </Link>
         )}
       </Card>
+
+      {f.stream_url && f.status !== "settled" && f.status !== "void" && (
+        <Card id="watch" className="flex flex-col gap-2 overflow-hidden p-0">
+          {canWatch ? (
+            <div className="relative aspect-video w-full bg-black">
+              <iframe
+                src={playerSrc(f.stream_url, site.url)}
+                title={`${f.home} v ${f.away} live`}
+                className="absolute inset-0 size-full"
+                allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                allowFullScreen
+                referrerPolicy="strict-origin-when-cross-origin"
+              />
+            </div>
+          ) : (
+            <div className="flex flex-col items-center gap-2 bg-black px-6 py-10 text-center text-white">
+              <span className="text-lg font-extrabold">▶ This match is streamed live</span>
+              <span className="text-sm text-gray-300">Make a deposit to watch live video of matches on Wealthora Bet.</span>
+              <Link href="/dashboard/wallet#deposit" prefetch={false} className="mt-1 inline-flex h-10 items-center rounded-full bg-orange px-6 text-sm font-bold text-white no-underline hover:bg-blue">
+                Add funds
+              </Link>
+            </div>
+          )}
+        </Card>
+      )}
 
       {live && info && f.sport === "Football" && (
         <Card className="flex flex-col gap-2 p-4">

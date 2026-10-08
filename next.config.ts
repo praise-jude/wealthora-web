@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
 const mediaHost = process.env.NEXT_PUBLIC_MEDIA_HOST;
+// Live video players (lib/stream.ts): YouTube, Twitch, Vimeo, plus a licensed provider listed in STREAM_HOSTS.
+const streamHosts = ["www.youtube-nocookie.com", "www.youtube.com", "player.twitch.tv", "player.vimeo.com", ...(process.env.STREAM_HOSTS ?? "").split(",").map((h) => h.trim()).filter((h) => /^[a-z0-9.-]+$/i.test(h))];
 
 // Next.js injects inline bootstrap scripts, so 'unsafe-inline' is needed for scripts
 // unless you move to nonce-based CSP in proxy.ts. Dev also needs 'unsafe-eval' for HMR.
@@ -12,6 +14,7 @@ const csp = [
   `img-src 'self' data: blob:${mediaHost ? ` https://${mediaHost}` : ""}`,
   "font-src 'self' data:",
   `connect-src 'self'${isDev ? " ws: wss:" : ""}`,
+  `frame-src 'self' ${streamHosts.map((h) => `https://${h}`).join(" ")}`,
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",

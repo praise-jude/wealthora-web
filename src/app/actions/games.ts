@@ -9,6 +9,7 @@ import { claimLoginReward, jackpotAfterPlay, takeFreeSpin, type LoginClaim, type
 import { placeBasketBet } from "@/server/vbasket";
 import { placeTennisBet } from "@/server/vtennis";
 import { placeBoxingBet } from "@/server/vboxing";
+import { playInstant as playInstantVirtual, type InstantResult } from "@/server/instant";
 import { lwHistory, lwResult, myLw, placeLw, settleLw, type LwResult, type LwTicket } from "@/server/livewheel";
 import { lwSpinFor } from "@/lib/livewheel";
 import { drawEngines, type K80Result, type K80Ticket } from "@/server/keno80";
@@ -291,4 +292,19 @@ export async function boxingBetAction(round: number, picks: { match: number; out
   await jackpot({ ok: true }, user.id, stake, r.ref, cfg.jackpotSeed);
   revalidatePath("/dashboard/boxing");
   return { success: `Bet ${r.ref} placed. Good luck!` };
+}
+
+// ---------- Instant Virtual Football ----------
+
+export async function instantPlayAction(board: number, picks: { match: number; outcome: string; odds: number }[], stakeText: string): Promise<InstantResult> {
+  const user = await requireUser();
+  const cfg = await open();
+  if (!cfg) return { ok: false, error: "Instant Virtuals aren't available right now." };
+  const stake = kobo(stakeText);
+  if (!stake) return { ok: false, error: "Enter your stake." };
+  if (!Number.isInteger(board) || !Array.isArray(picks) || picks.length > 8) return { ok: false, error: "Your slip couldn't be read. Refresh and try again." };
+  const ip = await clientIp();
+  const r = await playInstantVirtual(user.id, board, picks.map((p) => ({ match: Number(p.match), outcome: String(p.outcome), odds: Number(p.odds) })), stake, betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
+  if (r.ok) await jackpot({ ok: true }, user.id, stake, r.ref, cfg.jackpotSeed);
+  return r;
 }

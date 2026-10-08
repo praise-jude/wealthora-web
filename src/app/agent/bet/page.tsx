@@ -34,6 +34,7 @@ export default async function AgentBetPage() {
           real={real}
           limits={betLimits(cfg)}
           boost={cfg.accaBoost}
+          boostTop={cfg.accaBoostTop}
           freeBets={[]}
           fixtures={fixtures.map((f) => ({
             id: f.id, sport: f.sport, league: f.league, home: f.home, away: f.away, kickoff: formatDateTime(f.startsAt), live: f.live,

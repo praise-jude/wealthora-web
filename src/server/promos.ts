@@ -13,7 +13,7 @@ const naira = (kobo: number) => `₦${(kobo / 100).toLocaleString("en-US", { max
 const DAY = 86_400_000;
 
 export type FreeBetGrant = {
-  userId: string; amount: number; minOdds: number; days: number; source: "welcome" | "admin" | "promo"; note?: string; grantedBy?: string | null;
+  userId: string; amount: number; minOdds: number; days: number; source: "welcome" | "admin" | "promo" | "gift"; note?: string; grantedBy?: string | null;
   /** The deposit bonus campaign it comes from. */
   campaignId?: string | null;
 };

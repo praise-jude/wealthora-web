@@ -89,8 +89,8 @@ export default async function AdminSportsbookPage() {
       </Card>
 
       <Card className="flex flex-col gap-4 p-5">
-        <CardTitle>Featured picks</CardTitle>
-        <TipsAdmin tips={tips.map((t) => ({ id: t.id, title: t.title, code: t.code, odds: t.odds, showing: t.showing, legs: t.legs.map((l) => ({ pick: l.pick, match: l.match })) }))} />
+        <CardTitle>Featured picks and boosted combos</CardTitle>
+        <TipsAdmin tips={tips.map((t) => ({ id: t.id, title: t.title, code: t.code, odds: t.odds, boostOdds: t.boostOdds, maxStake: t.maxStake, showing: t.showing, legs: t.legs.map((l) => ({ pick: l.pick, match: l.match })) }))} />
       </Card>
 
       <Card className="flex flex-col gap-4 p-5">
@@ -136,7 +136,7 @@ export default async function AdminSportsbookPage() {
                   </div>
                   <FixtureControls
                     id={r.id} sport={r.sport} status={r.status} started={r.started} openLegs={r.openLegs} prices={r.prices}
-                    inPlay={r.inPlay} liveOpen={r.liveOpen} liveHome={r.liveHome} liveAway={r.liveAway} liveNote={r.liveNote}
+                    inPlay={r.inPlay} liveOpen={r.liveOpen} liveHome={r.liveHome} liveAway={r.liveAway} liveNote={r.liveNote} stream={r.stream}
                   />
                 </li>
               );

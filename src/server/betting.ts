@@ -18,7 +18,7 @@ import { randomBytes } from "node:crypto";
 import { create, get, getMany, isConflict, list, listAll, newId, nowIso, op, Q, tableName, transact, update, withLock, type Op, type Row } from "./appwrite.ts";
 import { sql } from "./sql.ts";
 import {
-  betOutcome, boostBps, cashOutValue, checkPrices, combinedOdds, DEFAULT_LIMITS, IN_PLAY_DELAY_MS, K, LIVE_WINDOW_MIN, mainMarket, MAX_LEGS, parseMarket, pickLabel, PLAY_GRANT, potentialFor,
+  betOutcome, boostBps, boostTopOf, cashOutValue, FLEX_RULES, SYSTEM_MAX_LEGS, SYSTEM_MIN_LEGS, systemLines, checkPrices, combinedOdds, DEFAULT_LIMITS, IN_PLAY_DELAY_MS, K, LIVE_WINDOW_MIN, mainMarket, MAX_LEGS, parseMarket, pickLabel, PLAY_GRANT, potentialFor,
   insuredAmount, resolveOutcome, selectionId, type BetLimits, type HalfTime, type Insurance, type LegResult,
 } from "../lib/betting.ts";
 import { builderPrice } from "../lib/builder.ts";
@@ -31,6 +31,7 @@ export type FixtureRow = {
   home_score: number | null; away_score: number | null; featured: boolean | null; settled_at: string | null; created_at: string;
   in_play?: boolean | null; live_home?: number | null; live_away?: number | null; live_note?: string | null;
   ht_home?: number | null; ht_away?: number | null;
+  stream_url?: string | null;
 };
 export type SelectionRow = { fixture_id: string; market: string; outcome: string; odds: number; status: string };
 /** Which money a bet uses: "demo" = play money (play_entries), "real" = the member's Funding wallet (ledger_entries). */
@@ -43,6 +44,7 @@ export type BetRow = {
   builder_odds?: number | null;
   /** An agent's cash ticket was paid out in cash at this time. */
   cash_paid_at?: string | null;
+  cut?: number | null; system_k?: number | null; special_id?: string | null;
 };
 /** Share of a bet still running after partial cash-outs, in basis points. */
 const partOf = (bet: { part_bps?: number | null }) => bet.part_bps ?? 10_000;
@@ -91,7 +93,13 @@ const modeOf = (bet: { wallet: string | null }): BetMode => (bet.wallet === "rea
 // ---------- Placing a bet ----------
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const kindOf = (bet: { free_bet_id?: string | null; boost_bps?: number | null; builder_odds?: number | null }) => ({ free: Boolean(bet.free_bet_id), boosted: (bet.boost_bps ?? 0) > 0, builderOdds: bet.builder_odds ?? null });
+const kindOf = (bet: Pick2<BetRow, "free_bet_id" | "boost_bps" | "builder_odds" | "cut" | "system_k">, legOdds: number[] = []) => ({
+  free: Boolean(bet.free_bet_id), boosted: (bet.boost_bps ?? 0) > 0, builderOdds: bet.builder_odds ?? null,
+  boostTop: (bet.boost_bps ?? 0) > 0 ? boostTopOf(bet.boost_bps!, legOdds) : undefined, cut: bet.cut ?? null, system: bet.system_k ?? null,
+});
+type Pick2<T, K extends keyof T> = { [P in K]?: T[P] };
+/** Bets paid by their own rules (Flexi Cut, system, boosted combo, Bet Builder): no cash-out, editing or insurance. */
+const special = (b: Pick2<BetRow, "cut" | "system_k" | "builder_odds">) => Boolean(b.cut || b.system_k || b.builder_odds);
 
 /** Has the match kicked off? */
 const started = (f: { starts_at: string }, now = Date.now()) => new Date(f.starts_at).getTime() <= now;
@@ -133,6 +141,14 @@ export type PlaceOptions = {
    * to that match (lib/builder.ts). `odds` is the price the member saw; if it moved, the bet is refused like any odds change.
    */
   builder?: { odds: number } | null;
+  /** The top boost % of the accumulator boost table (Admin → Settings). */
+  boostTop?: number;
+  /** Flexi Cut: the bet still wins with up to this many losing picks (1–3). */
+  cut?: number | null;
+  /** System bet: every combination of this many picks is a line; the stake is split evenly between the lines. */
+  system?: number | null;
+  /** A boosted combo from the admin (tips row): the slip must be exactly its picks, at its boosted price, up to its stake limit. */
+  boosted?: { tipId: string; odds: number } | null;
 };
 
 export async function placeBet(userId: string, picks: Pick[], stake: number, audit: AuditFn = noAudit, mode: BetMode = "demo", opts: PlaceOptions = {}): Promise<PlaceResult> {
@@ -195,8 +211,43 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
       builderOdds = priced.odds;
     }
 
-    // A Bet Builder is paid at its own price, as if it were one pick.
-    const odds = builderOdds ? [builderOdds] : legs.map((l) => l.sel.odds);
+    // Flexi Cut, system bets and boosted combos are plain pre-match bets with the member's own money.
+    const cut = opts.cut ? Math.floor(Number(opts.cut)) : 0;
+    const sysK = opts.system ? Math.floor(Number(opts.system)) : 0;
+    let specialId: string | null = null;
+    if ((cut || sysK || opts.boosted) && (freeBetId || payer || opts.replaceBetId || opts.builder || (cut && sysK))) return { ok: false, error: "That kind of bet can't be combined with a free bet, an agent's counter, Bet Builder or editing." };
+    if (cut) {
+      const rule = FLEX_RULES.find((r) => r.cut === cut);
+      if (!rule) return { ok: false, error: "Flexi Cut can be 1, 2 or 3 picks." };
+      if (legs.length < rule.minLegs) return { ok: false, error: `Flexi Cut ${cut} needs at least ${rule.minLegs} picks.` };
+    }
+    if (sysK) {
+      if (legs.length < SYSTEM_MIN_LEGS || legs.length > SYSTEM_MAX_LEGS) return { ok: false, error: `A system bet takes ${SYSTEM_MIN_LEGS} to ${SYSTEM_MAX_LEGS} picks.` };
+      if (sysK < 2 || sysK >= legs.length) return { ok: false, error: `Choose combinations of 2 to ${legs.length - 1} picks.` };
+      const lines = systemLines(legs.length, sysK);
+      if (stake < lines * 10 * K) return { ok: false, error: `This system has ${lines} lines, so the stake must be at least ${naira(lines * 10 * K)} (₦10 a line).` };
+    }
+    if (opts.boosted) {
+      const tip = await get<{ code: string; active: boolean | null; boost_odds: number | null; max_stake: number | null; title: string }>("tips", opts.boosted.tipId);
+      if (!tip || !tip.active || !tip.boost_odds) return { ok: false, error: "That boosted combo isn't available any more." };
+      if (tip.boost_odds !== opts.boosted.odds) return { ok: false, oddsChanged: true, error: "The boosted price changed. Check it and place the bet again." };
+      const booking = await get<{ picks: string }>("bookings", tip.code);
+      const want = new Set<string>(booking ? (JSON.parse(booking.picks) as string[]) : []);
+      if (want.size !== ids.length || ids.some((id) => !want.has(id))) return { ok: false, error: "A boosted combo is placed exactly as offered. Refresh and try again." };
+      if (legs.some((l) => l.live)) return { ok: false, error: "This boosted combo has closed: a match in it has started." };
+      if (tip.max_stake) {
+        const r = await sql<{ n: number }>(`SELECT COALESCE(SUM(stake), 0)::bigint AS n FROM ${tableName("bets")} WHERE user_id = $1 AND special_id = $2 AND status <> 'edited'`, [userId, tip.$id]);
+        const used = Number(r.rows[0]?.n ?? 0);
+        if (used + stake > tip.max_stake) return { ok: false, error: `The most you can stake on this boosted combo is ${naira(tip.max_stake)}${used ? ` (you have ${naira(Math.max(0, tip.max_stake - used))} left)` : ""}.` };
+      }
+      builderOdds = tip.boost_odds;
+      specialId = tip.$id;
+    }
+    if ((cut || sysK) && legs.some((l) => l.live)) return { ok: false, error: "Flexi Cut and system bets are for matches that haven't started." };
+
+    // A Bet Builder (or boosted combo) is paid at its own price, as if it were one pick.
+    const legOdds = legs.map((l) => l.sel.odds);
+    const odds = builderOdds ? [builderOdds] : legOdds;
     let freeBet: Row<FreeBetRow> | null = null;
     if (freeBetId) {
       freeBet = await get<FreeBetRow>("free_bets", freeBetId);
@@ -205,8 +256,8 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
       if (combinedOdds(odds) < freeBet.min_odds) return { ok: false, error: `This free bet needs total odds of at least ${(freeBet.min_odds / 100).toFixed(2)}.` };
       stake = freeBet.amount;
     }
-    const boost = opts.boost && !freeBet && !builderOdds ? boostBps(odds) : 0;
-    const potential = potentialFor(stake, odds, { free: Boolean(freeBet), boosted: boost > 0 });
+    const boost = opts.boost && !freeBet && !builderOdds && !cut && !sysK ? boostBps(odds, opts.boostTop) : 0;
+    const potential = potentialFor(stake, odds, { free: Boolean(freeBet), boosted: boost > 0, boostTop: opts.boostTop, cut, system: sysK });
     if (potential > limits.maxPayout) {
       return { ok: false, error: `This bet would pay more than the ${naira(limits.maxPayout)} limit. ${freeBet ? "Remove a pick." : "Lower your stake or remove a pick."}` };
     }
@@ -220,7 +271,7 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
       const old = await get<BetRow>("bets", opts.replaceBetId);
       if (!old || old.user_id !== userId) return { ok: false, error: "The bet you're editing wasn't found." };
       if (old.status !== "open") return { ok: false, error: "That bet is already settled, so it can't be edited." };
-      if (old.free_bet_id || old.placed_by || (old.cashed_part ?? 0) > 0) return { ok: false, error: "This bet can't be edited (free bet, agent bet or part cashed out)." };
+      if (old.free_bet_id || old.placed_by || special(old) || (old.cashed_part ?? 0) > 0) return { ok: false, error: "This bet can't be edited (free bet, agent bet, special bet type or part cashed out)." };
       if (modeOf(old) !== mode) return { ok: false, error: "This bet was placed with a different kind of money, so it can't be edited now." };
       const oldLegs = await listAll<LegRow>("bet_legs", [Q.equal("bet_id", old.$id)]);
       const oldFixtures = await getMany<FixtureRow>("fixtures", oldLegs.map((l) => l.fixture_id));
@@ -233,7 +284,7 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
       const balance = (await betBalance(spender, mode)) + (replaced?.bet.stake ?? 0);
       if (balance < stake) return { ok: false, error: real ? `Your wallet balance is ${naira(balance)}, which is less than this stake. Add funds first.` : `Your demo balance is ${naira(balance)}, which is less than this stake.` };
     }
-    const insured = !freeBet && !payer && !builderOdds ? insuredAmount(stake, odds, opts.insurance) : 0;
+    const insured = !freeBet && !payer && !builderOdds && !cut && !sysK ? insuredAmount(stake, odds, opts.insurance) : 0;
     if (real && (opts.liabilityCap ?? 0) > 0) {
       // A soft cap: it is checked just before the bet is written, so two members betting in the same instant can pass it together.
       const owed = await liabilityBySelection(ids);
@@ -245,7 +296,7 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
     const ref = `BET-${randomBytes(4).toString("hex").toUpperCase()}`;
     const at = nowIso();
     const auditRow = audit(`${opts.replaceBetId ? `edited bet ${opts.replaceBetId} into` : "placed bet"} ${ref}${payer ? ` for customer ${userId}` : ""} · ${legs.length} pick${legs.length > 1 ? "s" : ""} · ${freeBet ? "free bet" : "stake"} ${naira(stake)}${boost ? ` · boost ${boost / 100}%` : ""}${insured ? ` · insured ${naira(insured)}` : ""}${real ? "" : " (demo)"}`, ref);
-    const what = (builderOdds ? `Bet Builder, ${legs.length} picks` : legs.length > 1 ? `Accumulator, ${legs.length} picks` : legs[0]!.label).slice(0, 280);
+    const what = (specialId ? `Boosted combo, ${legs.length} picks` : builderOdds ? `Bet Builder, ${legs.length} picks` : cut ? `Flexi Cut ${cut}, ${legs.length} picks` : sysK ? `System ${sysK}/${legs.length}, ${systemLines(legs.length, sysK)} lines` : legs.length > 1 ? `Accumulator, ${legs.length} picks` : legs[0]!.label).slice(0, 280);
     const old = replaced?.bet;
     await transact([
       ...(replaced && old
@@ -272,8 +323,9 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
         ? [op.create("notifications", newId(), { user_id: userId, title: "Your agent placed a bet for you", body: `Bet ${ref}: ${what}. Stake ${naira(stake)}${real ? "" : " (demo)"}. If it wins, ${naira(potential)} is paid into your wallet. See it under My Bets.`.slice(0, 990), read_at: null, created_at: at })]
         : []),
       op.create("bets", betId, {
-        wallet: mode, user_id: userId, ref, stake, odds: combinedOdds(odds), potential, legs: legs.length, status: "open", payout: null, settled_at: null, created_at: at,
+        wallet: mode, user_id: userId, ref, stake, odds: cut || sysK ? Math.max(100, Math.floor((potential * 100) / stake)) : combinedOdds(odds), potential, legs: legs.length, status: "open", payout: null, settled_at: null, created_at: at,
         boost_bps: boost || null, free_bet_id: freeBet?.$id ?? null, placed_by: payer, insured: insured || null, builder_odds: builderOdds,
+        cut: cut || null, system_k: sysK || null, special_id: specialId,
       }),
       ...legs.map((l) =>
         op.create("bet_legs", newId(), {
@@ -318,7 +370,7 @@ async function currentOdds(legs: Row<LegRow>[]): Promise<Map<string, number>> {
 function quote(bet: BetRow, legs: Row<LegRow>[], current: Map<string, number>, marginPct: number): number | null {
   // A free bet was never the member's money, so it can't be cashed out. The offer never exceeds what the bet could pay.
   // A Bet Builder's picks were priced together, so the per-pick cash-out sum would be wrong: no cash-out.
-  if (bet.status !== "open" || bet.free_bet_id || bet.builder_odds) return null;
+  if (bet.status !== "open" || bet.free_bet_id || special(bet)) return null;
   const whole = cashOutValue(bet.stake, legs.map((l) => ({ odds: l.odds, status: l.status, current: current.get(l.$id) })), marginPct, bet.potential);
   // After a partial cash-out only part of the bet is still running, so only that part is offered.
   return whole === null ? null : Math.floor((whole * partOf(bet)) / 10_000) || null;
@@ -635,7 +687,7 @@ async function settleLeg(leg: Row<LegRow>, result: LegResult): Promise<"paid" | 
     const ops: Op[] = [];
     if (mine.status === "open") ops.push(op.update("bet_legs", mine.$id, { status: result }));
     const after = legs.map((l) => ({ odds: l.odds, status: l.$id === mine.$id && mine.status === "open" ? result : l.status }));
-    let outcome = bet.status === "open" ? betOutcome(bet.stake, after, kindOf(bet), bet.potential) : null;
+    let outcome = bet.status === "open" ? betOutcome(bet.stake, after, kindOf(bet, legs.map((l) => l.odds)), bet.potential) : null;
     // Acca insurance: an insured bet with exactly one losing pick waits for the rest; if they all come in, it pays the insurance.
     const lostLegs = after.filter((l) => l.status === "lost").length;
     if (outcome?.status === "lost" && (bet.insured ?? 0) > 0 && lostLegs === 1 && after.some((l) => l.status === "open")) outcome = null;
@@ -790,6 +842,8 @@ export type FixtureView = {
   /** The match has kicked off. */
   live: boolean;
   liveHome: number | null; liveAway: number | null; liveNote: string | null;
+  /** Live video player address (admin-set), or null. */
+  stream: string | null;
   prices: Record<string, { id: string; odds: number; status: string }>;
 };
 
@@ -798,7 +852,7 @@ async function withPrices(rows: Row<FixtureRow>[]): Promise<FixtureView[]> {
   const now = Date.now();
   return rows.map((f) => ({
     id: f.$id, sport: f.sport, league: f.league, home: f.home, away: f.away, startsAt: f.starts_at, status: f.status, homeScore: f.home_score, awayScore: f.away_score,
-    inPlay: Boolean(f.in_play), live: started(f, now), liveHome: f.live_home ?? null, liveAway: f.live_away ?? null, liveNote: f.live_note ?? null,
+    inPlay: Boolean(f.in_play), live: started(f, now), liveHome: f.live_home ?? null, liveAway: f.live_away ?? null, liveNote: f.live_note ?? null, stream: f.stream_url ?? null,
     prices: Object.fromEntries(sels.filter((s) => s.fixture_id === f.$id).map((s) => [`${s.market}:${s.outcome}`, { id: s.$id, odds: s.odds, status: s.status }])),
   }));
 }
@@ -829,6 +883,8 @@ export async function listFixturesAdmin(): Promise<(FixtureView & { openLegs: nu
 export type BetView = {
   mode: BetMode; id: string; ref: string; stake: number; odds: number; potential: number; status: string; payout: number | null; createdAt: string;
   boostBps: number; freeBet: boolean;
+  /** The bet's type when it isn't a plain single or accumulator ("Flexi Cut 1", "System 2/4", "Boosted combo", "Bet Builder"). */
+  kind: string | null;
   /** Acca insurance amount (0 = none), share still running after part cash-outs (bps), paid so far by them, auto cash-out target. */
   insured: number; partBps: number; cashedPart: number; autoCashout: number | null;
   /** Edit Bet is possible: open, own money, nothing cashed, and no match in it has started. */
@@ -846,9 +902,10 @@ export async function listBets(userId: string, limit = 50, mode?: BetMode): Prom
   return rows.map((b) => ({
     mode: modeOf(b), id: b.$id, ref: b.ref, stake: b.stake, odds: b.odds, potential: b.potential, status: b.status, payout: b.payout, createdAt: b.created_at,
     boostBps: b.boost_bps ?? 0, freeBet: Boolean(b.free_bet_id),
+    kind: b.cut ? `Flexi Cut ${b.cut}` : b.system_k ? `System ${b.system_k}/${b.legs} · ${systemLines(b.legs, b.system_k)} lines` : b.special_id ? "Boosted combo" : b.builder_odds ? "Bet Builder" : null,
     insured: b.insured ?? 0, partBps: partOf(b), cashedPart: b.cashed_part ?? 0, autoCashout: b.auto_cashout ?? null,
     editable:
-      b.status === "open" && !b.free_bet_id && !b.placed_by && !(b.cashed_part ?? 0) && !b.builder_odds &&
+      b.status === "open" && !b.free_bet_id && !b.placed_by && !(b.cashed_part ?? 0) && !special(b) &&
       legs.filter((l) => l.bet_id === b.$id).every((l) => l.status === "open" && fixtures.get(l.fixture_id) !== undefined && !started(fixtures.get(l.fixture_id)!, now)),
     legs: legs.filter((l) => l.bet_id === b.$id).map((l) => ({ label: l.label, odds: l.odds, status: l.status, selectionId: l.selection_id, live: Boolean(l.live) })),
   }));
@@ -920,10 +977,34 @@ export async function leaderboard(mode: BetMode, days = 7, limit = 20): Promise<
 /** A member's own bet ready to edit in the slip: its picks (fixture id → "market:outcome") and stake. Null if it can't be edited. */
 export async function editableBet(userId: string, betId: string): Promise<{ id: string; ref: string; stake: number; picks: Record<string, string> } | null> {
   const bet = await get<BetRow>("bets", betId);
-  if (!bet || bet.user_id !== userId || bet.status !== "open" || bet.free_bet_id || bet.placed_by || bet.builder_odds || (bet.cashed_part ?? 0) > 0) return null;
+  if (!bet || bet.user_id !== userId || bet.status !== "open" || bet.free_bet_id || bet.placed_by || special(bet) || (bet.cashed_part ?? 0) > 0) return null;
   const legs = await listAll<LegRow>("bet_legs", [Q.equal("bet_id", betId)]);
   const fixtures = await getMany<FixtureRow>("fixtures", legs.map((l) => l.fixture_id));
   const now = Date.now();
   if (legs.some((l) => l.status !== "open" || !fixtures.get(l.fixture_id) || started(fixtures.get(l.fixture_id)!, now))) return null;
   return { id: bet.$id, ref: bet.ref, stake: bet.stake, picks: Object.fromEntries(legs.map((l) => [l.fixture_id, `${l.market}:${l.outcome}`])) };
+}
+
+/** "Hot right now": the picks most real-money bets were placed on in the last 24 hours, on matches that haven't started yet. */
+export async function hotPicks(limit = 10, minBets = 2): Promise<{ fixtureId: string; key: string; label: string; match: string; bets: number }[]> {
+  const r = await sql<{ fixture_id: string; market: string; outcome: string; label: string; n: number }>(
+    `SELECT l.fixture_id, l.market, l.outcome, MIN(l.label) AS label, COUNT(DISTINCT b.id)::bigint AS n
+       FROM ${tableName("bet_legs")} l JOIN ${tableName("bets")} b ON b.id = l.bet_id JOIN ${tableName("fixtures")} f ON f.id = l.fixture_id
+      WHERE b.wallet = 'real' AND b.status <> 'edited' AND b.created_at > $1 AND f.status = 'open' AND f.starts_at > $2
+      GROUP BY l.fixture_id, l.market, l.outcome HAVING COUNT(DISTINCT b.id) >= $3 ORDER BY n DESC LIMIT ${Math.max(1, Math.min(30, limit))}`,
+    [new Date(Date.now() - 86_400_000).toISOString(), new Date().toISOString(), minBets],
+  );
+  return r.rows.map((x) => {
+    const at = x.label.indexOf(": ");
+    return { fixtureId: x.fixture_id, key: `${x.market}:${x.outcome}`, match: at > 0 ? x.label.slice(0, at) : "", label: at > 0 ? x.label.slice(at + 2) : x.label, bets: Number(x.n) };
+  });
+}
+
+/** Set or remove a fixture's live video (an embeddable player address, see lib/stream.ts). */
+export async function setStream(fixtureId: string, url: string | null, audit: AuditFn = noAudit): Promise<AdminResult> {
+  const f = await get<FixtureRow>("fixtures", fixtureId);
+  if (!f) return { ok: false, error: "That fixture no longer exists." };
+  const a = audit(url ? `set the live stream for ${f.home} v ${f.away}` : `removed the live stream from ${f.home} v ${f.away}`, fixtureId);
+  await transact([op.update("fixtures", fixtureId, { stream_url: url }), ...(a ? [a] : [])]);
+  return { ok: true, message: url ? "Live stream saved. Members see it on the match page." : "Live stream removed." };
 }

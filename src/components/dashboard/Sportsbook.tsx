@@ -7,7 +7,7 @@ import { FaBolt, FaGift, FaXmark } from "react-icons/fa6";
 import { createBookingAction, loadBookingAction, placeBetAction, type BetState } from "@/app/actions/bets";
 import { FavStar } from "@/components/dashboard/SocialButtons";
 import { cn } from "@/components/ui/cn";
-import { BOOST_MIN_ODDS, BOOST_TABLE, boostBps, combinedOdds, featuredMarkets, formatOdds, K, marketLabel, marketsIn, MAX_LEGS, outcomesOf, pickLabel, potentialFor, type BetLimits } from "@/lib/betting";
+import { BOOST_MIN_ODDS, BOOST_TABLE, BOOST_TOP_PCT, boostBps, combinedOdds, FLEX_RULES, SYSTEM_MAX_LEGS, SYSTEM_MIN_LEGS, systemLines, featuredMarkets, formatOdds, K, marketLabel, marketsIn, MAX_LEGS, outcomesOf, pickLabel, potentialFor, type BetLimits } from "@/lib/betting";
 import { formatMoney } from "@/lib/format";
 import { fill, memberDict, type MDict } from "@/lib/i18n/member";
 
@@ -18,8 +18,12 @@ export type SportsFixture = {
   /** "1–0 · 63'" while live, when the score has been entered. */
   score: string | null;
   prices: Record<string, { id: string; odds: number; status: string }>;
+  /** The match has live video on its match page. */
+  stream?: boolean;
 };
 export type SlipFreeBet = { id: string; amount: number; minOdds: number; expires: string };
+/** A pick many members are backing right now ("Hot right now"). key = "market:outcome". */
+export type HotPick = { fixtureId: string; key: string; label: string; match: string; bets: number };
 
 const QUICK = [200, 500, 1000, 2000];
 /** Markets shown on each match before "More markets". */
@@ -35,9 +39,12 @@ const small = "h-8 rounded-md border border-line px-3 text-xs font-semibold text
  * always come from the latest data, so after an odds change the slip shows (and sends) the new price. The server decides.
  */
 export function Sportsbook({
-  fixtures, balance, real, limits, boost, freeBets, initialCode, forCustomer, edit, insurance, favourites, initialQuery, t = EN,
+  fixtures, balance, real, limits, boost, freeBets, initialCode, forCustomer, edit, insurance, favourites, initialQuery, t = EN, boostTop = BOOST_TOP_PCT, hot = [],
 }: {
   t?: SlipText;
+  /** The acca boost at 20 picks, in % (Admin → Settings); the whole boost table scales with it. */
+  boostTop?: number;
+  hot?: HotPick[];
   /** Search text to start with (from a "Bet on this match" link). */
   initialQuery?: string;
   /** The member's starred teams and leagues (search and "Favourites only" use them). */
@@ -65,6 +72,8 @@ export function Sportsbook({
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState(initialQuery ?? "");
   const [favOnly, setFavOnly] = useState(false);
+  /** Bet type: "acca" (normal), "cut1".."cut3" (Flexi Cut) or "sys2".."sys7" (system bet, combinations of that many picks). */
+  const [betType, setBetType] = useState("acca");
   const favTeams = new Set(favourites?.teams ?? []);
   const favLeagues = new Set(favourites?.leagues ?? []);
   const q = query.trim().toLowerCase();
@@ -102,13 +111,23 @@ export function Sportsbook({
   const stakeOk = freeBet ? true : stakeKobo >= limits.minStake && stakeKobo <= limits.maxStake && stakeKobo <= balance;
   const odds = legs.map((l) => l.odds);
   const total = combinedOdds(odds);
-  const bps = boost && !freeBet ? boostBps(odds) : 0;
-  const potential = legs.length && stakeKobo > 0 ? potentialFor(stakeKobo, odds, { free: Boolean(freeBet), boosted: bps > 0 }) : 0;
+  // Flexi Cut and system bets: pre-match, own money, not from the agent counter or while editing. An option that no longer fits the slip falls back to a normal bet.
+  const typesOk = !freeBet && !forCustomer && !editing && legs.length >= 3 && !legs.some((l) => l.live);
+  const cutOptions = typesOk ? FLEX_RULES.filter((r) => legs.length >= r.minLegs).map((r) => r.cut) : [];
+  const sysOptions = typesOk && legs.length >= SYSTEM_MIN_LEGS && legs.length <= SYSTEM_MAX_LEGS ? Array.from({ length: legs.length - 2 }, (_, i) => i + 2) : [];
+  const wantCut = betType.startsWith("cut") ? Number(betType.slice(3)) : 0;
+  const wantSys = betType.startsWith("sys") ? Number(betType.slice(3)) : 0;
+  const cut = cutOptions.includes(wantCut) ? wantCut : 0;
+  const sysK = sysOptions.includes(wantSys) ? wantSys : 0;
+  const lines = sysK ? systemLines(legs.length, sysK) : 0;
+  const bps = boost && !freeBet && !cut && !sysK ? boostBps(odds, boostTop) : 0;
+  const potential = legs.length && stakeKobo > 0 ? potentialFor(stakeKobo, odds, { free: Boolean(freeBet), boosted: bps > 0, boostTop, cut, system: sysK }) : 0;
   const tooBig = potential > limits.maxPayout;
   const freeOddsShort = Boolean(freeBet) && legs.length > 0 && total < freeBet!.minOdds;
   const qualifying = odds.filter((o) => o >= BOOST_MIN_ODDS).length;
-  const nextBoost = boost && !freeBet ? BOOST_TABLE.find(([n]) => n > qualifying) : undefined;
-  const insuredFor = insurance && !freeBet && !forCustomer && legs.length >= insurance.minLegs && odds.every((o) => o >= 120) ? Math.min(stakeKobo, insurance.cap) : 0;
+  const nextStep = boost && !freeBet && !cut && !sysK ? BOOST_TABLE.find(([n]) => n > qualifying) : undefined;
+  const nextBoost = nextStep && boostTop > 0 ? ([nextStep[0], Math.floor((nextStep[1] * boostTop) / BOOST_TOP_PCT)] as const) : undefined;
+  const insuredFor = insurance && !freeBet && !forCustomer && !cut && !sysK && legs.length >= insurance.minLegs && odds.every((o) => o >= 120) ? Math.min(stakeKobo, insurance.cap) : 0;
 
   function toggle(fixtureId: string, key: string) {
     setResult(undefined);
@@ -128,6 +147,8 @@ export function Sportsbook({
     if (freeBet) form.set("freeBet", freeBet.id);
     if (forCustomer) form.set("customer", customer);
     if (editing) form.set("edit", editing.betId);
+    if (cut) form.set("cut", String(cut));
+    if (sysK) form.set("system", String(sysK));
     start(async () => {
       const r = await placeBetAction(undefined, form);
       setResult(r);
@@ -190,6 +211,34 @@ export function Sportsbook({
             </label>
           </div>
         )}
+        {hot.some((h) => fixtures.some((f) => f.id === h.fixtureId && f.prices[h.key]?.status === "open")) && (
+          <section aria-label="Hot right now" className="flex flex-col gap-2">
+            <span className="text-[13px] font-bold uppercase tracking-wide text-muted">🔥 Hot right now</span>
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {hot.map((h) => {
+                const price = fixtures.find((f) => f.id === h.fixtureId)?.prices[h.key];
+                if (!price || price.status !== "open") return null;
+                const on = picked[h.fixtureId] === h.key;
+                return (
+                  <button
+                    key={`${h.fixtureId}${h.key}`}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => toggle(h.fixtureId, h.key)}
+                    className={cn("flex min-w-[190px] flex-none flex-col gap-0.5 rounded-lg border px-3 py-2 text-left text-xs", on ? "border-orange bg-orange text-white" : "border-line bg-card hover:border-orange")}
+                  >
+                    <span className="truncate font-bold">{h.label}</span>
+                    <span className={cn("truncate", on ? "text-white/85" : "text-muted")}>{h.match}</span>
+                    <span className="flex justify-between gap-2">
+                      <span className={on ? "text-white/85" : "text-muted"}>{h.bets} bets</span>
+                      <strong className="tabular-nums">{formatOdds(price.odds)}</strong>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
         {leagues.length === 0 && <p className="m-0 rounded-lg border border-dashed border-line px-4 py-8 text-center text-sm text-muted">{t.noMatches} {favOnly ? t.starHint : t.tryAnother}</p>}
         {leagues.map((league) => (
           <section key={league} aria-label={league} className="overflow-hidden rounded-lg border border-line bg-card">
@@ -216,10 +265,20 @@ export function Sportsbook({
                             LIVE
                           </span>
                           {f.score && <span className="tabular-nums text-ink">{f.score}</span>}
+                          {f.stream && !forCustomer && (
+                            <Link href={`/dashboard/match/${f.id}#watch`} prefetch={false} className="rounded-full bg-danger px-2 py-0.5 font-bold text-white no-underline">
+                              ▶ Watch
+                            </Link>
+                          )}
                         </span>
                       ) : (
                         <span className="flex items-center gap-2 text-xs text-muted">
                           {f.kickoff}
+                          {f.stream && !forCustomer && (
+                            <Link href={`/dashboard/match/${f.id}#watch`} prefetch={false} className="font-bold text-danger">
+                              ▶ Live video
+                            </Link>
+                          )}
                           {!forCustomer && (
                             <Link href={`/dashboard/match/${f.id}`} prefetch={false} className="font-semibold">
                               Stats
@@ -363,6 +422,24 @@ export function Sportsbook({
                 </li>
               ))}
             </ul>
+
+            {(cutOptions.length > 0 || sysOptions.length > 0) && (
+              <div className="flex flex-col gap-1.5" role="group" aria-label="Bet type">
+                <span className="text-xs font-semibold">Bet type</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {[["acca", legs.length > 1 ? "Accumulator" : "Single"], ...cutOptions.map((c) => [`cut${c}`, `Flexi Cut ${c}`]), ...sysOptions.map((k) => [`sys${k}`, `System ${k}/${legs.length}`])].map(([key, label]) => {
+                    const on = key === "acca" ? !cut && !sysK : key === `cut${cut}` || key === `sys${sysK}`;
+                    return (
+                      <button key={key} type="button" aria-pressed={on} onClick={() => setBetType(key!)} className={cn(small, on && "border-orange bg-orange text-white hover:text-white")}>
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {cut > 0 && <span className="text-xs leading-relaxed text-muted">Flexi Cut {cut}: you still win if up to {cut} pick{cut === 1 ? "" : "s"} lose{cut === 1 ? "s" : ""}. The payout is lower than a full accumulator and is the same however many of them lose.</span>}
+                {sysK > 0 && <span className="text-xs leading-relaxed text-muted">System {sysK}/{legs.length}: {lines} accumulators of {sysK} picks each, {stakeKobo > 0 ? `${money(Math.floor(stakeKobo / lines))} a line` : "your stake split evenly"}. Every line that comes in pays, so you can win with some picks losing.</span>}
+              </div>
+            )}
 
             {forCustomer && (
               <label className="flex flex-col gap-1.5 text-sm font-semibold">
