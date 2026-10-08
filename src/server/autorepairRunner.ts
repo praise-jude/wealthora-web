@@ -1,0 +1,43 @@
+import "server-only";
+import { after } from "next/server";
+import { claimRun, runAutoRepair, type RepairRun } from "./autorepair";
+import { effectiveBoostTop } from "./promotions";
+import { betLimits, getSettings } from "./settings";
+import { get, nowIso, op, transact } from "./appwrite";
+import { alertAdmins } from "./telegram";
+
+const EVERY_MS = 10 * 60_000;
+const ALERT_EVERY_MS = 6 * 3_600_000;
+
+/** Run auto-repair now with the site's current rules, and alert the admins (at most every 6 hours) if something needs a person. */
+export async function autoRepairNow(): Promise<RepairRun> {
+  const cfg = await getSettings();
+  const limits = betLimits(cfg);
+  const run = await runAutoRepair({ limits, group: { limits, boost: cfg.accaBoost, boostTop: await effectiveBoostTop(cfg.accaBoostTop) } });
+  const problems = run.items.filter((i) => i.state === "warn" || i.state === "error");
+  if (problems.length) {
+    const last = await get<{ value: string }>("settings", "autoRepairAlertAt").catch(() => null);
+    if (!last || Date.now() - new Date(last.value).getTime() > ALERT_EVERY_MS) {
+      alertAdmins("Auto-repair needs you", problems.map((p) => `• ${p.check}: ${p.detail}`).join("\n").slice(0, 1500));
+      await transact([last ? op.update("settings", "autoRepairAlertAt", { value: nowIso(), updated_at: nowIso() }) : op.create("settings", "autoRepairAlertAt", { value: nowIso(), updated_by: null, updated_at: nowIso() })]).catch(() => {});
+    }
+  }
+  return run;
+}
+
+let lastKick = 0;
+/** Called by the pulse that open pages send: runs auto-repair in the background at most every 10 minutes across all servers. */
+export function kickAutoRepair(): void {
+  if (Date.now() - lastKick < 60_000) return;
+  lastKick = Date.now();
+  const go = async () => {
+    if (!(await claimRun(EVERY_MS))) return;
+    await autoRepairNow();
+  };
+  const run = () => go().then(() => undefined, (e) => console.error("[auto-repair] failed:", e instanceof Error ? e.message : e));
+  try {
+    after(run);
+  } catch {
+    void run();
+  }
+}

@@ -22,7 +22,8 @@
     "verify-addresses": "node scripts/verify-addresses.ts",
     "db:seed-wallets": "node scripts/seed-wallets.ts",
     "db:seed-articles": "node scripts/seed-articles.ts",
-    "db:seed-fixtures": "node scripts/seed-fixtures.ts"
+    "db:seed-fixtures": "node scripts/seed-fixtures.ts",
+    "check:engines": "node scripts/engine-check.ts"
   },
   "dependencies": {
     "next": "16.3.8",

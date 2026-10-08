@@ -1,6 +1,7 @@
 import { getCurrentUser } from "@/server/auth";
 import { first, Q, ttl } from "@/server/appwrite";
 import { kickFeed } from "@/server/feedRunner";
+import { kickAutoRepair } from "@/server/autorepairRunner";
 import { adminBadges } from "@/server/queries/admin";
 import { isAdminRole } from "@/server/rbac";
 
@@ -14,6 +15,8 @@ export async function GET() {
   const user = await getCurrentUser();
   // Pages poll this while people use the site, so it also nudges the sports data feed (it only runs when a sync is due).
   kickFeed();
+  // ...and auto-repair (at most every 10 minutes across all servers).
+  kickAutoRepair();
   if (!user) return Response.json({ v: "" }, { status: 401 });
   if (isAdminRole(user.role)) {
     const [badges, audit] = await Promise.all([adminBadges(), ttl("pulse:audit", 4_000, () => first<{ created_at: string }>("audit_log", [Q.desc("created_at")]))]);

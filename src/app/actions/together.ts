@@ -129,6 +129,16 @@ export async function flagChatAction(id: string, flagged: boolean, note: string)
   return { ok };
 }
 
+/** Admin → System Health: run auto-repair now. */
+export async function runAutoRepairAction() {
+  const admin = await requireAdmin("health.read");
+  const { autoRepairNow } = await import("@/server/autorepairRunner");
+  const run = await autoRepairNow();
+  const { transact } = await import("@/server/appwrite");
+  await transact([auditOp({ actor: admin, action: `ran auto-repair: ${run.fixed} fixed, ${run.warnings} warnings, ${run.errors} errors`, ip: await clientIp() })]).catch(() => {});
+  return { fixed: run.fixed, warnings: run.warnings, errors: run.errors };
+}
+
 // ---------- Watch-party chat ----------
 
 export async function chatPollAction(fixtureId: string): Promise<ChatMsg[]> {

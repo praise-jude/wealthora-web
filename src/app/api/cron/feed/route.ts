@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { feedAudit } from "@/server/feedRunner";
 import { syncFeed } from "@/server/feed";
 import { runHousekeeping } from "@/server/weekly";
+import { autoRepairNow } from "@/server/autorepairRunner";
 
 /** Compare secrets without leaking how much matched through timing. */
 const sameSecret = (a: string, b: string) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
@@ -19,5 +20,7 @@ export async function GET(req: Request) {
   const r = await syncFeed({ audit: feedAudit });
   // Settle the timed games and pay weekly prizes on the same schedule.
   const housekeeping = await runHousekeeping();
-  return Response.json({ ...r, housekeeping }, { headers: { "Cache-Control": "no-store" } });
+  // And a full auto-repair pass, so the site keeps itself tidy even on days nobody visits.
+  const repair = await autoRepairNow().then((x) => ({ fixed: x.fixed, warnings: x.warnings, errors: x.errors })).catch(() => null);
+  return Response.json({ ...r, housekeeping, repair }, { headers: { "Cache-Control": "no-store" } });
 }

@@ -8,6 +8,7 @@ import { mailConfigured } from "../mail";
 import { paystackEnabled } from "../paystack";
 import { telegramWebhookInfo } from "../telegram";
 import { assistantStatus } from "@/server/assistant";
+import { repairHistory } from "@/server/autorepair";
 
 const K = 100;
 
@@ -127,6 +128,16 @@ async function probeHealth(): Promise<AdminOverview["health"]> {
     },
     { name: "Automatic ID checks", value: process.env.DOJAH_APP_ID && process.env.DOJAH_SECRET_KEY ? "Connected (Dojah)" : "Off (optional)", state: "ok" },
     { name: "Queue", value: "Inline", state: "ok" },
+    await (async () => {
+      // The latest auto-repair run: when, and whether anything needs a person.
+      const last = (await repairHistory(1).catch(() => []))[0];
+      if (!last) return { name: "Auto-repair", value: "Not run yet", state: "ok" as const };
+      const mins = Math.round((Date.now() - new Date(last.at).getTime()) / 60_000);
+      const ago = mins < 60 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`;
+      return last.warnings || last.errors
+        ? { name: "Auto-repair", value: `${last.warnings + last.errors} need you · ${ago}`, state: "degraded" as const }
+        : { name: "Auto-repair", value: `OK · ${ago}`, state: "ok" as const };
+    })(),
     webhooks,
   ];
 }

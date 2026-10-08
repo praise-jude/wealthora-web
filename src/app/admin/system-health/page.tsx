@@ -9,13 +9,15 @@ import { TelegramCard } from "@/components/admin/TelegramCard";
 import { SmsTestCard } from "@/components/admin/SmsTestCard";
 import { smsConfigured } from "@/server/sms";
 import { AssistantTestCard } from "@/components/admin/AssistantTestCard";
+import { AutoRepairCard } from "@/components/admin/AutoRepairCard";
+import { repairHistory } from "@/server/autorepair";
 import { assistantStatus } from "@/server/assistant";
 
 export const metadata: Metadata = { title: "System Health" };
 
 export default async function SystemHealthPage() {
   const admin = await requireAdmin("health.read");
-  const [items, hook] = await Promise.all([systemHealth(), telegramWebhookInfo()]);
+  const [items, hook, repairs] = await Promise.all([systemHealth(), telegramWebhookInfo(), repairHistory(12).catch(() => [])]);
 
   return (
     <Card className="flex flex-col gap-4 p-5">
@@ -24,6 +26,7 @@ export default async function SystemHealthPage() {
         &quot;Not configured&quot; means the provider&apos;s key is missing from the server environment (see .env.example). Payment providers also show
         Degraded when they had failed transactions in the last 24 hours.
       </p>
+      <AutoRepairCard runs={repairs} />
       <AssistantTestCard status={assistantStatus()} />
       <TelegramCard
         status={{

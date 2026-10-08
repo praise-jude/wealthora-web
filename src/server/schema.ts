@@ -314,6 +314,8 @@ export const tables: Record<string, TableDef> = {
   // Promotions run from Admin → Promotions. kind: acca_x (acca boost multiplied), cashback (share of net sports losses back as a free
   // bet after it ends), special (extra winnings on bets with every pick in one league). params = JSON. paid_at: cashback paid out.
   promos: { columns: [s("title", 80, true), s("kind", 20, true), s("banner", 200), d("starts_at", true), d("ends_at", true), b("active"), t("params", true), d("paid_at"), s("created_by", 40), d("created_at", true)], indexes: [k("active"), k("ends_at")] },
+  // Auto-repair runs (Admin → System Health): what each check found and fixed. items = JSON list of { check, state, detail }.
+  repair_runs: { columns: [d("at", true), i("ms", true), t("items", true), i("fixed", true), i("warnings", true), i("errors", true)], indexes: [k("at")] },
   // Daily login rewards: row id = "lr" + user id + YYYYMMDD (once a day). step = day 1–7 of the streak; reward = free bet (kobo).
   login_rewards: { columns: [s("user_id", 40, true), s("day", 10, true), i("step", true), i("reward", true), d("created_at", true)], indexes: [k("user_id"), k("day")] },
   // Live Wheel bets: a value (2/4/6/12/24) on one 2-minute spin. Real money only.

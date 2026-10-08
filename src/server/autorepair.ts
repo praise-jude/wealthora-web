@@ -1,0 +1,206 @@
+/**
+ * Auto-repair: a maintenance pass that looks for things that got stuck and fixes the ones that are safe to fix by itself:
+ *  - sports bets whose matches have results but weren't paid (a settlement stopped halfway) → finish paying them;
+ *  - Virtual Football bets whose matches have been played (they are otherwise paid when the member next opens the page) → pay them;
+ *  - every timed game (draws, wheel, virtual sports, crash) with rounds that have finished → settle them;
+ *  - casino games left open for over a day (Mines, Hi-Lo, Penalty, Blackjack, Video Poker) → close them the way the player could
+ *    have: cash out what they have, stand, or keep the dealt poker hand;
+ *  - group tickets past their joining time → place or refund; expired free bets → mark expired;
+ *  - housekeeping: expired locks, sessions, reset links and old sign-in records are cleared.
+ * Problems it must not decide by itself are reported as warnings (and sent to the admins' Telegram, at most every 6 hours):
+ * matches with open bets and no result long after kick-off, withdrawals stuck in processing, wallets below zero, data feed errors.
+ * Every fix uses the same code members use, so nothing is paid twice (fixed ids). Each run is saved in repair_runs.
+ *
+ * Plain TypeScript with explicit .ts imports so it also runs from Node scripts and tests.
+ */
+import { list, newId, nowIso, op, Q, tableName, transact } from "./appwrite.ts";
+import { finishSettlement } from "./betting.ts";
+import { settleVirtual } from "./virtual.ts";
+import { settleBasket } from "./vbasket.ts";
+import { settleTennis } from "./vtennis.ts";
+import { settleBoxing } from "./vboxing.ts";
+import { settleRaces } from "./vracing.ts";
+import { settleCup } from "./cup.ts";
+import { settleLotto } from "./lotto.ts";
+import { keno80, lotto90 } from "./keno80.ts";
+import { settleLw } from "./livewheel.ts";
+import { jet, settleEnded } from "./crash.ts";
+import { cashOutMines } from "./games.ts";
+import { blackjackMove, hiloMove, penaltyMove, pokerDraw } from "./cards.ts";
+import { sweepGroups, type GroupRules } from "./groups.ts";
+import { sql } from "./sql.ts";
+import { feedEnabled, getFeedState } from "./feed.ts";
+import { settlesAt } from "../lib/virtual.ts";
+import type { BetLimits } from "../lib/betting.ts";
+
+export type RepairItem = { check: string; state: "ok" | "fixed" | "warn" | "error"; detail: string };
+export type RepairRun = { id: string; at: string; ms: number; items: RepairItem[]; fixed: number; warnings: number; errors: number };
+export type RepairRules = { limits: BetLimits; group: GroupRules };
+
+const DAY = 86_400_000;
+const n = (r: { rows: { n: number | string }[] }) => Number(r.rows[0]?.n ?? 0);
+
+export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promise<RepairRun> {
+  const t0 = Date.now();
+  const items: RepairItem[] = [];
+  const step = async (check: string, fn: () => Promise<Omit<RepairItem, "check">>) => {
+    try {
+      items.push({ check, ...(await fn()) });
+    } catch (e) {
+      items.push({ check, state: "error", detail: e instanceof Error ? e.message.slice(0, 200) : String(e) });
+    }
+  };
+  const iso = new Date(now).toISOString();
+
+  // 1. Sports results that weren't fully paid.
+  await step("Sports results paid", async () => {
+    const r = await sql<{ id: string }>(
+      `SELECT DISTINCT f.id FROM ${tableName("fixtures")} f JOIN ${tableName("bet_legs")} l ON l.fixture_id = f.id AND l.status = 'open' WHERE f.status IN ('settled', 'void') LIMIT 25`,
+    );
+    for (const { id } of r.rows) await finishSettlement(id);
+    return r.rows.length ? { state: "fixed", detail: `Finished paying ${r.rows.length} match${r.rows.length === 1 ? "" : "es"} whose settlement had stopped halfway.` } : { state: "ok", detail: "Every settled match has been paid." };
+  });
+
+  // 2. Sports bets left open though every pick is decided.
+  await step("Sports bets complete", async () => {
+    const q = () => sql<{ id: string; fixture_id: string }>(
+      `SELECT b.id, (SELECT l.fixture_id FROM ${tableName("bet_legs")} l WHERE l.bet_id = b.id LIMIT 1) AS fixture_id FROM ${tableName("bets")} b
+        WHERE b.status = 'open' AND EXISTS (SELECT 1 FROM ${tableName("bet_legs")} l WHERE l.bet_id = b.id)
+          AND NOT EXISTS (SELECT 1 FROM ${tableName("bet_legs")} l WHERE l.bet_id = b.id AND l.status = 'open') LIMIT 25`,
+    );
+    const before = await q();
+    for (const x of before.rows) if (x.fixture_id) await finishSettlement(x.fixture_id);
+    const after = await q();
+    if (after.rows.length) return { state: "warn", detail: `${after.rows.length} bet${after.rows.length === 1 ? " has" : "s have"} every pick decided but couldn't be closed automatically. Check them in Admin → Sportsbook.` };
+    return before.rows.length ? { state: "fixed", detail: `Closed and paid ${before.rows.length} bet${before.rows.length === 1 ? "" : "s"}.` } : { state: "ok", detail: "No bet is waiting with all its picks decided." };
+  });
+
+  // 3. Virtual Football bets whose matches have been played.
+  await step("Virtual Football paid", async () => {
+    const r = await sql<{ user_id: string; round: number }>(`SELECT user_id, MIN(round)::bigint AS round FROM ${tableName("virtual_bets")} WHERE status = 'open' GROUP BY user_id LIMIT 200`);
+    const due = r.rows.filter((x) => now >= settlesAt(Number(x.round)));
+    let done = 0;
+    for (const x of due) done += await settleVirtual(x.user_id, now);
+    return done ? { state: "fixed", detail: `Paid out ${done} finished Virtual Football bet${done === 1 ? "" : "s"} for members who hadn't come back yet.` } : { state: "ok", detail: "No finished Virtual Football bet is waiting." };
+  });
+
+  // 4. Timed games with finished rounds.
+  await step("Timed games settled", async () => {
+    const counts: [string, number][] = [];
+    for (const [name, fn] of [
+      ["Lucky 6", () => settleLotto(now, rules.limits)], ["Keno 80", () => keno80.settle(now, rules.limits)], ["Lotto 5/90", () => lotto90.settle(now, rules.limits)],
+      ["Live Wheel", () => settleLw(now)], ["Basketball", () => settleBasket(now)], ["Tennis", () => settleTennis(now)], ["Boxing", () => settleBoxing(now)],
+      ["Racing", () => settleRaces(now)], ["Nations Cup", () => settleCup(now)], ["Rocket", () => settleEnded(now, rules.limits)], ["Jet", () => jet.settleEnded(now, rules.limits)],
+    ] as [string, () => Promise<number>][]) {
+      const c = await fn();
+      if (c) counts.push([name, c]);
+    }
+    return counts.length ? { state: "fixed", detail: `Settled ${counts.map(([g, c]) => `${c} ${g}`).join(", ")}.` } : { state: "ok", detail: "Every finished round has been settled." };
+  });
+
+  // 5. Casino games abandoned for over a day: close them the way the player could have (cash out, stand, keep the poker hand).
+  //    A game where the player never made a move (no tile, guess or kick) can't be cashed out, so its stake is refunded.
+  await step("Abandoned games closed", async () => {
+    const old = new Date(now - DAY).toISOString();
+    const q = () => sql<{ n: number }>(
+      `SELECT (SELECT COUNT(*) FROM ${tableName("mines_games")} WHERE status = 'open' AND created_at < $1) + (SELECT COUNT(*) FROM ${tableName("card_games")} WHERE status = 'open' AND created_at < $1) AS n`,
+      [old],
+    );
+    const before = n(await q());
+    if (!before) return { state: "ok", detail: "No game has been left open." };
+    const mines = await sql<{ user_id: string }>(`SELECT user_id FROM ${tableName("mines_games")} WHERE status = 'open' AND created_at < $1 LIMIT 50`, [old]);
+    const cards = await sql<{ user_id: string; game: string }>(`SELECT user_id, game FROM ${tableName("card_games")} WHERE status = 'open' AND created_at < $1 LIMIT 50`, [old]);
+    for (const m of mines.rows) await cashOutMines(m.user_id, rules.limits);
+    for (const c of cards.rows) {
+      if (c.game === "hilo") await hiloMove(c.user_id, "cash", rules.limits);
+      else if (c.game === "penalty") await penaltyMove(c.user_id, "cash", rules.limits);
+      else if (c.game === "blackjack") await blackjackMove(c.user_id, "stand", rules.limits);
+      else if (c.game === "poker") await pokerDraw(c.user_id, [true, true, true, true, true], rules.limits);
+    }
+    // Whatever is still open had no move made: refund the stake (fixed ids, so never twice).
+    const untouched = [
+      ...(await sql<{ id: string; user_id: string; stake: number; ref: string }>(`SELECT id, user_id, stake, ref FROM ${tableName("mines_games")} WHERE status = 'open' AND created_at < $1 LIMIT 50`, [old])).rows.map((g) => ({ ...g, table: "mines_games" })),
+      ...(await sql<{ id: string; user_id: string; stake: number; ref: string }>(`SELECT id, user_id, stake, ref FROM ${tableName("card_games")} WHERE status = 'open' AND created_at < $1 LIMIT 50`, [old])).rows.map((g) => ({ ...g, table: "card_games" })),
+    ];
+    const at = nowIso();
+    for (const g of untouched) {
+      await transact([
+        op.update(g.table, g.id, { status: "void", mult: 100, payout: Number(g.stake), settled_at: at }),
+        op.create("ledger_entries", `ab${g.id}`.slice(0, 80), { user_id: g.user_id, wallet: "funding", amount: Number(g.stake), kind: "game_win", status: "completed", ref: `${g.ref}-R`, description: `Stake returned · game ${g.ref} was left unplayed`, provider: "games", created_at: at }),
+        op.create("notifications", newId(), { user_id: g.user_id, title: "Unfinished game closed", body: `Your game ${g.ref} was left unplayed for a day, so we closed it and returned your stake.`, read_at: null, created_at: at }),
+      ]).catch(() => {});
+    }
+    const closed = before - n(await q());
+    return closed
+      ? { state: "fixed", detail: `Closed ${closed} game${closed === 1 ? "" : "s"} left open for over a day (cashed out what the player had, stood, or returned the stake if no move was made).` }
+      : { state: "warn", detail: `${before} game${before === 1 ? " is" : "s are"} open for over a day and couldn't be closed automatically.` };
+  });
+
+  // 6. Group tickets and free bets.
+  await step("Group tickets and free bets", async () => {
+    const groups = await sweepGroups(rules.group);
+    const fb = await sql(`UPDATE ${tableName("free_bets")} SET status = 'expired' WHERE status = 'available' AND expires_at < $1`, [iso]);
+    const done = groups + (fb.rowCount ?? 0);
+    return done ? { state: "fixed", detail: `${groups ? `Placed or refunded ${groups} group ticket${groups === 1 ? "" : "s"}. ` : ""}${fb.rowCount ? `Marked ${fb.rowCount} free bet${fb.rowCount === 1 ? "" : "s"} expired.` : ""}`.trim() } : { state: "ok", detail: "Nothing waiting." };
+  });
+
+  // 7. Tidying.
+  await step("Tidy-up", async () => {
+    const locks = await sql(`DELETE FROM ${tableName("locks")} WHERE expires_at < $1`, [new Date(now - 60_000).toISOString()]);
+    const sessions = await sql(`DELETE FROM ${tableName("sessions")} WHERE expires_at < $1`, [iso]);
+    const resets = await sql(`DELETE FROM ${tableName("password_resets")} WHERE expires_at < $1`, [new Date(now - DAY).toISOString()]);
+    const attempts = await sql(`DELETE FROM ${tableName("login_attempts")} WHERE created_at < $1`, [new Date(now - 30 * DAY).toISOString()]);
+    const total = (locks.rowCount ?? 0) + (sessions.rowCount ?? 0) + (resets.rowCount ?? 0) + (attempts.rowCount ?? 0);
+    return { state: "ok", detail: total ? `Cleared ${locks.rowCount ?? 0} expired locks, ${sessions.rowCount ?? 0} expired sessions, ${resets.rowCount ?? 0} old reset links and ${attempts.rowCount ?? 0} old sign-in records.` : "Nothing to clear." };
+  });
+
+  // 8. Things a person must look at.
+  await step("Matches waiting for a result", async () => {
+    const r = await sql<{ n: number }>(
+      `SELECT COUNT(DISTINCT f.id)::int AS n FROM ${tableName("fixtures")} f JOIN ${tableName("bet_legs")} l ON l.fixture_id = f.id AND l.status = 'open'
+        WHERE f.status IN ('open', 'closed') AND f.starts_at < $1`,
+      [new Date(now - 12 * 3_600_000).toISOString()],
+    );
+    return n(r) ? { state: "warn", detail: `${n(r)} match${n(r) === 1 ? " has" : "es have"} open bets and no result 12+ hours after kick-off. Enter the result or cancel it in Admin → Sportsbook.` } : { state: "ok", detail: "No old match is waiting for a result." };
+  });
+  await step("Withdrawals in progress", async () => {
+    const r = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("withdrawals")} WHERE status = 'processing' AND created_at < $1`, [new Date(now - DAY).toISOString()]);
+    return n(r) ? { state: "warn", detail: `${n(r)} withdrawal${n(r) === 1 ? " has" : "s have"} been "processing" for over a day. Check them in Admin → Withdrawals.` } : { state: "ok", detail: "No withdrawal is stuck." };
+  });
+  await step("Wallets", async () => {
+    const r = await sql<{ n: number }>(
+      `SELECT COUNT(*)::int AS n FROM (SELECT l.user_id, SUM(l.amount) AS b FROM ${tableName("ledger_entries")} l JOIN ${tableName("users")} u ON u.id = l.user_id
+        WHERE l.wallet = 'funding' AND l.status = 'completed' AND u.email NOT LIKE '%@t.test' GROUP BY l.user_id) x WHERE b < 0`,
+    );
+    return n(r) ? { state: "warn", detail: `${n(r)} wallet${n(r) === 1 ? " is" : "s are"} below zero. Look at their transactions in Admin → Users.` } : { state: "ok", detail: "No wallet is below zero." };
+  });
+  await step("Sports data feed", async () => {
+    if (!feedEnabled()) return { state: "ok", detail: "Feed not in use." };
+    const st = await getFeedState();
+    if (st.error) return { state: "warn", detail: `Last sync failed: ${st.error.slice(0, 160)}` };
+    return { state: "ok", detail: st.lastRun ? `Last sync ${new Date(st.lastRun).toLocaleString("en-GB", { timeZone: "Africa/Lagos" })}.` : "No sync yet." };
+  });
+
+  const run: RepairRun = {
+    id: newId(), at: nowIso(), ms: Date.now() - t0, items,
+    fixed: items.filter((i) => i.state === "fixed").length, warnings: items.filter((i) => i.state === "warn").length, errors: items.filter((i) => i.state === "error").length,
+  };
+  await transact([op.create("repair_runs", run.id, { at: run.at, ms: run.ms, items: JSON.stringify(items), fixed: run.fixed, warnings: run.warnings, errors: run.errors })]).catch(() => {});
+  return run;
+}
+
+export async function repairHistory(limit = 12): Promise<RepairRun[]> {
+  const { rows } = await list<{ at: string; ms: number; items: string; fixed: number; warnings: number; errors: number }>("repair_runs", [Q.desc("at"), Q.limit(limit)]);
+  return rows.map((r) => ({ id: r.$id, at: r.at, ms: r.ms, items: JSON.parse(r.items) as RepairItem[], fixed: r.fixed, warnings: r.warnings, errors: r.errors }));
+}
+
+/**
+ * Claim the right to run (at most once per `everyMs` across all servers): one atomic update of a settings row, so two servers
+ * never run at the same time. Returns false when a run happened recently.
+ */
+export async function claimRun(everyMs: number, now = Date.now()): Promise<boolean> {
+  const cutoff = new Date(now - everyMs).toISOString();
+  await sql(`INSERT INTO ${tableName("settings")} (id, value, updated_by, updated_at) VALUES ('autoRepairAt', $1, NULL, $2) ON CONFLICT (id) DO NOTHING`, [cutoff, new Date(now).toISOString()]);
+  const r = await sql(`UPDATE ${tableName("settings")} SET value = $1, updated_at = $2 WHERE id = 'autoRepairAt' AND value <= $3`, [new Date(now).toISOString(), new Date(now).toISOString(), cutoff]);
+  return (r.rowCount ?? 0) > 0;
+}
