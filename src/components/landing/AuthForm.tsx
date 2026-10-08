@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { signIn, signUp, type AuthState } from "@/app/actions/auth";
 import { Button } from "@/components/ui/Button";
 import { en, type Dict } from "@/lib/i18n/en";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 
 export const fieldClass =
   "h-12 w-full rounded-xl border border-line bg-field px-4 text-[15px] font-normal text-ink placeholder:text-muted focus:border-orange focus:outline-none";
@@ -47,9 +48,9 @@ export function AuthForm({ mode, next, referral, notice, t = en.auth }: { mode: 
       )}
       <label className="flex flex-col gap-1.5 text-sm font-semibold">
         {t.password}
-        <input
+        <PasswordInput
           name="password"
-          type="password"
+         
           required
           minLength={isSignUp ? 10 : undefined}
           autoComplete={isSignUp ? "new-password" : "current-password"}

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { FaCopy, FaPaperPlane, FaWhatsapp } from "react-icons/fa6";
 import { sendMoneyAction, type SendState } from "@/app/actions/transfers";
 import { useFormAction } from "@/lib/useFormAction";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 
 const input = "h-11 w-full rounded-lg border border-line bg-field px-3 text-sm text-ink placeholder:text-muted focus:border-orange focus:outline-none";
 const label = "flex flex-col gap-1 text-xs font-semibold";
@@ -83,7 +84,7 @@ export function SendMoney({ myId, history, limits }: { myId: string; history: Ro
             </p>
             <label className={label}>
               Your password, to confirm
-              <input name="password" type="password" required autoComplete="current-password" className={input} />
+              <PasswordInput name="password" required autoComplete="current-password" className={input} />
             </label>
             <div className="flex gap-2">
               <button type="submit" disabled={pending} className="h-11 rounded-lg bg-orange px-6 text-sm font-bold text-white hover:bg-blue disabled:opacity-60">

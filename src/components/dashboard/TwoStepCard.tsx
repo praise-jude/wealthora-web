@@ -6,6 +6,7 @@ import { confirmTwoStep, newRecoveryCodes, startTwoStep, turnOffTwoStep, type Tw
 import { Button } from "@/components/ui/Button";
 import { fieldClass } from "@/components/landing/AuthForm";
 import { useFormAction } from "@/lib/useFormAction";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 
 function Notice({ state }: { state: TwoStepState }) {
   return (
@@ -87,7 +88,7 @@ function TurnOn({ onCodes }: { onCodes: (codes: string[]) => void }) {
       <Notice state={start} />
       <label className="flex flex-col gap-1.5 text-sm font-semibold">
         Your password
-        <input name="password" type="password" required autoComplete="current-password" className={fieldClass} />
+        <PasswordInput name="password" required autoComplete="current-password" className={fieldClass} />
       </label>
       <Button type="submit" disabled={starting} className="w-fit hover:scale-100">
         {starting ? "Checking…" : "Set up two-step login"}

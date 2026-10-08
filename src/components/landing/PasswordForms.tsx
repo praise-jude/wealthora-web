@@ -6,6 +6,7 @@ import { changePassword, requestPasswordReset, resetPassword, type PasswordState
 import { Button } from "@/components/ui/Button";
 import { fieldClass } from "./AuthForm";
 import { MIN_PASSWORD } from "@/lib/password";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 
 function Messages({ state }: { state: PasswordState }) {
   return (
@@ -53,12 +54,12 @@ export function ResetPasswordForm({ token }: { token: string }) {
       <Messages state={state} />
       <label className="flex flex-col gap-1.5 text-sm font-semibold">
         New password
-        <input name="next" type="password" required minLength={MIN_PASSWORD} autoComplete="new-password" className={fieldClass} />
+        <PasswordInput name="next" required minLength={MIN_PASSWORD} autoComplete="new-password" className={fieldClass} />
         {hint}
       </label>
       <label className="flex flex-col gap-1.5 text-sm font-semibold">
         Confirm new password
-        <input name="confirm" type="password" required minLength={MIN_PASSWORD} autoComplete="new-password" className={fieldClass} />
+        <PasswordInput name="confirm" required minLength={MIN_PASSWORD} autoComplete="new-password" className={fieldClass} />
       </label>
       <Button type="submit" size="lg" disabled={pending} className="w-full hover:scale-100">
         {pending ? "Saving…" : "Set new password"}
@@ -74,16 +75,16 @@ export function ChangePasswordForm() {
       <Messages state={state} />
       <label className="flex flex-col gap-1.5 text-sm font-semibold">
         Current password
-        <input name="current" type="password" required autoComplete="current-password" className={fieldClass} />
+        <PasswordInput name="current" required autoComplete="current-password" className={fieldClass} />
       </label>
       <label className="flex flex-col gap-1.5 text-sm font-semibold">
         New password
-        <input name="next" type="password" required minLength={MIN_PASSWORD} autoComplete="new-password" className={fieldClass} />
+        <PasswordInput name="next" required minLength={MIN_PASSWORD} autoComplete="new-password" className={fieldClass} />
         {hint}
       </label>
       <label className="flex flex-col gap-1.5 text-sm font-semibold">
         Confirm new password
-        <input name="confirm" type="password" required minLength={MIN_PASSWORD} autoComplete="new-password" className={fieldClass} />
+        <PasswordInput name="confirm" required minLength={MIN_PASSWORD} autoComplete="new-password" className={fieldClass} />
       </label>
       <Button type="submit" disabled={pending} className="w-fit hover:scale-100">
         {pending ? "Updating…" : "Change password"}
