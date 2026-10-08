@@ -230,6 +230,12 @@ export const tables: Record<string, TableDef> = {
     columns: [s("user_id", 40, true), i("round", true), i("stake", true), i("auto"), s("status", 10, true), i("cashout"), i("payout"), s("ref", 40, true), d("created_at", true), d("settled_at")],
     indexes: [k("user_id"), k("round"), k("status"), u("ref")],
   },
+  // Danfo Rush: the Lagos-themed crash game (same shape as Rocket's).
+  danfo_rounds: { columns: [i("n", true), d("starts_at", true), i("crash", true), d("ends_at", true), d("created_at", true)], indexes: [u("n"), k("ends_at")] },
+  danfo_bets: {
+    columns: [s("user_id", 40, true), i("round", true), i("stake", true), i("auto"), s("status", 10, true), i("cashout"), i("payout"), s("ref", 40, true), d("created_at", true), d("settled_at")],
+    indexes: [k("user_id"), k("round"), k("status"), u("ref")],
+  },
   // Instant games (Dice, Plinko, Wheel), real money only. Settled the moment they are played. params/result are JSON.
   game_bets: {
     columns: [s("user_id", 40, true), s("game", 10, true), i("stake", true), t("params", true), t("result", true), i("mult", true), i("payout", true), s("ref", 40, true), d("created_at", true)],
@@ -316,6 +322,11 @@ export const tables: Record<string, TableDef> = {
   promos: { columns: [s("title", 80, true), s("kind", 20, true), s("banner", 200), d("starts_at", true), d("ends_at", true), b("active"), t("params", true), d("paid_at"), s("created_by", 40), d("created_at", true)], indexes: [k("active"), k("ends_at")] },
   // Auto-repair runs (Admin → System Health): what each check found and fixed. items = JSON list of { check, state, detail }.
   repair_runs: { columns: [d("at", true), i("ms", true), t("items", true), i("fixed", true), i("warnings", true), i("errors", true)], indexes: [k("at")] },
+  // Ayo Showdown bets (real money only). picks = JSON [{ match, outcome, odds }].
+  ay_bets: {
+    columns: [s("user_id", 40, true), i("round", true), t("picks", true), i("stake", true), i("odds", true), i("potential", true), s("status", 10, true), i("payout"), s("ref", 40, true), d("created_at", true), d("settled_at")],
+    indexes: [k("user_id"), k("status"), k("round"), u("ref")],
+  },
   // Daily login rewards: row id = "lr" + user id + YYYYMMDD (once a day). step = day 1–7 of the streak; reward = free bet (kobo).
   login_rewards: { columns: [s("user_id", 40, true), s("day", 10, true), i("step", true), i("reward", true), d("created_at", true)], indexes: [k("user_id"), k("day")] },
   // Live Wheel bets: a value (2/4/6/12/24) on one 2-minute spin. Real money only.

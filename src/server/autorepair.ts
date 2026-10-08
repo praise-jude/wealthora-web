@@ -19,12 +19,13 @@ import { settleVirtual } from "./virtual.ts";
 import { settleBasket } from "./vbasket.ts";
 import { settleTennis } from "./vtennis.ts";
 import { settleBoxing } from "./vboxing.ts";
+import { settleAyo } from "./vayo.ts";
 import { settleRaces } from "./vracing.ts";
 import { settleCup } from "./cup.ts";
 import { settleLotto } from "./lotto.ts";
 import { keno80, lotto90 } from "./keno80.ts";
 import { settleLw } from "./livewheel.ts";
-import { jet, settleEnded } from "./crash.ts";
+import { danfo, jet, settleEnded } from "./crash.ts";
 import { cashOutMines } from "./games.ts";
 import { blackjackMove, hiloMove, penaltyMove, pokerDraw } from "./cards.ts";
 import { sweepGroups, type GroupRules } from "./groups.ts";
@@ -89,8 +90,8 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
     const counts: [string, number][] = [];
     for (const [name, fn] of [
       ["Lucky 6", () => settleLotto(now, rules.limits)], ["Keno 80", () => keno80.settle(now, rules.limits)], ["Lotto 5/90", () => lotto90.settle(now, rules.limits)],
-      ["Live Wheel", () => settleLw(now)], ["Basketball", () => settleBasket(now)], ["Tennis", () => settleTennis(now)], ["Boxing", () => settleBoxing(now)],
-      ["Racing", () => settleRaces(now)], ["Nations Cup", () => settleCup(now)], ["Rocket", () => settleEnded(now, rules.limits)], ["Jet", () => jet.settleEnded(now, rules.limits)],
+      ["Live Wheel", () => settleLw(now)], ["Basketball", () => settleBasket(now)], ["Tennis", () => settleTennis(now)], ["Boxing", () => settleBoxing(now)], ["Ayo", () => settleAyo(now)],
+      ["Racing", () => settleRaces(now)], ["Nations Cup", () => settleCup(now)], ["Rocket", () => settleEnded(now, rules.limits)], ["Jet", () => jet.settleEnded(now, rules.limits)], ["Danfo Rush", () => danfo.settleEnded(now, rules.limits)],
     ] as [string, () => Promise<number>][]) {
       const c = await fn();
       if (c) counts.push([name, c]);

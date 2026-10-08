@@ -48,7 +48,9 @@ export default async function RacingPage({ params }: PageProps<"/dashboard/racin
         </Link>
         <h1 className="m-0 text-2xl font-extrabold">{setup.label}</h1>
         <p className="m-0 max-w-2xl text-sm leading-relaxed text-body">
-          A {setup.runners}-{setup.noun} race every {setup.every / 60_000} minutes. Back a {setup.noun} to win, or to place (finish in the top {setup.placeTop}). Runners are made up. 18+ only.
+          {kind === "ludo"
+            ? "Red, Green, Yellow and Blue race their pieces home every 2 minutes, rolled by the site's random-number system. Back a colour to win, or to place (home first or second). 18+ only."
+            : `A ${setup.runners}-${setup.noun} race every ${setup.every / 60_000} minutes. Back a ${setup.noun} to win, or to place (finish in the top ${setup.placeTop}). Runners are made up. 18+ only.`}
         </p>
       </div>
       <RgNotice until={rg.excludeUntil} kind={rg.excludeKind} />

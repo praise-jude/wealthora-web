@@ -11,6 +11,8 @@ import { placeVirtualBet, settleVirtual } from "../src/server/virtual.ts";
 import { placeBasketBet, settleBasket } from "../src/server/vbasket.ts";
 import { placeTennisBet, settleTennis } from "../src/server/vtennis.ts";
 import { placeBoxingBet, settleBoxing } from "../src/server/vboxing.ts";
+import { placeAyoBet, settleAyo } from "../src/server/vayo.ts";
+import { ayMatchesFor, ayOdds } from "../src/lib/vayo.ts";
 import { placeRaceBet, settleRaces } from "../src/server/vracing.ts";
 import { cupStages, placeCupBet, settleCup } from "../src/server/cup.ts";
 import { placeLotto, settleLotto } from "../src/server/lotto.ts";
@@ -18,7 +20,7 @@ import { keno80, lotto90 } from "../src/server/keno80.ts";
 import { placeLw, settleLw } from "../src/server/livewheel.ts";
 import { INSTANT, playInstant, startMines, revealMine, cashOutMines } from "../src/server/games.ts";
 import { startHilo, hiloMove, startBlackjack, blackjackMove, startPenalty, penaltyMove, startPoker, pokerDraw } from "../src/server/cards.ts";
-import { placeCrashBet, settleEnded, jet } from "../src/server/crash.ts";
+import { placeCrashBet, settleEnded, jet, danfo } from "../src/server/crash.ts";
 import { boardMatches, nextBoard, playInstant as playInstantVirtual } from "../src/server/instant.ts";
 import { selectionId } from "../src/lib/betting.ts";
 import { matchesFor, oddsFor, roundAt, kickoffOf, settlesAt } from "../src/lib/virtual.ts";
@@ -100,13 +102,19 @@ await check("Virtual Tennis", async () => {
   if (!b.ok) return b.error;
   return (await settleTennis(later)) >= 1 ? true : "not settled";
 });
+await check("Ayo Showdown", async () => {
+  const r = await openRound();
+  const b = await placeAyoBet(uid, r, [{ match: 0, outcome: "home", odds: ayOdds(ayMatchesFor(r)[0]!).home }], 10_000, L);
+  if (!b.ok) return b.error;
+  return (await settleAyo(later)) >= 1 ? true : "not settled";
+});
 await check("Virtual Boxing", async () => {
   const r = await openRound();
   const b = await placeBoxingBet(uid, r, [{ match: 0, outcome: "home", odds: bxOdds(bxMatchesFor(r)[0]!).home }], 10_000, L);
   if (!b.ok) return b.error;
   return (await settleBoxing(later)) >= 1 ? true : "not settled";
 });
-for (const kind of ["dogs", "horses"] as const) {
+for (const kind of ["dogs", "horses", "ludo"] as const) {
   await check(`Virtual racing (${kind})`, async () => {
     // Bets close 5 seconds before the off: if we're in that gap, wait for the next race.
     if (offAt(kind, raceAt(kind, Date.now())) - Date.now() < 6_000) await sleep(offAt(kind, raceAt(kind, Date.now())) - Date.now() + 500);
@@ -190,7 +198,7 @@ await check("Card games: Hi-Lo, Blackjack, Penalty, Video Poker", async () => {
   const open = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("card_games")} WHERE user_id = $1 AND status = 'open' AND game IN ('blackjack', 'poker')`, [uid]);
   return Number(open.rows[0]!.n) === 0 ? true : "a blackjack or poker hand was left open";
 });
-for (const [name, engine] of [["Rocket", { placeCrashBet, settleEnded }], ["Jet", jet]] as const) {
+for (const [name, engine] of [["Rocket", { placeCrashBet, settleEnded }], ["Jet", jet], ["Danfo Rush", danfo]] as const) {
   await check(`Crash: ${name}`, async () => {
     let r = await engine.placeCrashBet(uid, 10_000, 150, L);
     if (!r.ok && /taken off|already/.test(r.error)) {

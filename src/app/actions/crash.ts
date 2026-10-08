@@ -3,7 +3,7 @@
 import { auditOp } from "@/server/audit";
 import { clientIp, requireUser } from "@/server/auth";
 import { betBalance } from "@/server/betting";
-import { cashOutCrash, crashState, jet, placeCrashBet, type CrashState } from "@/server/crash";
+import { cashOutCrash, crashState, danfo, jet, placeCrashBet, type CrashState } from "@/server/crash";
 import { betLimits, getSettings } from "@/server/settings";
 import { gameBlock } from "@/server/gamecontrols";
 
@@ -16,9 +16,9 @@ async function open() {
 }
 
 /** Rocket (default) or Jet: each crash game has its own rounds. */
-type Game = "rocket" | "jet";
-const engine = (game: Game) => (game === "jet" ? jet : { crashState, placeCrashBet, cashOutCrash });
-const NAME: Record<Game, string> = { rocket: "Rocket", jet: "Jet" };
+type Game = "rocket" | "jet" | "danfo";
+const engine = (game: Game) => (game === "jet" ? jet : game === "danfo" ? danfo : { crashState, placeCrashBet, cashOutCrash });
+const NAME: Record<Game, string> = { rocket: "Rocket", jet: "Jet", danfo: "Danfo Rush" };
 
 /** Polled about once a second by the game screen. */
 export async function crashPoll(game: Game = "rocket"): Promise<(CrashState & { balance: number }) | null> {

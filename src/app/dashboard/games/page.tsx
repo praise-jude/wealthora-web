@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { FaHandFist, FaPlane, FaTableTennisPaddleBall } from "react-icons/fa6";
+import { FaBus, FaDiceFive, FaSeedling, FaHandFist, FaPlane, FaTableTennisPaddleBall } from "react-icons/fa6";
 import { FaFutbol as FaBall, FaTicket, FaCrown, FaBasketball, FaDog, FaHorseHead, FaTrophy as FaTrophyIcon } from "react-icons/fa6";
 import { FaArrowsUpDown, FaBomb, FaCircleDot, FaCoins, FaDharmachakra, FaDice, FaFutbol, FaHorse, FaRocket, FaSpinner, FaTableCells, Fa7, FaClone } from "react-icons/fa6";
 import { BigWinsTicker, FreeSpinCard, JackpotBanner, TournamentCard } from "@/components/dashboard/GamesExtras";
@@ -30,6 +30,7 @@ const money = (kobo: number) => formatMoney(kobo / K, "NGN", 2);
 
 const LIST: { href: string; name: string; blurb: string; icon: ReactNode; tag: string }[] = [
   { href: "/dashboard/rocket", name: "Rocket", blurb: "Cash out before the rocket flies away. Up to 1000x.", icon: <FaRocket />, tag: "Live rounds" },
+  { href: "/dashboard/danfo", name: "Danfo Rush", blurb: "Lagos crash game: jump off the danfo before LASTMA stops it!", icon: <FaBus />, tag: "New · up to 1000x" },
   { href: "/dashboard/jet", name: "Jet", blurb: "A second crash game with its own rounds. Cash out before the jet flies away.", icon: <FaPlane />, tag: "Up to 1000x" },
   { href: "/dashboard/games/mines", name: "Mines", blurb: "Find the gems, dodge the mines, cash out any time.", icon: <FaBomb />, tag: "Up to 24x+" },
   { href: "/dashboard/games/livewheel", name: "Live Wheel", blurb: "One big wheel for everyone, every 2 minutes.", icon: <FaSpinner />, tag: "Up to 24x" },
@@ -52,9 +53,11 @@ const LIST: { href: string; name: string; blurb: string; icon: ReactNode; tag: s
   { href: "/dashboard/games/wheel", name: "Wheel", blurb: "Spin the wheel for up to 6x your stake.", icon: <FaSpinner />, tag: "Up to 6x" },
   { href: "/dashboard/games/coin", name: "Heads or Tails", blurb: "Call it and flip. The simplest bet there is.", icon: <FaCoins />, tag: "1.94x" },
   { href: "/dashboard/cup", name: "Virtual Nations Cup", blurb: "16 African nations, a full tournament every 18 minutes.", icon: <FaTrophyIcon />, tag: "New cup every 18 min" },
+  { href: "/dashboard/racing/ludo", name: "Ludo Race", blurb: "Red, Green, Yellow or Blue? Back a colour to bring its piece home first. Every 2 minutes.", icon: <FaDiceFive />, tag: "New · every 2 min" },
   { href: "/dashboard/racing/dogs", name: "Virtual Greyhounds", blurb: "Six dogs, a new race every 2 minutes. Win or place.", icon: <FaDog />, tag: "Every 2 min" },
   { href: "/dashboard/racing/horses", name: "Virtual Horse Racing", blurb: "Eight runners every 3 minutes. Back a winner or a place.", icon: <FaHorseHead />, tag: "Every 3 min" },
   { href: "/dashboard/tennis", name: "Virtual Tennis", blurb: "Four matches every 3 minutes. Winner or exact set score.", icon: <FaTableTennisPaddleBall />, tag: "Every 3 min" },
+  { href: "/dashboard/ayo", name: "Ayo Showdown", blurb: "The Yoruba seed game: back the Ayo master who captures more seeds. Every 3 minutes.", icon: <FaSeedling />, tag: "New · every 3 min" },
   { href: "/dashboard/boxing", name: "Virtual Boxing", blurb: "Four fights every 3 minutes. Winner, knockout or points.", icon: <FaHandFist />, tag: "Every 3 min" },
   { href: "/dashboard/basketball", name: "Virtual Basketball", blurb: "Six games every 3 minutes. Pick winners or total points.", icon: <FaBasketball />, tag: "Every 3 min" },
   { href: "/dashboard/instant", name: "Instant Virtuals", blurb: "Your own 8 matches, played the moment you press Play.", icon: <FaFutbol />, tag: "No waiting" },

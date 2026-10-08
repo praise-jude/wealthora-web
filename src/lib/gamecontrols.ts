@@ -5,6 +5,7 @@
 export const GAMES: { key: string; name: string; group: "Live and crash" | "Draws" | "Casino" | "Virtual sports" }[] = [
   { key: "rocket", name: "Rocket", group: "Live and crash" },
   { key: "jet", name: "Jet", group: "Live and crash" },
+  { key: "danfo", name: "Danfo Rush", group: "Live and crash" },
   { key: "livewheel", name: "Live Wheel", group: "Live and crash" },
   { key: "keno80", name: "Keno 80", group: "Draws" },
   { key: "lotto90", name: "Lotto 5/90", group: "Draws" },
@@ -30,8 +31,10 @@ export const GAMES: { key: string; name: string; group: "Live and crash" | "Draw
   { key: "cup", name: "Virtual Nations Cup", group: "Virtual sports" },
   { key: "dogs", name: "Virtual Greyhounds", group: "Virtual sports" },
   { key: "horses", name: "Virtual Horse Racing", group: "Virtual sports" },
+  { key: "ludo", name: "Ludo Race", group: "Virtual sports" },
   { key: "tennis", name: "Virtual Tennis", group: "Virtual sports" },
   { key: "boxing", name: "Virtual Boxing", group: "Virtual sports" },
+  { key: "ayo", name: "Ayo Showdown", group: "Virtual sports" },
   { key: "basketball", name: "Virtual Basketball", group: "Virtual sports" },
 ];
 export const GAME_KEYS = new Set(GAMES.map((g) => g.key));

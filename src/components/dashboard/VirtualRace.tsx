@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { raceBetAction } from "@/app/actions/racing";
 import { cn } from "@/components/ui/cn";
 import { formatOdds } from "@/lib/betting";
-import { CLOSE_MS, offAt, RACE_SETUP, raceCardFor, type RaceKind } from "@/lib/vracing";
+import { CLOSE_MS, offAt, RACE_SETUP, raceCardFor, type RaceKind, LUDO_COLOURS } from "@/lib/vracing";
 
 const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const COLOURS = ["#ef4444", "#3b82f6", "#f8fafc", "#111827", "#f97316", "#22c55e", "#a855f7", "#eab308"];
@@ -53,6 +53,9 @@ export function VirtualRace({ kind, race, lastOrder, serverNow, balance, limits 
   const closed = left < CLOSE_MS;
   const t = Math.min(1, Math.max(0, (now - prevOff) / setup.runMs));
   const finished = t >= 1;
+  /** The runner's number badge: its Ludo colour in Ludo Race, the racing silks otherwise. */
+  const badge = (name: string, i: number) =>
+    kind === "ludo" ? { background: LUDO_COLOURS[name] ?? "#888", color: name === "Yellow" ? "#000" : "#fff" } : { background: COLOURS[i], color: i === 2 ? "#000" : "#fff" };
   const sel = pick ? card[pick.runner]! : null;
   const odds = sel && pick ? (pick.market === "win" ? sel.win : sel.place) : 0;
   const stakeKobo = Math.round(Number(stake.replace(/,/g, "")) * 100) || 0;
@@ -61,7 +64,7 @@ export function VirtualRace({ kind, race, lastOrder, serverNow, balance, limits 
   const pos = (i: number) => {
     if (!lastOrder) return 0;
     const place = lastOrder.indexOf(i);
-    const end = 100 - place * (kind === "dogs" ? 4 : 3);
+    const end = 100 - place * (kind === "dogs" ? 4 : kind === "ludo" ? 6 : 3);
     const wobble = Math.sin(t * 9 + i * 1.7) * 3 * (1 - t);
     return Math.max(0, Math.min(end, end * ease(t) + wobble));
   };
@@ -85,19 +88,25 @@ export function VirtualRace({ kind, race, lastOrder, serverNow, balance, limits 
             <span className="text-[13px] font-bold uppercase tracking-wide text-muted">Race {(race - 1) % 10_000}</span>
             <span className={cn("text-sm font-extrabold", finished ? "text-muted" : "text-danger")}>{!lastOrder ? "Waiting" : finished ? "Result" : "RUNNING"}</span>
           </div>
-          <div className="flex flex-col gap-1.5 bg-[#14532d] p-3">
+          <div className={cn("flex flex-col gap-1.5 p-3", kind === "ludo" ? "bg-[#f5efe0]" : "bg-[#14532d]")}>
             {prevCard.map((r, i) => (
-              <div key={i} className="relative h-8 overflow-hidden rounded bg-[#166534]">
+              <div key={i} className={cn("relative overflow-hidden rounded", kind === "ludo" ? "h-10" : "h-8 bg-[#166534]")} style={kind === "ludo" ? { background: `${LUDO_COLOURS[r.name] ?? "#888"}33`, border: `2px solid ${LUDO_COLOURS[r.name] ?? "#888"}` } : undefined}>
                 <span className="absolute inset-y-0 right-2 w-0.5 bg-white/80" aria-hidden />
                 <span
                   className="absolute top-1/2 flex -translate-y-1/2 -scale-x-100 items-center text-xl"
                   style={{ left: `calc(${pos(i)}% * 0.9)` }}
                   aria-hidden
                 >
-                  {kind === "dogs" ? "🐕" : "🏇"}
+                  {kind === "ludo" ? (
+                    <span className="block size-6 -scale-x-100 rounded-full border-2 border-white shadow-[0_2px_4px_rgba(0,0,0,.4)]" style={{ background: LUDO_COLOURS[r.name] }} />
+                  ) : kind === "dogs" ? (
+                    "🐕"
+                  ) : (
+                    "🏇"
+                  )}
                 </span>
-                <span className="absolute left-10 top-1/2 flex -translate-y-1/2 items-center gap-1.5 text-xs font-bold text-white">
-                  <span className="grid size-5 place-items-center rounded-sm text-[11px] font-extrabold ring-1 ring-white/40" style={{ background: COLOURS[i], color: i === 2 ? "#000" : "#fff" }}>
+                <span className={cn("absolute left-10 top-1/2 flex -translate-y-1/2 items-center gap-1.5 text-xs font-bold", kind === "ludo" ? "text-[#1b1a17]" : "text-white")}>
+                  <span className="grid size-5 place-items-center rounded-sm text-[11px] font-extrabold ring-1 ring-white/40" style={badge(r.name, i)}>
                     {r.no}
                   </span>
                   {r.name}
@@ -130,7 +139,7 @@ export function VirtualRace({ kind, race, lastOrder, serverNow, balance, limits 
             {card.map((r, i) => (
               <div key={i} className="contents">
                 <span className="flex items-center gap-2 font-semibold">
-                  <span className="grid size-6 place-items-center rounded-sm text-xs font-extrabold ring-1 ring-white/40" style={{ background: COLOURS[i], color: i === 2 ? "#000" : "#fff" }}>
+                  <span className="grid size-6 place-items-center rounded-sm text-xs font-extrabold ring-1 ring-white/40" style={badge(r.name, i)}>
                     {r.no}
                   </span>
                   {r.name}

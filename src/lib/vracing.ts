@@ -1,13 +1,13 @@
 /**
- * Scheduled virtual races, like betting-shop screens: Greyhounds (6 dogs every 2 minutes) and Horses (8 runners every 3
- * minutes). Each race has a card of runners with win chances; odds for Win and Place come from those chances with a margin.
+ * Scheduled virtual races, like betting-shop screens: Greyhounds (6 dogs every 2 minutes), Horses (8 runners every 3
+ * minutes) and Ludo Race (the four Ludo colours race their pieces home every 2 minutes). Each race has a card of runners with win chances; odds for Win and Place come from those chances with a margin.
  * The finishing order is drawn runner by runner in proportion to the chances (the Harville model), which is exactly the model
  * the Place odds are priced from. The draw uses the server's secret (see server/vracing.ts) and is only revealed at the off.
  */
 import { rng } from "./virtual.ts";
 
-export type RaceKind = "dogs" | "horses";
-export const RACE_KINDS: RaceKind[] = ["dogs", "horses"];
+export type RaceKind = "dogs" | "horses" | "ludo";
+export const RACE_KINDS: RaceKind[] = ["dogs", "horses", "ludo"];
 export const MARGIN = 0.12;
 
 export const RACE_SETUP: Record<RaceKind, { every: number; runners: number; placeTop: number; runMs: number; names: string[]; chances: number[]; label: string; noun: string }> = {
@@ -21,7 +21,14 @@ export const RACE_SETUP: Record<RaceKind, { every: number; runners: number; plac
     names: ["Golden Naira", "Sahel Storm", "Niger Prince", "Eko Express", "Obudu Queen", "Zuma Rock", "Lekki Breeze", "Yankari Star", "Oshun Grace", "Harmattan", "Arewa Pride", "Ikoyi Gem", "Mambilla Mist", "Ogun Thunder"],
     chances: [25, 18, 15, 12, 10, 8, 7, 5],
   },
+  ludo: {
+    every: 120_000, runners: 4, placeTop: 2, runMs: 30_000, label: "Ludo Race", noun: "colour",
+    names: ["Red", "Green", "Yellow", "Blue"],
+    chances: [31, 26, 23, 20],
+  },
 };
+/** Ludo colours on screen. */
+export const LUDO_COLOURS: Record<string, string> = { Red: "#e53935", Green: "#2e7d32", Yellow: "#fbc02d", Blue: "#1e88e5" };
 
 export const raceAt = (kind: RaceKind, t: number) => Math.floor(t / RACE_SETUP[kind].every);
 /** Race n goes off at the end of its window; bets close 5 seconds before. */
@@ -48,7 +55,7 @@ export function topK(p: number[], i: number, k: number): number {
 /** The card for race n: runner names and chances shuffled the same way on every device and on the server. */
 export function raceCardFor(kind: RaceKind, n: number): Runner[] {
   const setup = RACE_SETUP[kind];
-  const r = rng(Math.imul((n | 0) + (kind === "dogs" ? 101 : 202), 0x27d4eb2d));
+  const r = rng(Math.imul((n | 0) + (kind === "dogs" ? 101 : kind === "ludo" ? 303 : 202), 0x27d4eb2d));
   const shuffle = <T,>(xs: T[]) => {
     for (let i = xs.length - 1; i > 0; i--) {
       const j = Math.floor(r() * (i + 1));

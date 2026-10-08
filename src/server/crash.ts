@@ -45,6 +45,7 @@ export type CrashBetView = { ref: string; round: number; stake: number; status: 
 /** One crash game: its tables, ids and names. Rocket and Jet run separately, each with its own rounds. */
 export type CrashGame = { key: string; name: string; rounds: string; bets: string; roundPrefix: string; ref: string; ledger: string; betId: (n: number, userId: string) => string };
 export const ROCKET: CrashGame = { key: "rocket", name: "Rocket", rounds: "crash_rounds", bets: "crash_bets", roundPrefix: "cr", ref: "RKT", ledger: "k", betId: (n, u) => `kb${n}_${u}`.slice(0, 80) };
+export const DANFO: CrashGame = { key: "danfo", name: "Danfo Rush", rounds: "danfo_rounds", bets: "danfo_bets", roundPrefix: "dr", ref: "DNF", ledger: "d", betId: (n, u) => `db${n}_${u}`.slice(0, 80) };
 export const JET: CrashGame = { key: "jet", name: "Jet", rounds: "jet_rounds", bets: "jet_bets", roundPrefix: "jr", ref: "JET", ledger: "j", betId: (n, u) => `jb${n}_${u}`.slice(0, 80) };
 
 /** The engine for one crash game. */
@@ -228,3 +229,4 @@ export function crashEngine(G: CrashGame) {
 const rocket = crashEngine(ROCKET);
 export const { liveRound, crashState, placeCrashBet, cashOutCrash, settleEnded, myCrashBets, crashTotals } = rocket;
 export const jet = crashEngine(JET);
+export const danfo = crashEngine(DANFO);

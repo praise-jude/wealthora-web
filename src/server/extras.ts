@@ -113,15 +113,17 @@ export async function bigWins(limit = 20, min = 1_000_00): Promise<BigWin[]> {
        UNION ALL SELECT user_id, game, payout, mult, settled_at FROM ${T("card_games")} WHERE status = 'won' AND payout >= $1
        UNION ALL SELECT user_id, 'rocket', payout, cashout, settled_at FROM ${T("crash_bets")} WHERE status = 'won' AND payout >= $1
        UNION ALL SELECT user_id, 'jet', payout, cashout, settled_at FROM ${T("jet_bets")} WHERE status = 'won' AND payout >= $1
+       UNION ALL SELECT user_id, 'danfo', payout, cashout, settled_at FROM ${T("danfo_bets")} WHERE status = 'won' AND payout >= $1
        UNION ALL SELECT user_id, 'lucky6', payout, mult, settled_at FROM ${T("lotto_bets")} WHERE status = 'won' AND payout >= $1
        UNION ALL SELECT user_id, 'basketball', payout, odds, settled_at FROM ${T("bb_bets")} WHERE status = 'won' AND payout >= $1
-       UNION ALL SELECT user_id, CASE WHEN kind = 'dogs' THEN 'greyhounds' ELSE 'horses' END, payout, odds, settled_at FROM ${T("vr_bets")} WHERE status = 'won' AND payout >= $1
+       UNION ALL SELECT user_id, CASE WHEN kind = 'dogs' THEN 'greyhounds' WHEN kind = 'ludo' THEN 'ludo' ELSE 'horses' END, payout, odds, settled_at FROM ${T("vr_bets")} WHERE status = 'won' AND payout >= $1
        UNION ALL SELECT user_id, 'cup', payout, odds, settled_at FROM ${T("cup_bets")} WHERE status = 'won' AND payout >= $1
        UNION ALL SELECT user_id, 'keno80', payout, mult, settled_at FROM ${T("keno_bets")} WHERE status = 'won' AND payout >= $1
        UNION ALL SELECT user_id, 'livewheel', payout, value * 100, settled_at FROM ${T("wheel_bets")} WHERE status = 'won' AND payout >= $1
        UNION ALL SELECT user_id, 'tennis', payout, odds, settled_at FROM ${T("tn_bets")} WHERE status = 'won' AND payout >= $1
        UNION ALL SELECT user_id, 'lotto90', payout, mult, settled_at FROM ${T("l90_bets")} WHERE status = 'won' AND payout >= $1
        UNION ALL SELECT user_id, 'boxing', payout, odds, settled_at FROM ${T("bx_bets")} WHERE status = 'won' AND payout >= $1
+       UNION ALL SELECT user_id, 'ayo', payout, odds, settled_at FROM ${T("ay_bets")} WHERE status = 'won' AND payout >= $1
        UNION ALL SELECT user_id, 'instant', payout, odds, created_at FROM ${T("iv_bets")} WHERE status = 'won' AND payout >= $1
        UNION ALL SELECT user_id, 'virtual', payout, odds, settled_at FROM ${T("virtual_bets")} WHERE wallet = 'real' AND status = 'won' AND payout >= $1
        UNION ALL SELECT user_id, 'sports', payout, odds, settled_at FROM ${T("bets")} WHERE wallet = 'real' AND status = 'won' AND payout >= $1
@@ -149,6 +151,7 @@ export async function tournamentBoard(start: number, limit = 10): Promise<Tourna
        UNION ALL SELECT user_id, mult, game, settled_at FROM ${T("card_games")} WHERE status = 'won' AND stake >= $1 AND created_at >= $2 AND created_at < $3
        UNION ALL SELECT user_id, cashout, 'rocket', settled_at FROM ${T("crash_bets")} WHERE status = 'won' AND stake >= $1 AND created_at >= $2 AND created_at < $3
        UNION ALL SELECT user_id, cashout, 'jet', settled_at FROM ${T("jet_bets")} WHERE status = 'won' AND stake >= $1 AND created_at >= $2 AND created_at < $3
+       UNION ALL SELECT user_id, cashout, 'danfo', settled_at FROM ${T("danfo_bets")} WHERE status = 'won' AND stake >= $1 AND created_at >= $2 AND created_at < $3
      ) x ORDER BY user_id, mult DESC, at ASC`,
     [TOURNAMENT_MIN_STAKE, from, to],
   );
@@ -256,6 +259,7 @@ export async function payReferralGamesIfDue(bps: number, now = Date.now()): Prom
          UNION ALL SELECT user_id, stake FROM ${T("card_games")} WHERE created_at >= $1 AND created_at < $2
          UNION ALL SELECT user_id, stake FROM ${T("crash_bets")} WHERE created_at >= $1 AND created_at < $2
          UNION ALL SELECT user_id, stake FROM ${T("jet_bets")} WHERE created_at >= $1 AND created_at < $2
+         UNION ALL SELECT user_id, stake FROM ${T("danfo_bets")} WHERE created_at >= $1 AND created_at < $2
          UNION ALL SELECT user_id, stake FROM ${T("lotto_bets")} WHERE created_at >= $1 AND created_at < $2
          UNION ALL SELECT user_id, stake FROM ${T("bb_bets")} WHERE created_at >= $1 AND created_at < $2
          UNION ALL SELECT user_id, stake FROM ${T("vr_bets")} WHERE created_at >= $1 AND created_at < $2
@@ -265,6 +269,7 @@ export async function payReferralGamesIfDue(bps: number, now = Date.now()): Prom
          UNION ALL SELECT user_id, stake FROM ${T("tn_bets")} WHERE created_at >= $1 AND created_at < $2
          UNION ALL SELECT user_id, stake FROM ${T("l90_bets")} WHERE created_at >= $1 AND created_at < $2
          UNION ALL SELECT user_id, stake FROM ${T("bx_bets")} WHERE created_at >= $1 AND created_at < $2
+         UNION ALL SELECT user_id, stake FROM ${T("ay_bets")} WHERE created_at >= $1 AND created_at < $2
          UNION ALL SELECT user_id, stake FROM ${T("iv_bets")} WHERE created_at >= $1 AND created_at < $2
          UNION ALL SELECT user_id, stake FROM ${T("virtual_bets")} WHERE wallet = 'real' AND created_at >= $1 AND created_at < $2
        ) s JOIN ${T("users")} u ON u.id = s.user_id
@@ -305,15 +310,17 @@ export async function gamesReport(sinceMs: number): Promise<GameReportRow[]> {
        UNION ALL SELECT game, user_id, stake, COALESCE(payout, 0) FROM ${T("card_games")} WHERE created_at >= $1
        UNION ALL SELECT 'rocket', user_id, stake, COALESCE(payout, 0) FROM ${T("crash_bets")} WHERE created_at >= $1
        UNION ALL SELECT 'jet', user_id, stake, COALESCE(payout, 0) FROM ${T("jet_bets")} WHERE created_at >= $1
+       UNION ALL SELECT 'danfo', user_id, stake, COALESCE(payout, 0) FROM ${T("danfo_bets")} WHERE created_at >= $1
        UNION ALL SELECT 'lucky6', user_id, stake, COALESCE(payout, 0) FROM ${T("lotto_bets")} WHERE created_at >= $1
        UNION ALL SELECT 'basketball', user_id, stake, COALESCE(payout, 0) FROM ${T("bb_bets")} WHERE created_at >= $1
-       UNION ALL SELECT CASE WHEN kind = 'dogs' THEN 'greyhounds' ELSE 'horses' END, user_id, stake, COALESCE(payout, 0) FROM ${T("vr_bets")} WHERE created_at >= $1
+       UNION ALL SELECT CASE WHEN kind = 'dogs' THEN 'greyhounds' WHEN kind = 'ludo' THEN 'ludo' ELSE 'horses' END, user_id, stake, COALESCE(payout, 0) FROM ${T("vr_bets")} WHERE created_at >= $1
        UNION ALL SELECT 'cup', user_id, stake, COALESCE(payout, 0) FROM ${T("cup_bets")} WHERE created_at >= $1
        UNION ALL SELECT 'keno80', user_id, stake, COALESCE(payout, 0) FROM ${T("keno_bets")} WHERE created_at >= $1
        UNION ALL SELECT 'livewheel', user_id, stake, COALESCE(payout, 0) FROM ${T("wheel_bets")} WHERE created_at >= $1
        UNION ALL SELECT 'tennis', user_id, stake, COALESCE(payout, 0) FROM ${T("tn_bets")} WHERE created_at >= $1
        UNION ALL SELECT 'lotto90', user_id, stake, COALESCE(payout, 0) FROM ${T("l90_bets")} WHERE created_at >= $1
        UNION ALL SELECT 'boxing', user_id, stake, COALESCE(payout, 0) FROM ${T("bx_bets")} WHERE created_at >= $1
+       UNION ALL SELECT 'ayo', user_id, stake, COALESCE(payout, 0) FROM ${T("ay_bets")} WHERE created_at >= $1
        UNION ALL SELECT 'instant', user_id, stake, COALESCE(payout, 0) FROM ${T("iv_bets")} WHERE created_at >= $1
        UNION ALL SELECT 'virtual', user_id, stake, COALESCE(payout, 0) FROM ${T("virtual_bets")} WHERE wallet = 'real' AND created_at >= $1
      ) x GROUP BY game ORDER BY staked DESC`,

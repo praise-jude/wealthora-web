@@ -135,6 +135,12 @@
 }
 
 /* Big-wins ticker: the list is doubled, so moving it by half loops seamlessly. */
+/* Danfo Rush: the lane markings slide past while the bus is moving. */
+@keyframes road {
+  from { background-position-x: 0; }
+  to { background-position-x: -80px; }
+}
+
 @keyframes ticker {
   from { transform: translateX(0); }
   to { transform: translateX(-50%); }

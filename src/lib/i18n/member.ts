@@ -152,6 +152,9 @@ const en = {
       basketball: "Six games every 3 minutes. Pick winners or total points.",
       virtual: "A new round of 8 matches every 3 minutes.",
       instant: "Your own 8 matches, played the moment you press Play.",
+      danfo: "Lagos crash game: jump off the danfo before LASTMA stops it!",
+      ludo: "Red, Green, Yellow or Blue? Back a colour to bring its piece home first. Every 2 minutes.",
+      ayo: "The Yoruba seed game: back the Ayo master who captures more seeds. Every 3 minutes.",
     } as Record<string, string>,
   },
 };
@@ -214,7 +217,7 @@ const pcm: Partial2<MDict> = {
       cup: "16 African countries, full tournament every 18 minutes.", dogs: "Six dogs, new race every 2 minutes. Win or place.",
       horses: "Eight horses every 3 minutes. Back winner or place.", tennis: "Four matches every 3 minutes. Winner or exact set score.",
       boxing: "Four fights every 3 minutes. Winner, knockout or points.", basketball: "Six games every 3 minutes. Pick winners or total points.",
-      virtual: "New round of 8 matches every 3 minutes.", instant: "Your own 8 matches, wey go play the moment you press Play.",
+      virtual: "New round of 8 matches every 3 minutes.", instant: "Your own 8 matches, wey go play the moment you press Play.", danfo: "Jump comot from danfo before LASTMA hold am!", ludo: "Red, Green, Yellow abi Blue? Back one colour make e reach house first. Every 2 minutes.", ayo: "Ayo game: back the master wey go capture pass. Every 3 minutes.",
     },
   },
 };
@@ -274,7 +277,7 @@ const yo: Partial2<MDict> = {
       cup: "Orílẹ̀-èdè Áfíríkà 16, ìdíje kíkún ní gbogbo ìṣẹ́jú 18.", dogs: "Ajá mẹ́fà, eré tuntun ní gbogbo ìṣẹ́jú 2. Win tàbí place.",
       horses: "Ẹṣin mẹ́jọ ní gbogbo ìṣẹ́jú 3. Ṣàtìlẹ́yìn olùborí tàbí place.", tennis: "Ìdíje mẹ́rin ní gbogbo ìṣẹ́jú 3. Olùborí tàbí iye set gangan.",
       boxing: "Ìjà mẹ́rin ní gbogbo ìṣẹ́jú 3. Olùborí, knockout tàbí points.", basketball: "Eré mẹ́fà ní gbogbo ìṣẹ́jú 3. Yan olùborí tàbí àpapọ̀ points.",
-      virtual: "Ìyípo tuntun ti ìdíje 8 ní gbogbo ìṣẹ́jú 3.", instant: "Ìdíje 8 tìrẹ, tí a ó ṣe ní kété tí o bá tẹ Play.",
+      virtual: "Ìyípo tuntun ti ìdíje 8 ní gbogbo ìṣẹ́jú 3.", instant: "Ìdíje 8 tìrẹ, tí a ó ṣe ní kété tí o bá tẹ Play.", danfo: "Bọ́ sílẹ̀ kúrò nínú danfo kí LASTMA tó dá a dúró!", ludo: "Pupa, Ewé, Ofeefee tàbí Búlúù? Yan àwọ̀ tí yóò kọ́kọ́ dé ilé. Ní gbogbo ìṣẹ́jú 2.", ayo: "Ayo Olopon: yan ọ̀gá tí yóò kó ọmọ ayò jù. Ní gbogbo ìṣẹ́jú 3.",
     },
   },
 };
@@ -334,7 +337,7 @@ const ha: Partial2<MDict> = {
       cup: "Ƙasashen Afirka 16, cikakkiyar gasa kowane minti 18.", dogs: "Karnuka shida, sabon tsere kowane minti 2. Win ko place.",
       horses: "Dawakai takwas kowane minti 3. Goyi bayan wanda zai ci ko place.", tennis: "Wasanni huɗu kowane minti 3. Wanda zai ci ko ainihin sakamakon set.",
       boxing: "Faɗa huɗu kowane minti 3. Wanda zai ci, knockout ko points.", basketball: "Wasanni shida kowane minti 3. Zaɓi masu nasara ko jimillar points.",
-      virtual: "Sabon zagaye na wasanni 8 kowane minti 3.", instant: "Wasanninka 8, ana bugawa da zarar ka danna Play.",
+      virtual: "Sabon zagaye na wasanni 8 kowane minti 3.", instant: "Wasanninka 8, ana bugawa da zarar ka danna Play.", danfo: "Sauka daga danfo kafin LASTMA ta tsayar da ita!", ludo: "Ja, Kore, Rawaya ko Shuɗi? Zaɓi launin da zai fara isa gida. Kowane minti 2.", ayo: "Wasan Ayo: zaɓi gwanin da zai kama ƙwayoyi fiye. Kowane minti 3.",
     },
   },
 };
@@ -394,7 +397,7 @@ const ig: Partial2<MDict> = {
       cup: "Mba Africa 16, asọmpi zuru oke kwa nkeji 18.", dogs: "Nkịta isii, ọsọ ọhụrụ kwa nkeji 2. Win ma ọ bụ place.",
       horses: "Ịnyịnya asatọ kwa nkeji 3. Kwado onye mmeri ma ọ bụ place.", tennis: "Egwuregwu anọ kwa nkeji 3. Onye mmeri ma ọ bụ ezigbo nsonaazụ set.",
       boxing: "Ọgụ anọ kwa nkeji 3. Onye mmeri, knockout ma ọ bụ points.", basketball: "Egwuregwu isii kwa nkeji 3. Họrọ ndị mmeri ma ọ bụ points niile.",
-      virtual: "Agba ọhụrụ nke egwuregwu 8 kwa nkeji 3.", instant: "Egwuregwu 8 nke gị, a na-agba ha ozugbo ị pịrị Play.",
+      virtual: "Agba ọhụrụ nke egwuregwu 8 kwa nkeji 3.", instant: "Egwuregwu 8 nke gị, a na-agba ha ozugbo ị pịrị Play.", danfo: "Pụọ na danfo tupu LASTMA akwụsị ya!", ludo: "Uhie, Akwụkwọ ndụ, Odo ma ọ bụ Anụnụ? Họrọ agba ga-ebu ụzọ ruo ụlọ. Kwa nkeji 2.", ayo: "Egwuregwu Ayo: họrọ onye ga-ewe mkpụrụ karịa. Kwa nkeji 3.",
     },
   },
 };

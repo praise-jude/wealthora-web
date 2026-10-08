@@ -44,7 +44,7 @@ export async function placeRaceBet(userId: string, kind: RaceKind, n: number, ru
     const balance = await betBalance(userId, "real");
     if (balance < stake) return { ok: false, error: `Your wallet has ${naira(balance)}, which is less than this stake.` };
     const id = newId();
-    const ref = `${kind === "dogs" ? "VGH" : "VHR"}-${randomBytes(4).toString("hex").toUpperCase()}`;
+    const ref = `${kind === "dogs" ? "VGH" : kind === "ludo" ? "LDR" : "VHR"}-${randomBytes(4).toString("hex").toUpperCase()}`;
     const at = nowIso();
     const what = `${RACE_SETUP[kind].label} · ${r.no}. ${r.name} to ${market === "win" ? "win" : "place"}`;
     const a = audit?.(`placed ${what} ${ref} · race ${n} · stake ${naira(stake)}`, ref);

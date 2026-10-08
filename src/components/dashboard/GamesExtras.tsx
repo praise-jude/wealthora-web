@@ -12,7 +12,7 @@ const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US", { maximumFr
 const f2 = (n: number) => n.toFixed(2);
 const GAME: Record<string, string> = {
   dice: "Dice", plinko: "Plinko", wheel: "Wheel", mines: "Mines", keno: "Keno", slots: "Slots", race: "Horse Racing", coin: "Heads or Tails", roulette: "Roulette",
-  hilo: "Hi-Lo", blackjack: "Blackjack", baccarat: "Baccarat", scratch: "Scratch Card", penalty: "Penalty Shootout", lucky6: "Lucky 6", poker: "Video Poker", greyhounds: "Virtual Greyhounds", horses: "Virtual Horse Racing", cup: "Nations Cup", keno80: "Keno 80", dragon: "Dragon Tiger", livewheel: "Live Wheel", jet: "Jet", tennis: "Virtual Tennis", boxing: "Virtual Boxing", instant: "Instant Virtuals", lotto90: "Lotto 5/90", basketball: "Virtual Basketball", rocket: "Rocket", virtual: "Virtual Football", sports: "Sports", jackpot: "the JACKPOT",
+  hilo: "Hi-Lo", blackjack: "Blackjack", baccarat: "Baccarat", scratch: "Scratch Card", penalty: "Penalty Shootout", lucky6: "Lucky 6", poker: "Video Poker", greyhounds: "Virtual Greyhounds", horses: "Virtual Horse Racing", cup: "Nations Cup", keno80: "Keno 80", dragon: "Dragon Tiger", livewheel: "Live Wheel", jet: "Jet", danfo: "Danfo Rush", ludo: "Ludo Race", ayo: "Ayo Showdown", tennis: "Virtual Tennis", boxing: "Virtual Boxing", instant: "Instant Virtuals", lotto90: "Lotto 5/90", basketball: "Virtual Basketball", rocket: "Rocket", virtual: "Virtual Football", sports: "Sports", jackpot: "the JACKPOT",
 };
 
 /** The jackpot as a big number. */
@@ -35,7 +35,7 @@ export function BigWinsTicker({ wins }: { wins: BigWin[] }) {
   const items = wins.map((w, i) => (
     <span key={i} className="mx-6 inline-flex items-center gap-1.5 whitespace-nowrap">
       🏆 <strong>{w.name}</strong> won <strong className="text-orange">{naira(w.amount)}</strong> on {GAME[w.game] ?? w.game}
-      {w.mult && w.game !== "virtual" && w.game !== "sports" && w.game !== "basketball" && w.game !== "greyhounds" && w.game !== "horses" && w.game !== "cup" && w.game !== "tennis" && w.game !== "boxing" && w.game !== "instant" ? ` (${formatMult(w.mult)})` : ""}
+      {w.mult && w.game !== "virtual" && w.game !== "sports" && w.game !== "basketball" && w.game !== "greyhounds" && w.game !== "horses" && w.game !== "ludo" && w.game !== "ayo" && w.game !== "cup" && w.game !== "tennis" && w.game !== "boxing" && w.game !== "instant" ? ` (${formatMult(w.mult)})` : ""}
     </span>
   ));
   return (

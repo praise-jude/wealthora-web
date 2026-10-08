@@ -1,8 +1,9 @@
 "use client";
 
+import { cn } from "@/components/ui/cn";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FaPlane, FaRocket } from "react-icons/fa6";
+import { FaPlane, FaRocket, FaBus } from "react-icons/fa6";
 import { crashBetAction, crashCashOutAction, crashPoll, type CrashActionState } from "@/app/actions/crash";
 import { formatX, GROWTH, msToReach, multiplierAt } from "@/lib/crash";
 import type { CrashState } from "@/server/crash";
@@ -27,7 +28,7 @@ function curve(x: number): { line: string; area: string } {
   return { line, area: `${line} L${pts[pts.length - 1]![0].toFixed(1)},${H} L0,${H} Z` };
 }
 
-export function RocketGame({ initial, minStake, maxStake, game = "rocket" }: { initial: Poll; minStake: number; maxStake: number; game?: "rocket" | "jet" }) {
+export function RocketGame({ initial, minStake, maxStake, game = "rocket" }: { initial: Poll; minStake: number; maxStake: number; game?: "rocket" | "jet" | "danfo" }) {
   const [s, setS] = useState<Poll>(initial);
   // Server clock minus browser clock, measured on each poll; the first frame uses the server's time as rendered.
   const skew = useRef<number | null>(null);
@@ -92,7 +93,15 @@ export function RocketGame({ initial, minStake, maxStake, game = "rocket" }: { i
             </span>
           ))}
         </div>
-        <div className="relative overflow-hidden rounded-xl bg-linear-to-b from-[#101a33] to-black">
+        <div className={cn("relative overflow-hidden rounded-xl", game === "danfo" ? "bg-[#1f1f1f]" : "bg-linear-to-b from-[#101a33] to-black")}>
+          {game === "danfo" && (
+            // A Lagos road: yellow kerbs and moving lane markings while the danfo is on the move.
+            <div className="pointer-events-none absolute inset-0" aria-hidden>
+              <div className="absolute inset-x-0 top-0 h-2 bg-[repeating-linear-gradient(90deg,#ffcc00_0_24px,#111_24px_48px)]" />
+              <div className="absolute inset-x-0 bottom-0 h-2 bg-[repeating-linear-gradient(90deg,#ffcc00_0_24px,#111_24px_48px)]" />
+              <div className={cn("absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 bg-[repeating-linear-gradient(90deg,#fff8_0_40px,transparent_40px_80px)] bg-[length:80px_4px]", flying && "motion-safe:animate-[road_0.6s_linear_infinite]")} />
+            </div>
+          )}
           <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" aria-hidden>
             {(flying || r.phase === "crashed") && x > 100 && (
               <>
@@ -104,12 +113,12 @@ export function RocketGame({ initial, minStake, maxStake, game = "rocket" }: { i
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-center" aria-live="polite">
             {r.phase === "crashed" ? (
               <>
-                <span className="text-sm font-bold tracking-widest text-danger">FLEW AWAY</span>
+                <span className="text-sm font-bold tracking-widest text-danger">{game === "danfo" ? "LASTMA STOPPED IT!" : "FLEW AWAY"}</span>
                 <span className="text-5xl font-extrabold tabular-nums text-danger">{formatX(r.crash ?? 100)}</span>
               </>
             ) : flying ? (
               <>
-                {game === "jet" ? <FaPlane aria-hidden className="-rotate-12 text-3xl text-sky-400" /> : <FaRocket aria-hidden className="text-3xl text-orange" />}
+                {game === "jet" ? <FaPlane aria-hidden className="-rotate-12 text-3xl text-sky-400" /> : game === "danfo" ? <FaBus aria-hidden className="text-3xl text-[#ffcc00]" /> : <FaRocket aria-hidden className="text-3xl text-orange" />}
                 <span className="text-5xl font-extrabold tabular-nums">{formatX(x)}</span>
               </>
             ) : (
@@ -184,7 +193,9 @@ export function RocketGame({ initial, minStake, maxStake, game = "rocket" }: { i
           </p>
         )}
         <p className="m-0 text-xs leading-relaxed text-muted">
-          Cash out before the rocket flies away to win your stake times the multiplier. If it flies away first, the stake is lost. One bet per round. 18+ only.
+          {game === "danfo"
+            ? "Jump off (cash out) before LASTMA stops the danfo to win your stake times the multiplier. If it's stopped first, the stake is lost. One bet per trip. 18+ only."
+            : `Cash out before the ${game === "jet" ? "jet" : "rocket"} flies away to win your stake times the multiplier. If it flies away first, the stake is lost. One bet per round. 18+ only.`}
         </p>
       </div>
 

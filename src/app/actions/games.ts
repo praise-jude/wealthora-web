@@ -9,6 +9,7 @@ import { claimLoginReward, jackpotAfterPlay, takeFreeSpin, type LoginClaim, type
 import { placeBasketBet } from "@/server/vbasket";
 import { placeTennisBet } from "@/server/vtennis";
 import { placeBoxingBet } from "@/server/vboxing";
+import { placeAyoBet } from "@/server/vayo";
 import { playInstant as playInstantVirtual, type InstantResult } from "@/server/instant";
 import { lwHistory, lwResult, myLw, placeLw, settleLw, type LwResult, type LwTicket } from "@/server/livewheel";
 import { lwSpinFor } from "@/lib/livewheel";
@@ -328,4 +329,23 @@ export async function instantPlayAction(board: number, picks: { match: number; o
   const r = await playInstantVirtual(user.id, board, picks.map((p) => ({ match: Number(p.match), outcome: String(p.outcome), odds: Number(p.odds) })), stake, betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
   if (r.ok) await jackpot({ ok: true }, user.id, stake, r.ref, cfg.jackpotSeed);
   return r;
+}
+
+// ---------- Ayo Showdown ----------
+
+export async function ayoBetAction(round: number, picks: { match: number; outcome: string; odds: number }[], stakeText: string): Promise<{ error?: string; success?: string }> {
+  const user = await requireUser();
+  const cfg = await open();
+  if (!cfg) return { error: "Ayo Showdown isn't available right now." };
+  const stake = kobo(stakeText);
+  if (!stake) return { error: "Enter your stake." };
+  if (!Number.isInteger(round) || !Array.isArray(picks) || picks.length > 4) return { error: "Your slip couldn't be read. Refresh and try again." };
+  const ip = await clientIp();
+  const closed = await gameBlock("ayo", stake);
+  if (closed) return { error: closed };
+  const r = await placeAyoBet(user.id, round, picks.map((p) => ({ match: Number(p.match), outcome: String(p.outcome), odds: Number(p.odds) })), stake, betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
+  if (!r.ok) return { error: r.error };
+  await jackpot({ ok: true }, user.id, stake, r.ref, cfg.jackpotSeed);
+  revalidatePath("/dashboard/ayo");
+  return { success: `Bet ${r.ref} placed. Good luck!` };
 }
