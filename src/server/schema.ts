@@ -262,6 +262,16 @@ export const tables: Record<string, TableDef> = {
     columns: [s("user_id", 40, true), i("draw", true), t("picks", true), i("stake", true), s("status", 10, true), i("hits"), i("mult"), i("payout"), s("ref", 40, true), d("created_at", true), d("settled_at")],
     indexes: [k("user_id"), k("draw"), k("status"), k("created_at"), u("ref")],
   },
+  // Lotto 5/90 tickets: 1–5 numbers (JSON) for one 5-minute draw. Real money only.
+  l90_bets: {
+    columns: [s("user_id", 40, true), i("draw", true), t("picks", true), i("stake", true), s("status", 10, true), i("hits"), i("mult"), i("payout"), s("ref", 40, true), d("created_at", true), d("settled_at")],
+    indexes: [k("user_id"), k("draw"), k("status"), k("created_at"), u("ref")],
+  },
+  // Virtual Boxing bets (real money only). picks = JSON [{ match, outcome, odds }].
+  bx_bets: {
+    columns: [s("user_id", 40, true), i("round", true), t("picks", true), i("stake", true), i("odds", true), i("potential", true), s("status", 10, true), i("payout"), s("ref", 40, true), d("created_at", true), d("settled_at")],
+    indexes: [k("user_id"), k("status"), k("round"), u("ref")],
+  },
   // Daily login rewards: row id = "lr" + user id + YYYYMMDD (once a day). step = day 1–7 of the streak; reward = free bet (kobo).
   login_rewards: { columns: [s("user_id", 40, true), s("day", 10, true), i("step", true), i("reward", true), d("created_at", true)], indexes: [k("user_id"), k("day")] },
   // Live Wheel bets: a value (2/4/6/12/24) on one 2-minute spin. Real money only.

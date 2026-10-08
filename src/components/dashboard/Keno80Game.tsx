@@ -3,10 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { k80PlaceAction, k80PollAction } from "@/app/actions/games";
 import { formatMult } from "@/lib/games";
-import { K80_CLOSE_MS as LOTTO_CLOSE_MS, K80_DRAWN as LOTTO_DRAWN, K80_NUMBERS as LOTTO_NUMBERS, K80_PAYS, K80_SHOW_MS as LOTTO_SHOW_MS, k80DrawAt as lottoDrawAt, k80DrawFor as lottoDrawFor } from "@/lib/keno80";
+import { DRAW_GAMES, drawAt, drawFor, type DrawKey } from "@/lib/keno80";
 import type { K80Ticket as LottoTicket } from "@/server/keno80";
-
-const LOTTO_PICK = 10;
 
 type Limits = { minStake: number; maxStake: number };
 type Poll = { tickets: LottoTicket[]; balance: number; last: { draw: number; balls: number[] } | null };
@@ -14,9 +12,14 @@ type Poll = { tickets: LottoTicket[]; balance: number; last: { draw: number; bal
 const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const input = "h-11 w-full rounded-lg border border-line bg-field px-3 text-sm text-ink placeholder:text-muted focus:border-orange focus:outline-none";
 /** Ball colours by range, like a real lottery machine. */
-const ballColour = (n: number) => ["bg-red-600", "bg-blue-600", "bg-green-600", "bg-yellow-500", "bg-purple-600", "bg-orange", "bg-pink-600", "bg-teal-600"][Math.floor((n - 1) / 10)]!;
+const ballColour = (n: number) => ["bg-red-600", "bg-blue-600", "bg-green-600", "bg-yellow-500", "bg-purple-600", "bg-orange", "bg-pink-600", "bg-teal-600", "bg-indigo-600"][Math.floor((n - 1) / 10)]!;
 
-export function Keno80Game({ initial, serverNow, limits }: { initial: Poll; serverNow: number; limits: Limits }) {
+/** Keno 80 and Lotto 5/90: the same draw screen with each game's numbers, balls and pay table. */
+export function Keno80Game({ game = "keno80", initial, serverNow, limits }: { game?: DrawKey; initial: Poll; serverNow: number; limits: Limits }) {
+  const G = DRAW_GAMES[game];
+  const { numbers: LOTTO_NUMBERS, drawn: LOTTO_DRAWN, closeMs: LOTTO_CLOSE_MS, showMs: LOTTO_SHOW_MS, maxPick: LOTTO_PICK, pays: K80_PAYS } = G;
+  const lottoDrawAt = (n: number) => drawAt(G, n);
+  const lottoDrawFor = (t: number) => drawFor(G, t);
   const [data, setData] = useState<Poll>(initial);
   // Server clock minus this device's clock, so the countdown matches the draw.
   const skew = useRef<number | null>(null);
@@ -27,9 +30,9 @@ export function Keno80Game({ initial, serverNow, limits }: { initial: Poll; serv
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(async () => {
-    const p = await k80PollAction().catch(() => null);
+    const p = await k80PollAction(game).catch(() => null);
     if (p) setData(p);
-  }, []);
+  }, [game]);
   useEffect(() => {
     if (skew.current === null) skew.current = serverNow - Date.now();
     const t = setInterval(() => setNow(Date.now() + (skew.current ?? 0)), 250);
@@ -63,12 +66,12 @@ export function Keno80Game({ initial, serverNow, limits }: { initial: Poll; serv
       const j = Math.floor(Math.random() * (i + 1));
       [all[i], all[j]] = [all[j]!, all[i]!];
     }
-    setPicks(all.slice(0, picks.length || 5).sort((a, b) => a - b));
+    setPicks(all.slice(0, picks.length || Math.min(5, LOTTO_PICK)).sort((a, b) => a - b));
   }
   async function place() {
     setBusy(true);
     setMsg(null);
-    const r = await k80PlaceAction(picks, stake);
+    const r = await k80PlaceAction(picks, stake, game);
     if (r.ok) {
       setMsg({ success: `Ticket ${r.ref} is in draw ${r.draw % 100_000}. Good luck!` });
       setPicks([]);
@@ -139,7 +142,7 @@ export function Keno80Game({ initial, serverNow, limits }: { initial: Poll; serv
           </label>
           <div className="flex flex-wrap gap-1.5 text-xs">
             {picks.length === 0 ? (
-              <span className="text-muted">Pick 1 to 10 numbers to see what they pay.</span>
+              <span className="text-muted">Pick 1 to {LOTTO_PICK} numbers to see what they pay.</span>
             ) : (
               Object.entries(K80_PAYS[picks.length] ?? {}).map(([hits, m]) => (
                 <span key={hits} className="rounded-full bg-field px-2.5 py-1">
@@ -149,15 +152,15 @@ export function Keno80Game({ initial, serverNow, limits }: { initial: Poll; serv
             )}
           </div>
           <button type="button" disabled={busy || picks.length === 0} onClick={place} className="h-12 rounded-xl bg-orange text-base font-extrabold text-white hover:bg-blue disabled:opacity-60">
-            {busy ? "Placing…" : picks.length ? (closing ? "Play the next draw" : "Play this draw") : "Pick 1 to 10 numbers"}
+            {busy ? "Placing…" : picks.length ? (closing ? "Play the next draw" : "Play this draw") : `Pick 1 to ${LOTTO_PICK} numbers`}
           </button>
           {msg?.error && <p className="m-0 rounded-md bg-danger-tint px-3 py-2 text-sm text-danger">{msg.error}</p>}
           {msg?.success && <p className="m-0 rounded-md bg-success-tint px-3 py-2 text-sm text-success">{msg.success}</p>}
-          <p className="m-0 text-xs leading-relaxed text-muted">20 balls from 80 are drawn every 4 minutes. Tickets close 10 seconds before the draw. Real money from your wallet. 18+ only.</p>
+          <p className="m-0 text-xs leading-relaxed text-muted">{LOTTO_DRAWN} balls from {LOTTO_NUMBERS} are drawn every {G.ms / 60_000} minutes. Tickets close 10 seconds before the draw. Real money from your wallet. 18+ only.</p>
         </div>
       </div>
 
-      <section className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-4" aria-label="My Keno 80 tickets">
+      <section className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-4" aria-label={`My ${G.name} tickets`}>
         <span className="text-sm font-bold">My tickets</span>
         {data.tickets.length === 0 ? (
           <p className="m-0 text-sm text-muted">No tickets yet.</p>

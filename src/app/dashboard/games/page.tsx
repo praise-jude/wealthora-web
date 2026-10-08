@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { FaPlane, FaTableTennisPaddleBall } from "react-icons/fa6";
+import { FaHandFist, FaPlane, FaTableTennisPaddleBall } from "react-icons/fa6";
 import { FaFutbol as FaBall, FaTicket, FaCrown, FaBasketball, FaDog, FaHorseHead, FaTrophy as FaTrophyIcon } from "react-icons/fa6";
 import { FaArrowsUpDown, FaBomb, FaCircleDot, FaCoins, FaDharmachakra, FaDice, FaFutbol, FaHorse, FaRocket, FaSpinner, FaTableCells, Fa7, FaClone } from "react-icons/fa6";
 import { BigWinsTicker, FreeSpinCard, JackpotBanner, TournamentCard } from "@/components/dashboard/GamesExtras";
@@ -30,6 +30,7 @@ const LIST: { href: string; name: string; blurb: string; icon: ReactNode; tag: s
   { href: "/dashboard/games/mines", name: "Mines", blurb: "Find the gems, dodge the mines, cash out any time.", icon: <FaBomb />, tag: "Up to 24x+" },
   { href: "/dashboard/games/livewheel", name: "Live Wheel", blurb: "One big wheel for everyone, every 2 minutes.", icon: <FaSpinner />, tag: "Up to 24x" },
   { href: "/dashboard/games/keno80", name: "Keno 80", blurb: "Pick up to 10 of 80. 20 balls drawn every 4 minutes.", icon: <FaTableCells />, tag: "Up to 10,000x" },
+  { href: "/dashboard/games/lotto90", name: "Lotto 5/90", blurb: "The classic lottery: pick up to 5 of 90. 5 balls every 5 minutes.", icon: <FaTicket />, tag: "Up to 100,000x" },
   { href: "/dashboard/games/lucky6", name: "Lucky 6", blurb: "Pick 6 numbers. 12 balls drawn every 5 minutes.", icon: <FaTicket />, tag: "Up to 415x" },
   { href: "/dashboard/games/penalty", name: "Penalty Shootout", blurb: "Beat the keeper five times. Each goal grows your win 1.5x.", icon: <FaBall />, tag: "Up to 7.3x" },
   { href: "/dashboard/games/scratch", name: "Scratch Card", blurb: "Scratch nine squares. Match three amounts to win.", icon: <FaTicket />, tag: "Up to 1000x" },
@@ -50,11 +51,12 @@ const LIST: { href: string; name: string; blurb: string; icon: ReactNode; tag: s
   { href: "/dashboard/racing/dogs", name: "Virtual Greyhounds", blurb: "Six dogs, a new race every 2 minutes. Win or place.", icon: <FaDog />, tag: "Every 2 min" },
   { href: "/dashboard/racing/horses", name: "Virtual Horse Racing", blurb: "Eight runners every 3 minutes. Back a winner or a place.", icon: <FaHorseHead />, tag: "Every 3 min" },
   { href: "/dashboard/tennis", name: "Virtual Tennis", blurb: "Four matches every 3 minutes. Winner or exact set score.", icon: <FaTableTennisPaddleBall />, tag: "Every 3 min" },
+  { href: "/dashboard/boxing", name: "Virtual Boxing", blurb: "Four fights every 3 minutes. Winner, knockout or points.", icon: <FaHandFist />, tag: "Every 3 min" },
   { href: "/dashboard/basketball", name: "Virtual Basketball", blurb: "Six games every 3 minutes. Pick winners or total points.", icon: <FaBasketball />, tag: "Every 3 min" },
   { href: "/dashboard/virtual", name: "Virtual Football", blurb: "A new round of 8 matches every 3 minutes.", icon: <FaFutbol />, tag: "Every 3 min" },
 ];
 const NAMES: Record<string, string> = {
-  dice: "Dice", plinko: "Plinko", wheel: "Wheel", mines: "Mines", keno: "Keno", slots: "Slots", race: "Horse Racing", coin: "Heads or Tails", roulette: "Roulette", hilo: "Hi-Lo", blackjack: "Blackjack", baccarat: "Baccarat", scratch: "Scratch Card", penalty: "Penalty Shootout", lucky6: "Lucky 6", poker: "Video Poker", keno80: "Keno 80", dragon: "Dragon Tiger", livewheel: "Live Wheel",
+  dice: "Dice", plinko: "Plinko", wheel: "Wheel", mines: "Mines", keno: "Keno", slots: "Slots", race: "Horse Racing", coin: "Heads or Tails", roulette: "Roulette", hilo: "Hi-Lo", blackjack: "Blackjack", baccarat: "Baccarat", scratch: "Scratch Card", penalty: "Penalty Shootout", lucky6: "Lucky 6", poker: "Video Poker", keno80: "Keno 80", lotto90: "Lotto 5/90", dragon: "Dragon Tiger", livewheel: "Live Wheel",
 };
 
 export default async function GamesPage() {

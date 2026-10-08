@@ -8,10 +8,11 @@ import { blackjackMove, hiloMove, penaltyMove, pokerDraw, startBlackjack, startH
 import { claimLoginReward, jackpotAfterPlay, takeFreeSpin, type LoginClaim, type SpinResult } from "@/server/extras";
 import { placeBasketBet } from "@/server/vbasket";
 import { placeTennisBet } from "@/server/vtennis";
+import { placeBoxingBet } from "@/server/vboxing";
 import { lwHistory, lwResult, myLw, placeLw, settleLw, type LwResult, type LwTicket } from "@/server/livewheel";
 import { lwSpinFor } from "@/lib/livewheel";
-import { k80Balls, myK80, placeK80, settleK80, type K80Result, type K80Ticket } from "@/server/keno80";
-import { k80DrawFor } from "@/lib/keno80";
+import { drawEngines, type K80Result, type K80Ticket } from "@/server/keno80";
+import { drawFor, isDrawKey, type DrawKey } from "@/lib/keno80";
 import { lottoBalls, myLotto, placeLotto, settleLotto, type LottoResult, type LottoTicket } from "@/server/lotto";
 import { lottoDrawFor } from "@/lib/games";
 import { cashOutMines, INSTANT, playInstant, revealMine, startMines, type GameResult, type InstantGame, type MinesResult } from "@/server/games";
@@ -193,29 +194,31 @@ export async function basketBetAction(round: number, picks: { match: number; out
   return { success: `Bet ${r.ref} placed. Good luck!` };
 }
 
-// ---------- Keno 80 ----------
+// ---------- Keno 80 and Lotto 5/90 ----------
 
-export async function k80PlaceAction(picks: number[], stakeText: string): Promise<K80Result> {
+export async function k80PlaceAction(picks: number[], stakeText: string, game: DrawKey = "keno80"): Promise<K80Result> {
   const user = await requireUser();
   const cfg = await open();
   if (!cfg) return OFF;
   const stake = kobo(stakeText);
   if (!stake) return { ok: false, error: "Enter your stake." };
   const ip = await clientIp();
-  const r = await placeK80(user.id, Array.isArray(picks) ? picks.slice(0, 10) : [], stake, betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
+  if (!isDrawKey(game)) return OFF;
+  const r = await drawEngines[game].place(user.id, Array.isArray(picks) ? picks.slice(0, 10) : [], stake, betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
   if (r.ok) await jackpot(r, user.id, stake, r.ref, cfg.jackpotSeed);
   return r;
 }
 
-/** Polled by the Keno 80 screen. */
-export async function k80PollAction(): Promise<{ tickets: K80Ticket[]; balance: number; last: { draw: number; balls: number[] } | null } | null> {
+/** Polled by the Keno 80 and Lotto 5/90 screens. */
+export async function k80PollAction(game: DrawKey = "keno80"): Promise<{ tickets: K80Ticket[]; balance: number; last: { draw: number; balls: number[] } | null } | null> {
   const user = await requireUser();
   const cfg = await open();
-  if (!cfg) return null;
+  if (!cfg || !isDrawKey(game)) return null;
+  const E = drawEngines[game];
   const now = Date.now();
-  await settleK80(now, betLimits(cfg));
-  const lastDraw = k80DrawFor(now) - 1;
-  const [tickets, balance, balls] = await Promise.all([myK80(user.id), betBalance(user.id, "real"), k80Balls(lastDraw, now)]);
+  await E.settle(now, betLimits(cfg));
+  const lastDraw = drawFor(E.game, now) - 1;
+  const [tickets, balance, balls] = await Promise.all([E.mine(user.id), betBalance(user.id, "real"), E.balls(lastDraw, now)]);
   return { tickets, balance, last: balls ? { draw: lastDraw, balls } : null };
 }
 
@@ -270,5 +273,22 @@ export async function tennisBetAction(round: number, picks: { match: number; out
   if (!r.ok) return { error: r.error };
   await jackpot({ ok: true }, user.id, stake, r.ref, cfg.jackpotSeed);
   revalidatePath("/dashboard/tennis");
+  return { success: `Bet ${r.ref} placed. Good luck!` };
+}
+
+// ---------- Virtual Boxing ----------
+
+export async function boxingBetAction(round: number, picks: { match: number; outcome: string; odds: number }[], stakeText: string): Promise<{ error?: string; success?: string }> {
+  const user = await requireUser();
+  const cfg = await open();
+  if (!cfg) return { error: "Virtual Boxing isn't available right now." };
+  const stake = kobo(stakeText);
+  if (!stake) return { error: "Enter your stake." };
+  if (!Number.isInteger(round) || !Array.isArray(picks) || picks.length > 4) return { error: "Your slip couldn't be read. Refresh and try again." };
+  const ip = await clientIp();
+  const r = await placeBoxingBet(user.id, round, picks.map((p) => ({ match: Number(p.match), outcome: String(p.outcome), odds: Number(p.odds) })), stake, betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
+  if (!r.ok) return { error: r.error };
+  await jackpot({ ok: true }, user.id, stake, r.ref, cfg.jackpotSeed);
+  revalidatePath("/dashboard/boxing");
   return { success: `Bet ${r.ref} placed. Good luck!` };
 }
