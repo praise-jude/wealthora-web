@@ -13,6 +13,7 @@ export async function SiteHeader() {
     { href: "/#rewards", label: t.nav.bonuses },
     { href: "/#agents", label: t.nav.agent },
     { href: "/legal/responsible-gambling", label: t.nav.responsibly },
+    { href: "/check", label: t.nav.check },
     { href: "/help", label: t.nav.help },
   ];
   // Menu links look like the buttons: same height, rounded, one line each.

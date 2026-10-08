@@ -11,6 +11,7 @@ const tabs = [
   { href: "/agent/cash", label: "Pay cash" },
   { href: "/agent/sales", label: "Sales" },
   { href: "/agent/commission", label: "Commission" },
+  { href: "/check", label: "Check ticket" },
 ];
 
 /** The Agent area's own tab bar. */

@@ -4,7 +4,7 @@ import type { Dict } from "./en";
 export const ig: Dict = {
   langName: "Igbo",
   nav: {
-    how: "Otú o si arụ ọrụ", matches: "Egwuregwu", bonuses: "Onyinye", agent: "Bụrụ onye nnọchite", responsibly: "Gbaa tẹtẹ n'ụzọ ziri ezi", help: "Enyemaka", signIn: "Banye",
+    how: "Otú o si arụ ọrụ", matches: "Egwuregwu", bonuses: "Onyinye", agent: "Bụrụ onye nnọchite", responsibly: "Gbaa tẹtẹ n'ụzọ ziri ezi", check: "Lelee Tiketi", help: "Enyemaka", signIn: "Banye",
     createAccount: "Mepee akaụntụ", menu: "Menu", language: "Asụsụ",
   },
   hero: {

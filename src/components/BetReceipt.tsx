@@ -1,4 +1,5 @@
 import QRCode from "qrcode";
+import { site } from "@/lib/site";
 import { formatOdds } from "@/lib/betting";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import type { BetRow, LegRow } from "@/server/betting";
@@ -8,10 +9,11 @@ const RESULT: Record<string, string> = { open: "Open", won: "WON", lost: "Lost",
 
 /**
  * A printable bet receipt, shaped for 80 mm receipt printers as well as A4. Only this block prints (see globals.css,
- * [data-receipt]). The QR code holds the bet reference, so a shop can scan it to find the bet.
+ * [data-receipt]). The QR code links to the public ticket checker for this bet.
  */
 export async function BetReceipt({ bet, legs, lines, footer }: { bet: BetRow & { $id: string }; legs: (LegRow & { $id: string })[]; lines: string[]; footer: string }) {
-  const qr = await QRCode.toDataURL(bet.ref, { margin: 1, width: 160, errorCorrectionLevel: "M" });
+  // The QR opens the public ticket checker for this bet, so any phone camera can check it.
+  const qr = await QRCode.toDataURL(`${site.url}/check?code=${bet.ref}`, { margin: 1, width: 160, errorCorrectionLevel: "M" });
   return (
     <article data-receipt className="mx-auto flex w-full max-w-[380px] flex-col gap-3 rounded-lg border border-line bg-white p-5 font-mono text-[13px] text-black print:max-w-[72mm] print:border-0 print:p-0">
       <header className="flex flex-col items-center gap-0.5 border-b border-dashed border-gray-400 pb-3 text-center">
@@ -47,7 +49,8 @@ export async function BetReceipt({ bet, legs, lines, footer }: { bet: BetRow & {
         <dd className="m-0 text-right font-bold">{RESULT[bet.status] ?? bet.status}</dd>
       </dl>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={qr} alt={`QR code for ${bet.ref}`} width={120} height={120} className="mx-auto" />
+      <img src={qr} alt={`QR code to check ${bet.ref}`} width={120} height={120} className="mx-auto" />
+      <p className="m-0 -mt-1 text-center text-[11px]">Scan or visit wealthorabet.com/check to check this ticket</p>
       <p className="m-0 border-t border-dashed border-gray-400 pt-3 text-center text-[11px] leading-relaxed">{footer} Cancelled matches are refunded or dropped from the bet. 18+ only. Bet responsibly.</p>
     </article>
   );
