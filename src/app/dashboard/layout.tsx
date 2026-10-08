@@ -13,6 +13,9 @@ import { pendingPairingsFor } from "@/server/queries/bank";
 import { getHasUnread } from "@/server/queries/dashboard";
 import { isAdminRole } from "@/server/rbac";
 import { isLite } from "@/server/lite";
+import { getDict } from "@/server/lang";
+import { menuFor } from "@/lib/i18n/menu";
+import { LanguageSwitch } from "@/components/landing/LanguageSwitch";
 
 export const metadata: Metadata = {
   title: { default: "Dashboard", template: "%s · Wealthora Bet" },
@@ -21,14 +24,16 @@ export const metadata: Metadata = {
 
 export default async function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
   const user = await requireUser();
-  const [unread, pairings, lite] = await Promise.all([getHasUnread(user.id), pendingPairingsFor(user).catch(() => []), isLite()]);
+  const [unread, pairings, lite, { lang, t }] = await Promise.all([getHasUnread(user.id), pendingPairingsFor(user).catch(() => []), isLite(), getDict()]);
+  // The member's chosen language for the menus (the pages themselves are in English for now).
+  const labels = menuFor(lang);
 
   return (
     <div data-lite={lite || undefined} className="flex min-h-dvh bg-page">
       <LivePulse every={lite ? 60_000 : 10_000} />
       <PairingPrompt pairings={pairings} />
       <SupportChat />
-      <DashboardSidebar />
+      <DashboardSidebar labels={labels} />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between gap-3 border-b border-line bg-card px-[clamp(16px,3vw,32px)] py-3.5">
           <div className="flex min-w-0 flex-col">
@@ -36,6 +41,9 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
             <span className="truncate text-lg font-bold">{user.name}</span>
           </div>
           <div className="flex items-center gap-2.5">
+            <div className="hidden sm:block">
+              <LanguageSwitch current={lang} label={t.nav.language} />
+            </div>
             <Link
               prefetch={false}
               href="/dashboard/notifications"
@@ -53,7 +61,7 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
               settingsHref="/dashboard/settings"
               adminHref={isAdminRole(user.role) ? "/admin" : undefined}
             />
-            <DashboardMobileNav />
+            <DashboardMobileNav labels={labels} />
           </div>
         </header>
         <main className="flex w-full max-w-[1280px] flex-col gap-6 p-[clamp(16px,3vw,32px)] pb-24 lg:pb-8">{children}</main>

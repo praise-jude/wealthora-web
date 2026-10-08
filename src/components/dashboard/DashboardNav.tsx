@@ -12,7 +12,11 @@ const BASE = "/dashboard";
 const href = (slug: string) => (slug ? `${BASE}/${slug}` : BASE);
 
 /** ≥1024px: sticky black sidebar with all 12 items. */
-export function DashboardSidebar() {
+/** Menu text in the member's language, by slug (English when missing). */
+type Labels = Record<string, string>;
+const say = (labels: Labels | undefined, slug: string, fallback: string) => labels?.[slug] ?? fallback;
+
+export function DashboardSidebar({ labels }: { labels?: Labels }) {
   const active = activeSlug(usePathname(), BASE);
   return (
     <aside className="sticky top-0 hidden h-dvh w-[248px] flex-none flex-col gap-7 bg-black px-4 py-6 text-white lg:flex">
@@ -34,7 +38,7 @@ export function DashboardSidebar() {
               <span className="w-[18px] text-center" aria-hidden>
                 {n.icon}
               </span>
-              {n.label}
+              {say(labels, n.slug, n.label)}
             </Link>
           );
         })}
@@ -44,7 +48,7 @@ export function DashboardSidebar() {
 }
 
 /** <1024px: fixed bottom tabs plus a "More" button that opens the secondary-items drawer. */
-export function DashboardMobileNav() {
+export function DashboardMobileNav({ labels }: { labels?: Labels }) {
   const pathname = usePathname();
   const active = activeSlug(pathname, BASE);
   const [open, setOpen] = useState(false);
@@ -97,7 +101,7 @@ export function DashboardMobileNav() {
                     <span className="w-[18px] text-center" aria-hidden>
                       {n.icon}
                     </span>
-                    {n.label}
+                    {say(labels, n.slug, n.label)}
                   </Link>
                 );
               })}
@@ -123,7 +127,7 @@ export function DashboardMobileNav() {
               <span className="text-lg" aria-hidden>
                 {n.icon}
               </span>
-              {n.label}
+              {say(labels, n.slug || "home", n.label)}
             </Link>
           );
         })}
