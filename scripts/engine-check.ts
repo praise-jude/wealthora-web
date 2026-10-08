@@ -22,6 +22,7 @@ import { INSTANT, playInstant, startMines, revealMine, cashOutMines } from "../s
 import { startHilo, hiloMove, startBlackjack, blackjackMove, startPenalty, penaltyMove, startPoker, pokerDraw, startWhot, whotMove } from "../src/server/cards.ts";
 import { choose } from "../src/lib/whot.ts";
 import { createSpecial, placeSpecialBet, settleSpecial } from "../src/server/specials.ts";
+import { acceptDuel, cancelDuel, createDuel, prizeOf, sweepDuels } from "../src/server/duels.ts";
 import { placeCrashBet, settleEnded, jet, danfo } from "../src/server/crash.ts";
 import { boardMatches, nextBoard, playInstant as playInstantVirtual } from "../src/server/instant.ts";
 import { selectionId } from "../src/lib/betting.ts";
@@ -80,6 +81,29 @@ await check("Sports: single, accumulator, Flexi Cut, system, cash-out quote, set
   for (let i = 0; i < 4; i++) await settleFixture(fx[i]!, i === 3 ? 0 : 2, i === 3 ? 1 : 0);
   const open = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("bets")} WHERE user_id = $1 AND status = 'open'`, [uid]);
   return Number(open.rows[0]!.n) === 0 ? true : `${open.rows[0]!.n} bets still open after settling`;
+});
+
+await check("Challenge a friend: duel, accept, settle pays the winner, cancel refunds", async () => {
+  const friend = newId();
+  await create("users", friend, { email: `engine-${friend}@wealthora.test`, name: "Engine Friend", password_hash: "x", role: "user", referral_code: `ENG-${friend.slice(0, 8)}`, referred_by: null, phone: null, currency: "NGN", disabled: false, created_at: nowIso() });
+  await create("ledger_entries", newId(), { user_id: friend, wallet: "funding", amount: 1_000_000, kind: "deposit", status: "completed", ref: `ENG-${friend}`, description: "engine check money", provider: "test", created_at: nowIso() });
+  const fx = await createFixture({ sport: "Football", league: "Engine Check", home: `DH${uid.slice(0, 4)}`, away: "DA", startsAt: new Date(Date.now() + 2 * 3_600_000).toISOString(), odds: { "1x2:home": 200, "1x2:draw": 320, "1x2:away": 380 } });
+  const me = { id: uid, name: "Engine Check" }, them = { id: friend, name: "Engine Friend" };
+  const d = await createDuel(me, fx, "home", 10_000, "engine check", L);
+  const c = await createDuel(me, fx, "away", 10_000, "", L);
+  if (!d.ok || !c.ok) return `create: ${!d.ok ? d.error : !c.ok ? c.error : ""}`;
+  if ((await acceptDuel(me, d.code)).ok) return "a member accepted their own duel";
+  const a = await acceptDuel(them, d.code);
+  if (!a.ok) return `accept: ${a.error}`;
+  if ((await acceptDuel(them, d.code)).ok) return "a duel was accepted twice";
+  if (!(await cancelDuel(uid, c.code)).ok) return "cancel failed";
+  await sql(`UPDATE ${tableName("fixtures")} SET starts_at = $1 WHERE id = $2`, [new Date(Date.now() - 7_200_000).toISOString(), fx]);
+  await settleFixture(fx, 2, 1);
+  await sweepDuels();
+  await sweepDuels();
+  const sum = async (ref: string) => Number((await sql<{ n: number }>(`SELECT COALESCE(SUM(amount), 0)::int AS n FROM ${tableName("ledger_entries")} WHERE ref = $1`, [ref])).rows[0]!.n);
+  const win = await sum(`DUEL-${d.code}-W`), back = await sum(`DUEL-${c.code}-RC`), friendNow = await betBalance(friend, "real");
+  return win === prizeOf(10_000) && back === 10_000 && friendNow === 990_000 ? true : `paid ${win}, refunded ${back}, friend has ${friendNow}`;
 });
 
 // ---- Virtual sports on the 3-minute clock
