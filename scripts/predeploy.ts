@@ -11,5 +11,10 @@ if (!process.env.VERCEL) {
 } else {
   const run = (script: string, ...args: string[]) => execFileSync(process.execPath, [script, ...args], { stdio: "inherit" });
   run("scripts/db-setup.ts");
-  run("scripts/seed-fixtures.ts", "--once");
+  if (process.env.NEXT_PUBLIC_APP_ENV === "staging") {
+    // Staging (test) copy: test accounts, test money and matches for security testers. Never on the live site.
+    run("scripts/seed-staging.ts");
+  } else {
+    run("scripts/seed-fixtures.ts", "--once");
+  }
 }

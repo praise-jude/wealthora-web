@@ -12,6 +12,9 @@ export const site = {
 } as const;
 
 /** "2348053774667" → "+234 805 377 4667" (Nigerian and US/Canada formats; other numbers fall back to +digits). */
+/** The staging (test) copy of the site: shows a banner, is hidden from search engines and holds only test data. */
+export const isStaging = process.env.NEXT_PUBLIC_APP_ENV === "staging";
+
 export function formatPhone(digits: string): string {
   if (digits.length === 13 && digits.startsWith("234")) return `+234 ${digits.slice(3, 6)} ${digits.slice(6, 9)} ${digits.slice(9)}`;
   return digits.length === 11 && digits.startsWith("1") ? `+1 ${digits.slice(1, 4)} ${digits.slice(4, 7)} ${digits.slice(7)}` : `+${digits}`;

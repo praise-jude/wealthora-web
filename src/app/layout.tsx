@@ -5,6 +5,7 @@ import { AppSetup } from "@/components/InstallApp";
 import { Poppins } from "next/font/google";
 import { site } from "@/lib/site";
 import "./globals.css";
+import { isStaging } from "@/lib/site";
 
 const poppins = Poppins({
   variable: "--font-poppins",
@@ -14,6 +15,7 @@ const poppins = Poppins({
 });
 
 export const metadata: Metadata = {
+  ...(isStaging ? { robots: { index: false, follow: false } } : {}),
   metadataBase: new URL(site.url),
   title: { default: `${site.name} — ${site.tagline}`, template: `%s · ${site.name}` },
   description: site.description,
@@ -44,6 +46,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={poppins.variable}>
       <body className="min-h-dvh">
+        {isStaging && (
+          <div role="status" className="sticky top-0 z-50 bg-danger px-4 py-1.5 text-center text-xs font-extrabold tracking-wide text-white">
+            TEST SITE (STAGING) · not the real Wealthora Bet · test money only · for security testing
+          </div>
+        )}
         <SiteBanner />
         {children}
         <VisitBeacon />
