@@ -1,0 +1,217 @@
+/**
+ * Airtime, data, TV and electricity paid from the Funding wallet through VTpass (vtpass.com). Off until VTPASS_API_KEY,
+ * VTPASS_PUBLIC_KEY and VTPASS_SECRET_KEY are set (VTPASS_URL=https://sandbox.vtpass.com/api for testing).
+ *
+ * Money first, then the provider: the wallet is debited (ledger vp<id>) with the payment row in one transaction, under the wallet
+ * lock. VTpass's answer then marks it delivered, or failed and refunded (ledger vr<id>, once). If the answer is lost or still
+ * pending, sweepBills() asks VTpass again later (requery) and finishes it the same way, so money is never taken without delivery.
+ * Deposits must be played through first (the same rule as withdrawals), so bills can't be used to cash out unplayed deposits.
+ *
+ * Plain TypeScript with explicit .ts imports so it also runs from Node scripts and tests.
+ */
+import { randomBytes } from "node:crypto";
+import { get, isConflict, list, listAll, newId, nowIso, op, Q, tableName, transact, update, withLock } from "./appwrite.ts";
+import { realBalance } from "./betting.ts";
+import { sql } from "./sql.ts";
+import { turnoverBlock } from "./turnover.ts";
+
+const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+export const billsEnabled = () => Boolean(process.env.VTPASS_API_KEY && process.env.VTPASS_SECRET_KEY && process.env.VTPASS_PUBLIC_KEY);
+const API = () => (process.env.VTPASS_URL || "https://vtpass.com/api").replace(/\/$/, "");
+export const BILL_MIN = 50 * 100;
+export const BILL_MAX = 50_000 * 100;
+export const BILL_DAILY = 200_000 * 100;
+
+export type BillKind = "airtime" | "data" | "tv" | "power";
+export const SERVICES: Record<BillKind, { id: string; name: string }[]> = {
+  airtime: [{ id: "mtn", name: "MTN" }, { id: "glo", name: "Glo" }, { id: "airtel", name: "Airtel" }, { id: "etisalat", name: "9mobile" }],
+  data: [{ id: "mtn-data", name: "MTN data" }, { id: "glo-data", name: "Glo data" }, { id: "airtel-data", name: "Airtel data" }, { id: "etisalat-data", name: "9mobile data" }],
+  tv: [{ id: "dstv", name: "DStv" }, { id: "gotv", name: "GOtv" }, { id: "startimes", name: "StarTimes" }],
+  power: [
+    { id: "ikeja-electric", name: "Ikeja Electric (IKEDC)" }, { id: "eko-electric", name: "Eko Electric (EKEDC)" }, { id: "abuja-electric", name: "Abuja Electric (AEDC)" },
+    { id: "ibadan-electric", name: "Ibadan Electric (IBEDC)" }, { id: "enugu-electric", name: "Enugu Electric (EEDC)" }, { id: "portharcourt-electric", name: "Port Harcourt Electric (PHED)" },
+    { id: "kano-electric", name: "Kano Electric (KEDCO)" }, { id: "kaduna-electric", name: "Kaduna Electric" }, { id: "jos-electric", name: "Jos Electric (JED)" },
+    { id: "benin-electric", name: "Benin Electric (BEDC)" }, { id: "aba-electric", name: "Aba Power" }, { id: "yola-electric", name: "Yola Electric (YEDC)" },
+  ],
+};
+const kindOf = (service: string): BillKind | null => (Object.keys(SERVICES) as BillKind[]).find((k) => SERVICES[k].some((s) => s.id === service)) ?? null;
+const serviceName = (service: string) => Object.values(SERVICES).flat().find((s) => s.id === service)?.name ?? service;
+
+type BillRow = {
+  user_id: string; kind: string; service: string; target: string; variation: string | null; amount: number; request_id: string; status: string;
+  token: string | null; customer: string | null; note: string | null; created_at: string; updated_at: string;
+};
+
+/** VTpass wants request ids starting with the Lagos date and time as YYYYMMDDHHII. */
+function requestId(now = Date.now()): string {
+  const t = new Date(now + 3_600_000).toISOString(); // Lagos is UTC+1 all year
+  return `${t.slice(0, 4)}${t.slice(5, 7)}${t.slice(8, 10)}${t.slice(11, 13)}${t.slice(14, 16)}${randomBytes(6).toString("hex")}`;
+}
+
+async function vt(path: string, body?: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const headers: Record<string, string> = { "api-key": process.env.VTPASS_API_KEY ?? "", "Content-Type": "application/json" };
+  if (body) headers["secret-key"] = process.env.VTPASS_SECRET_KEY ?? "";
+  else headers["public-key"] = process.env.VTPASS_PUBLIC_KEY ?? "";
+  const res = await fetch(`${API()}${path}`, { method: body ? "POST" : "GET", headers, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(45_000) });
+  return (await res.json().catch(() => ({}))) as Record<string, unknown>;
+}
+
+export type Variation = { code: string; name: string; amount: number; fixed: boolean };
+
+/** Data bundles and TV packages for a service (cached for 10 minutes). */
+const varCache = new Map<string, { at: number; v: Variation[] }>();
+export async function variations(service: string): Promise<Variation[]> {
+  const k = kindOf(service);
+  if (!billsEnabled() || (k !== "data" && k !== "tv")) return [];
+  const hit = varCache.get(service);
+  if (hit && Date.now() - hit.at < 600_000) return hit.v;
+  const r = await vt(`/service-variations?serviceID=${encodeURIComponent(service)}`).catch(() => ({}));
+  const c = (r as { content?: { variations?: unknown[]; varations?: unknown[] } }).content;
+  const list = (c?.variations ?? c?.varations ?? []) as { variation_code?: string; name?: string; variation_amount?: string; fixedPrice?: string }[];
+  const v = list
+    .filter((x) => x.variation_code && x.name)
+    .map((x) => ({ code: String(x.variation_code), name: String(x.name).slice(0, 120), amount: Math.round(Number(x.variation_amount ?? 0) * 100), fixed: x.fixedPrice === "Yes" }))
+    .filter((x) => x.amount > 0);
+  if (v.length) varCache.set(service, { at: Date.now(), v });
+  return v;
+}
+
+/** Check a meter or smartcard number and get the customer's name before paying. */
+export async function verifyCustomer(service: string, number: string, meterType?: string): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
+  const k = kindOf(service);
+  if (!billsEnabled()) return { ok: false, error: "Bill payments aren't switched on yet." };
+  if (k !== "tv" && k !== "power") return { ok: false, error: "Nothing to check for this service." };
+  if (!/^\d{6,20}$/.test(number)) return { ok: false, error: k === "tv" ? "Enter the smartcard / IUC number." : "Enter the meter number." };
+  const r = await vt("/merchant-verify", { billersCode: number, serviceID: service, ...(k === "power" ? { type: meterType === "postpaid" ? "postpaid" : "prepaid" } : {}) }).catch(() => ({}));
+  const c = (r as { content?: { Customer_Name?: string; error?: string; WrongBillersCode?: boolean } }).content;
+  if (!c?.Customer_Name || c.WrongBillersCode) return { ok: false, error: c?.error || "That number wasn't found. Check it and try again." };
+  return { ok: true, name: String(c.Customer_Name).slice(0, 100) };
+}
+
+export type PayResult = { ok: true; status: "delivered" | "pending"; message: string; token?: string | null } | { ok: false; error: string };
+
+/** Read a VTpass pay or requery answer: delivered, failed, or still pending. */
+function readAnswer(r: Record<string, unknown>): { state: "delivered" | "failed" | "pending" | "unknown"; token: string | null; note: string } {
+  const code = String(r.code ?? "");
+  const tx = (r.content as { transactions?: { status?: string } } | undefined)?.transactions;
+  const status = String(tx?.status ?? "").toLowerCase();
+  const token = (r.purchased_code ?? r.mainToken ?? r.token ?? null) as string | null;
+  const note = String(r.response_description ?? "").slice(0, 200);
+  if (code === "000" && status === "delivered") return { state: "delivered", token: token ? String(token).replace(/^\s*token\s*:\s*/i, "").slice(0, 200) : null, note };
+  if (status === "failed" || status === "reversed" || code === "016") return { state: "failed", token: null, note };
+  // Rejected before anything happened (bad number, low balance on our VTpass account, unknown service, unknown request id).
+  if (["011", "012", "013", "014", "015", "017", "018", "019", "021", "022", "023", "024", "025", "026", "027", "028", "030", "031", "032", "034", "035", "040", "083", "085"].includes(code))
+    return { state: "failed", token: null, note };
+  if (code === "000" || code === "099" || status === "pending" || status === "initiated") return { state: "pending", token: null, note };
+  return { state: "unknown", token: null, note };
+}
+
+async function finish(id: string, a: ReturnType<typeof readAnswer>): Promise<void> {
+  await withLock(`bill:${id}`, async () => {
+    const b = await get<BillRow>("bill_payments", id);
+    if (!b || b.status !== "pending") return;
+    const at = nowIso();
+    if (a.state === "delivered") {
+      await transact([
+        op.update("bill_payments", id, { status: "delivered", token: a.token, note: a.note, updated_at: at }),
+        op.update("ledger_entries", `vp${id}`, { description: `${serviceName(b.service)} · ${b.target}${a.token ? ` · token ${a.token}` : ""}`.slice(0, 290) }),
+      ]);
+    } else if (a.state === "failed") {
+      try {
+        await transact([
+          op.update("bill_payments", id, { status: "refunded", note: a.note || "Failed at the provider", updated_at: at }),
+          op.create("ledger_entries", `vr${id}`, { user_id: b.user_id, wallet: "funding", amount: b.amount, kind: "bill_refund", status: "completed", ref: `BILL-${b.request_id}-R`, description: `Refund: ${serviceName(b.service)} for ${b.target} didn't go through`.slice(0, 290), provider: "vtpass", created_at: at }),
+          op.create("notifications", newId(), { user_id: b.user_id, title: "Payment refunded", body: `${serviceName(b.service)} for ${b.target} didn't go through, so ${naira(b.amount)} is back in your wallet.`, read_at: null, created_at: at }),
+        ]);
+      } catch (e) {
+        if (!isConflict(e)) throw e;
+      }
+    } else await update("bill_payments", id, { note: a.note || null, updated_at: at });
+  });
+}
+
+export async function payBill(
+  userId: string,
+  input: { service: string; target: string; amount: number; variation?: string | null; meterType?: string; phone?: string | null },
+  turnoverPct: number,
+): Promise<PayResult> {
+  if (!billsEnabled()) return { ok: false, error: "Airtime and bills aren't switched on yet." };
+  const kind = kindOf(input.service);
+  if (!kind) return { ok: false, error: "Pick a network or provider." };
+  const target = input.target.replace(/\s+/g, "");
+  if (kind === "airtime" || kind === "data") {
+    if (!/^0[789][01]\d{8}$/.test(target)) return { ok: false, error: "Enter an 11-digit Nigerian phone number, e.g. 08031234567." };
+  } else if (!/^\d{6,20}$/.test(target)) return { ok: false, error: kind === "tv" ? "Enter the smartcard / IUC number." : "Enter the meter number." };
+  let amount = Math.round(input.amount);
+  let variation: string | null = null;
+  let label = serviceName(input.service);
+  if (kind === "data" || kind === "tv") {
+    const v = (await variations(input.service)).find((x) => x.code === input.variation);
+    if (!v) return { ok: false, error: "Pick a bundle or package." };
+    variation = v.code;
+    label = `${label} · ${v.name}`;
+    if (v.fixed || kind === "data") amount = v.amount;
+  }
+  if (kind === "power") variation = input.meterType === "postpaid" ? "postpaid" : "prepaid";
+  if (!Number.isInteger(amount) || amount < (kind === "power" ? 1_000 * 100 : BILL_MIN) || amount > BILL_MAX)
+    return { ok: false, error: `Amount ${naira(kind === "power" ? 100_000 : BILL_MIN)} to ${naira(BILL_MAX)}.` };
+  const notPlayed = await turnoverBlock(userId, turnoverPct);
+  if (notPlayed) return { ok: false, error: notPlayed.replace("before they can be withdrawn", "before they can be spent on airtime and bills") };
+  const phone = kind === "airtime" || kind === "data" ? target : (input.phone ?? "").replace(/\s+/g, "");
+  if (!/^0[789][01]\d{8}$/.test(phone)) return { ok: false, error: "Enter your phone number for the receipt." };
+
+  const id = newId();
+  const rid = requestId();
+  const taken = await withLock(`funding:${userId}`, async (): Promise<string | null> => {
+    const since = new Date(Date.now() - 86_400_000).toISOString();
+    const day = await sql<{ n: number }>(`SELECT COALESCE(SUM(amount), 0)::bigint AS n FROM ${tableName("bill_payments")} WHERE user_id = $1 AND created_at > $2 AND status <> 'refunded'`, [userId, since]);
+    if (Number(day.rows[0]!.n) + amount > BILL_DAILY) return `You can pay up to ${naira(BILL_DAILY)} of bills a day.`;
+    const balance = await realBalance(userId);
+    if (balance < amount) return `Your wallet has ${naira(balance)}, which is less than ${naira(amount)}.`;
+    const at = nowIso();
+    await transact([
+      op.create("bill_payments", id, { user_id: userId, kind, service: input.service, target, variation, amount, request_id: rid, status: "pending", token: null, customer: null, note: null, created_at: at, updated_at: at }),
+      op.create("ledger_entries", `vp${id}`, { user_id: userId, wallet: "funding", amount: -amount, kind: "bill_payment", status: "completed", ref: `BILL-${rid}`, description: `${label} · ${target}`.slice(0, 290), provider: "vtpass", created_at: at }),
+    ]);
+    return null;
+  });
+  if (taken) return { ok: false, error: taken };
+
+  let answer: ReturnType<typeof readAnswer> = { state: "unknown", token: null, note: "" };
+  try {
+    const r = await vt("/pay", {
+      request_id: rid, serviceID: input.service, amount: amount / 100, phone,
+      ...(kind === "airtime" ? {} : { billersCode: target, variation_code: variation }),
+      ...(kind === "tv" ? { subscription_type: "change", quantity: 1 } : {}),
+    });
+    answer = readAnswer(r);
+  } catch {
+    // No answer (timeout, network): leave it pending; sweepBills asks VTpass what happened.
+  }
+  await finish(id, answer);
+  const b = (await get<BillRow>("bill_payments", id))!;
+  if (b.status === "delivered") return { ok: true, status: "delivered", message: `${label} for ${target}: done!${b.token ? ` Your token: ${b.token}` : ""}`, token: b.token };
+  if (b.status === "refunded") return { ok: false, error: `${label} didn't go through${b.note ? ` (${b.note})` : ""}. ${naira(amount)} is back in your wallet.` };
+  return { ok: true, status: "pending", message: "The provider is still processing it. We'll update you here in a few minutes; if it fails, the money comes straight back." };
+}
+
+/** Ask VTpass about payments still pending (older than 2 minutes) and finish them. Returns how many changed. */
+export async function sweepBills(now = Date.now()): Promise<number> {
+  if (!billsEnabled()) return 0;
+  const rows = await listAll<BillRow>("bill_payments", [Q.equal("status", "pending"), Q.lt("created_at", new Date(now - 120_000).toISOString()), Q.limit(100)]);
+  let n = 0;
+  for (const b of rows) {
+    const a = readAnswer(await vt("/requery", { request_id: b.request_id }).catch(() => ({})));
+    if (a.state === "delivered" || a.state === "failed") {
+      await finish(b.$id, a);
+      n++;
+    }
+  }
+  return n;
+}
+
+export type BillView = { id: string; kind: string; service: string; target: string; amount: number; status: string; token: string | null; note: string | null; createdAt: string };
+export async function myBills(userId: string, limit = 15): Promise<BillView[]> {
+  const { rows } = await list<BillRow>("bill_payments", [Q.equal("user_id", userId), Q.desc("created_at"), Q.limit(limit)]);
+  return rows.map((b) => ({ id: b.$id, kind: b.kind, service: serviceName(b.service), target: b.target, amount: b.amount, status: b.status, token: b.token, note: b.note, createdAt: b.created_at }));
+}

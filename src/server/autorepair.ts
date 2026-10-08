@@ -22,6 +22,7 @@ import { settleBoxing } from "./vboxing.ts";
 import { settleAyo } from "./vayo.ts";
 import { finishSpecials } from "./specials.ts";
 import { sweepDuels } from "./duels.ts";
+import { sweepBills } from "./bills.ts";
 import { settleRaces } from "./vracing.ts";
 import { settleCup } from "./cup.ts";
 import { settleLotto } from "./lotto.ts";
@@ -92,7 +93,7 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
     const counts: [string, number][] = [];
     for (const [name, fn] of [
       ["Lucky 6", () => settleLotto(now, rules.limits)], ["Keno 80", () => keno80.settle(now, rules.limits)], ["Lotto 5/90", () => lotto90.settle(now, rules.limits)],
-      ["Live Wheel", () => settleLw(now)], ["Basketball", () => settleBasket(now)], ["Tennis", () => settleTennis(now)], ["Boxing", () => settleBoxing(now)], ["Ayo", () => settleAyo(now)], ["Specials", () => finishSpecials()], ["Duels", () => sweepDuels(now)],
+      ["Live Wheel", () => settleLw(now)], ["Basketball", () => settleBasket(now)], ["Tennis", () => settleTennis(now)], ["Boxing", () => settleBoxing(now)], ["Ayo", () => settleAyo(now)], ["Specials", () => finishSpecials()], ["Duels", () => sweepDuels(now)], ["Airtime and bills", () => sweepBills(now)],
       ["Racing", () => settleRaces(now)], ["Nations Cup", () => settleCup(now)], ["Rocket", () => settleEnded(now, rules.limits)], ["Jet", () => jet.settleEnded(now, rules.limits)], ["Danfo Rush", () => danfo.settleEnded(now, rules.limits)],
     ] as [string, () => Promise<number>][]) {
       const c = await fn();

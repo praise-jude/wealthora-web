@@ -39,6 +39,7 @@ export const GAMES: { key: string; name: string; group: "Live and crash" | "Draw
   { key: "specials", name: "Specials", group: "Sports" },
   { key: "duels", name: "Challenge a friend (duels)", group: "Sports" },
   { key: "coins", name: "Wealth Coins shop", group: "Sports" },
+  { key: "bills", name: "Airtime and bills", group: "Sports" },
   { key: "basketball", name: "Virtual Basketball", group: "Virtual sports" },
 ];
 export const GAME_KEYS = new Set(GAMES.map((g) => g.key));

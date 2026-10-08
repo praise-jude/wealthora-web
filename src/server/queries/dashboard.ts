@@ -52,6 +52,8 @@ const kindMap: Record<string, TxKind> = {
   gift_sent: "promo",
   transfer_in: "deposit",
   transfer_out: "withdrawal",
+  bill_payment: "withdrawal",
+  bill_refund: "refund",
 };
 const statusMap: Record<string, TxStatus> = { completed: "Completed", pending: "Pending", processing: "Processing", failed: "Failed" };
 

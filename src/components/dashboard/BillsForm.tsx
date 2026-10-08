@@ -1,0 +1,178 @@
+"use client";
+
+import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { FaBolt, FaMobileScreen, FaTv, FaWifi } from "react-icons/fa6";
+import { billVariationsAction, payBillAction, verifyBillAction } from "@/app/actions/bills";
+import { cn } from "@/components/ui/cn";
+
+type Kind = "airtime" | "data" | "tv" | "power";
+type Svc = { id: string; name: string };
+type Variation = { code: string; name: string; amount: number; fixed: boolean };
+const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const input = "h-11 w-full rounded-lg border border-line bg-field px-3 text-sm text-ink placeholder:text-muted focus:border-orange focus:outline-none";
+const label = "flex flex-col gap-1 text-xs font-semibold";
+const TABS: { k: Kind; name: string; icon: React.ReactNode }[] = [
+  { k: "airtime", name: "Airtime", icon: <FaMobileScreen /> },
+  { k: "data", name: "Data", icon: <FaWifi /> },
+  { k: "tv", name: "TV", icon: <FaTv /> },
+  { k: "power", name: "Electricity", icon: <FaBolt /> },
+];
+
+/** Buy airtime and data, renew TV, or pay for electricity from the wallet. */
+export function BillsForm({ services, balance, phone }: { services: Record<Kind, Svc[]>; balance: number; phone: string }) {
+  const router = useRouter();
+  const [kind, setKind] = useState<Kind>("airtime");
+  const [service, setService] = useState(services.airtime[0]!.id);
+  const [target, setTarget] = useState(phone);
+  const [amount, setAmount] = useState("500");
+  const [vars, setVars] = useState<Variation[]>([]);
+  const [variation, setVariation] = useState("");
+  const [meterType, setMeterType] = useState("prepaid");
+  const [customer, setCustomer] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ error?: string; success?: string } | null>(null);
+  const [pending, run] = useTransition();
+  const v = vars.find((x) => x.code === variation);
+
+  useEffect(() => {
+    if (kind !== "data" && kind !== "tv") return;
+    let live = true;
+    billVariationsAction(service).then((list) => {
+      if (live) setVars(list);
+    });
+    return () => {
+      live = false;
+    };
+  }, [kind, service]);
+
+  function pickKind(k: Kind) {
+    setKind(k);
+    setService(services[k][0]!.id);
+    setTarget(k === "airtime" || k === "data" ? phone : "");
+    setVars([]);
+    setVariation("");
+    setCustomer(null);
+    setMsg(null);
+    setAmount(k === "power" ? "5000" : "500");
+  }
+  const needsCheck = kind === "tv" || kind === "power";
+  const price = v && (v.fixed || kind === "data") ? v.amount : Math.round(Number(amount.replace(/,/g, "")) * 100) || 0;
+
+  return (
+    <div className="flex flex-col gap-4 rounded-2xl border border-line bg-card p-5">
+      <div className="grid grid-cols-4 gap-2" role="tablist" aria-label="What to pay for">
+        {TABS.map((t) => (
+          <button key={t.k} type="button" role="tab" aria-selected={kind === t.k} onClick={() => pickKind(t.k)} className={cn("flex flex-col items-center gap-1 rounded-lg py-2 text-xs font-bold", kind === t.k ? "bg-orange text-white" : "bg-field hover:bg-orange-tint")}>
+            <span className="text-lg" aria-hidden>
+              {t.icon}
+            </span>
+            {t.name}
+          </button>
+        ))}
+      </div>
+      <label className={label}>
+        {kind === "airtime" || kind === "data" ? "Network" : "Provider"}
+        <select
+          value={service}
+          onChange={(e) => {
+            setService(e.target.value);
+            setVars([]);
+            setVariation("");
+            setCustomer(null);
+          }}
+          className={input}
+        >
+          {services[kind].map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {kind === "power" && (
+        <div className="grid grid-cols-2 gap-2">
+          {["prepaid", "postpaid"].map((m) => (
+            <button key={m} type="button" onClick={() => { setMeterType(m); setCustomer(null); }} className={cn("h-10 rounded-lg text-sm font-bold capitalize", meterType === m ? "bg-orange text-white" : "bg-field")}>
+              {m}
+            </button>
+          ))}
+        </div>
+      )}
+      <label className={label}>
+        {kind === "airtime" || kind === "data" ? "Phone number" : kind === "tv" ? "Smartcard / IUC number" : "Meter number"}
+        <input value={target} onChange={(e) => { setTarget(e.target.value); setCustomer(null); }} inputMode="numeric" placeholder={kind === "airtime" || kind === "data" ? "08031234567" : ""} className={input} />
+      </label>
+      {needsCheck && (
+        <button
+          type="button"
+          disabled={pending || target.length < 6}
+          onClick={() =>
+            run(async () => {
+              setMsg(null);
+              const r = await verifyBillAction(service, target, meterType);
+              if (r.ok) setCustomer(r.name);
+              else setMsg({ error: r.error });
+            })
+          }
+          className="h-10 rounded-lg border border-line text-sm font-bold hover:border-orange disabled:opacity-50"
+        >
+          {customer ? `✓ ${customer}` : "Check the number"}
+        </button>
+      )}
+      {(kind === "data" || kind === "tv") && (
+        <label className={label}>
+          {kind === "data" ? "Bundle" : "Package"}
+          <select value={variation} onChange={(e) => setVariation(e.target.value)} className={input}>
+            <option value="">{vars.length ? "Choose…" : "Loading…"}</option>
+            {vars.map((x) => (
+              <option key={x.code} value={x.code}>
+                {x.name} · {naira(x.amount)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {(kind === "airtime" || kind === "power" || (kind === "tv" && v && !v.fixed)) && (
+        <label className={label}>
+          Amount (₦)
+          <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" className={input} />
+          {kind === "airtime" && (
+            <span className="mt-1 grid grid-cols-4 gap-1.5">
+              {[100, 200, 500, 1000].map((a) => (
+                <button key={a} type="button" onClick={() => setAmount(String(a))} className="h-8 rounded-md border border-line text-xs font-semibold hover:border-orange">
+                  ₦{a.toLocaleString("en-US")}
+                </button>
+              ))}
+            </span>
+          )}
+        </label>
+      )}
+      <span className="text-sm text-muted">
+        Wallet {naira(balance)}
+        {price > 0 && (
+          <>
+            {" "}
+            · you pay <strong className="text-ink">{naira(price)}</strong>
+          </>
+        )}
+      </span>
+      <button
+        type="button"
+        disabled={pending || !target || (needsCheck && !customer) || ((kind === "data" || kind === "tv") && !v) || price <= 0}
+        onClick={() =>
+          run(async () => {
+            setMsg(null);
+            const r = await payBillAction({ service, target, amount: String(price / 100), variation, meterType, phone });
+            setMsg(r.ok ? { success: r.message } : { error: r.error });
+            router.refresh();
+          })
+        }
+        className="h-12 rounded-xl bg-orange text-base font-extrabold text-white hover:bg-blue disabled:opacity-60"
+      >
+        {pending ? "Working…" : "Pay now"}
+      </button>
+      {msg?.error && <p role="alert" className="m-0 rounded-md bg-danger-tint px-3 py-2 text-sm text-danger">{msg.error}</p>}
+      {msg?.success && <p role="status" className="m-0 break-words rounded-md bg-success-tint px-3 py-2 text-sm text-success">{msg.success}</p>}
+    </div>
+  );
+}
