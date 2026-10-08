@@ -5,12 +5,14 @@ import { Card, CardTitle } from "@/components/ui/Card";
 import { requireAdmin } from "@/server/auth";
 import { listMedia } from "@/server/media";
 import { getSettings } from "@/server/settings";
+import { SponsorsAdmin } from "@/components/admin/SponsorsAdmin";
+import { listSponsors } from "@/server/sponsors";
 
 export const metadata: Metadata = { title: "Content" };
 
 export default async function AdminContentPage() {
   await requireAdmin("content.manage");
-  const [items, cfg] = await Promise.all([listMedia().catch(() => []), getSettings()]);
+  const [items, cfg, sponsors] = await Promise.all([listMedia().catch(() => []), getSettings(), listSponsors(false).catch(() => [])]);
   return (
     <>
       <Card className="flex flex-col gap-4 p-5">
@@ -24,6 +26,15 @@ export default async function AdminContentPage() {
         </p>
         <MediaLibrary items={items} hero={cfg.heroImage} banners={cfg.bannerImages} />
       </Card>
+      <Card id="sponsors" className="flex flex-col gap-4 p-5">
+        <CardTitle>Sponsors</CardTitle>
+        <p className="m-0 max-w-2xl text-sm leading-relaxed text-body">
+          Sponsors&apos; logos show on the home page under &quot;Proudly supported by&quot;, with a link to their website. Under them, a &quot;Become a sponsor&quot; banner lets
+          other companies contact you on WhatsApp or by email. Only add logos you have the sponsor&apos;s permission to use.
+        </p>
+        <SponsorsAdmin sponsors={sponsors} />
+      </Card>
+
       <Card className="flex flex-col gap-2 p-5">
         <CardTitle>More content</CardTitle>
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-sm">

@@ -6,6 +6,7 @@ import { isLite } from "@/server/lite";
 
 const links = [
   { href: "/help", label: "Help centre" },
+  { href: "/#sponsors", label: "Partner with us" },
   { href: "/legal/terms", label: "Terms" },
   { href: "/legal/privacy", label: "Privacy" },
   { href: "/legal/responsible-gambling", label: "Responsible gambling" },
@@ -41,6 +42,17 @@ export async function SiteFooter() {
               </Link>
             ))}
           </nav>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/8 pt-4 text-[12px]">
+          <span>
+            Partnership and sponsorship enquiries:{" "}
+            <a href={whatsappUrl("Hello Wealthora Bet, I'd like to talk about a partnership.")} target="_blank" rel="noopener noreferrer" className="font-semibold text-orange">
+              talk to us
+            </a>
+          </span>
+          <span>
+            Built by <strong className="tracking-wide text-gray-200">ROYALMAN DIGITAL CONCEPTS</strong>
+          </span>
         </div>
       </div>
     </footer>

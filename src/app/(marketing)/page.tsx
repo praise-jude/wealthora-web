@@ -41,6 +41,8 @@ import { describeCampaign, liveCampaigns } from "@/server/promos";
 import { PredictPromo } from "@/components/landing/PredictPromo";
 import { TipsStrip } from "@/components/TipsStrip";
 import { paystackEnabled } from "@/server/paystack";
+import { SponsorsBanner } from "@/components/landing/SponsorsBanner";
+import { listSponsors } from "@/server/sponsors";
 
 export const dynamic = "force-dynamic";
 
@@ -76,7 +78,7 @@ export default async function LandingPage() {
   const fixtures = open.slice(0, 6);
   const openBySport = (sport: string) => open.filter((f) => f.sport === sport).length;
   const lead = fixtures[0];
-  const [cfg, { t }] = await Promise.all([getSettings().catch(() => defaultSettings()), getDict()]);
+  const [cfg, { t }, sponsors] = await Promise.all([getSettings().catch(() => defaultSettings()), getDict(), listSponsors().catch(() => [])]);
   // Only promote what is actually switched on.
   const slides: PromoSlide[] = [
     { ...t.slides.newHere, href: "/sign-up" },
@@ -363,6 +365,7 @@ export default async function LandingPage() {
         </div>
       </section>
 
+      <SponsorsBanner sponsors={sponsors} />
       <SupportBanner />
 
       {/* FAQ + safer gambling */}

@@ -304,6 +304,8 @@ export const tables: Record<string, TableDef> = {
   chat_sessions: { columns: [t("state"), d("updated_at", true)], indexes: [] },
   // Watch-party chat on a match page. hidden: removed by an admin.
   match_chat: { columns: [s("fixture_id", 40, true), s("user_id", 40, true), s("name", 40, true), s("text", 300, true), b("hidden"), d("created_at", true)], indexes: [k("fixture_id"), k("user_id"), k("created_at")] },
+  // Sponsors shown on the home page. logo = /media/<id> (uploaded photo). tier: "headline" (big) or "partner".
+  sponsors: { columns: [s("name", 100, true), s("logo", 80, true), s("url", 300), s("tier", 20, true), b("active"), i("sort"), d("created_at", true)], indexes: [k("active")] },
   // Daily login rewards: row id = "lr" + user id + YYYYMMDD (once a day). step = day 1–7 of the streak; reward = free bet (kobo).
   login_rewards: { columns: [s("user_id", 40, true), s("day", 10, true), i("step", true), i("reward", true), d("created_at", true)], indexes: [k("user_id"), k("day")] },
   // Live Wheel bets: a value (2/4/6/12/24) on one 2-minute spin. Real money only.
