@@ -7,7 +7,7 @@ import { NewTicketForm } from "@/components/SupportForms";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { requireUser } from "@/server/auth";
 import { myTickets } from "@/server/queries/support";
-import { formatPhone, site, whatsappUrl } from "@/lib/site";
+import { callUrl, formatPhone, site, whatsappUrl } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Support" };
 
@@ -29,11 +29,14 @@ export default async function SupportPage() {
         <Card className="flex flex-col gap-4 p-[22px]">
           <CardTitle className="flex items-center gap-2">
             <FaWhatsapp className="text-success" aria-hidden />
-            WhatsApp
+            WhatsApp and calls
           </CardTitle>
           <p className="m-0 text-lg font-bold">{formatPhone(site.supportWhatsapp)}</p>
           <a href={whatsappUrl(hello)} target="_blank" rel="noopener noreferrer" className={buttonClasses({ size: "sm", className: "w-fit hover:text-white" })}>
             Chat on WhatsApp
+          </a>
+          <a href={callUrl()} className="w-fit text-sm font-semibold">
+            Or call {formatPhone(site.supportWhatsapp)}
           </a>
         </Card>
 

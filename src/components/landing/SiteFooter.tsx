@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { FaEnvelope, FaWhatsapp } from "react-icons/fa6";
+import { FaEnvelope, FaPhone, FaWhatsapp } from "react-icons/fa6";
 import { DataSaverToggle } from "@/components/DataSaver";
-import { formatPhone, site, whatsappUrl } from "@/lib/site";
+import { callUrl, formatPhone, site, whatsappUrl } from "@/lib/site";
 import { isLite } from "@/server/lite";
 
 const links = [
@@ -28,6 +28,10 @@ export async function SiteFooter() {
           <a href={whatsappUrl("Hello Wealthora Bet, I need help with")} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center gap-2">
             <FaWhatsapp className="text-orange" aria-hidden />
             WhatsApp {formatPhone(site.supportWhatsapp)}
+          </a>
+          <a href={callUrl()} className="inline-flex min-h-8 items-center gap-2">
+            <FaPhone className="text-orange" aria-hidden />
+            Call {formatPhone(site.supportWhatsapp)}
           </a>
           <span className="ml-auto text-gray-300">
             <DataSaverToggle on={lite} compact />
