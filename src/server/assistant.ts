@@ -23,7 +23,7 @@ const provider = (): Provider | null =>
 const MODELS: Record<Provider, string> = {
   claude: process.env.ASSISTANT_MODEL || "claude-haiku-4-5-20251001",
   gemini: process.env.GEMINI_MODEL || "gemini-2.5-flash",
-  groq: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
+  groq: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
 };
 export const assistantReady = () => provider() !== null;
 
@@ -67,15 +67,34 @@ async function complete(p: Provider, system: string, messages: Turn[]): Promise<
       }
       return { error: last };
     }
-    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: { "content-type": "application/json", Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
-      body: JSON.stringify({ model: MODELS.groq, max_tokens: 700, temperature: 0.6, response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, ...messages] }),
-      signal: timeout,
-    });
-    const data = (await res.json()) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
-    if (!res.ok) return (console.error("[assistant] Groq error", res.status, data.error?.message), { error: `Groq said: ${data.error?.message ?? res.status}` });
-    return { text: data.choices?.[0]?.message?.content ?? "" };
+    // Groq retires models often (Llama 3.3 70B went on 16 August 2026): try the configured one, then current replacements.
+    const models = [...new Set([MODELS.groq, "openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3-32b", "meta-llama/llama-4-scout-17b-16e-instruct"])];
+    let last = "";
+    for (const model of models) {
+      for (const json of [true, false]) {
+        const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: { "content-type": "application/json", Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
+          body: JSON.stringify({
+            model, max_tokens: 1500, temperature: 0.6,
+            ...(model.startsWith("openai/gpt-oss") ? { reasoning_effort: "low" } : {}),
+            ...(json ? { response_format: { type: "json_object" } } : {}),
+            messages: [{ role: "system", content: system }, ...messages],
+          }),
+          signal: timeout,
+        });
+        const data = (await res.json().catch(() => ({}))) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
+        if (res.ok) return { text: data.choices?.[0]?.message?.content ?? "" };
+        const msg = data.error?.message ?? String(res.status);
+        last = `Groq (${model}) said: ${msg}`;
+        console.error("[assistant]", last);
+        // JSON mode not supported or its check failed: same model without it. Missing/retired model: next model. Anything else (bad key, quota): stop.
+        if (json && /json|response_format/i.test(msg)) continue;
+        if (res.status === 404 || /decommissioned|not found|does not exist|deprecated|not supported/i.test(msg)) break;
+        return { error: last };
+      }
+    }
+    return { error: last };
   } catch (e) {
     console.error("[assistant] request failed", e);
     return { error: e instanceof Error ? e.message : String(e) };
