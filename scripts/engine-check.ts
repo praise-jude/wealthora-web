@@ -23,6 +23,7 @@ import { startHilo, hiloMove, startBlackjack, blackjackMove, startPenalty, penal
 import { choose } from "../src/lib/whot.ts";
 import { createSpecial, placeSpecialBet, settleSpecial } from "../src/server/specials.ts";
 import { acceptDuel, cancelDuel, createDuel, prizeOf, sweepDuels } from "../src/server/duels.ts";
+import { coinState, redeem } from "../src/server/coins.ts";
 import { placeCrashBet, settleEnded, jet, danfo } from "../src/server/crash.ts";
 import { boardMatches, nextBoard, playInstant as playInstantVirtual } from "../src/server/instant.ts";
 import { selectionId } from "../src/lib/betting.ts";
@@ -267,6 +268,19 @@ async function specialsSteps(aId: string, bId: string, closes: string): Promise<
   const win = await sum(`${x.ref}-W`), back = await sum(`${y.ref}-V`);
   return win === 18_000 && back === 10_000 ? true : `paid ${win} (want 18000), refunded ${back} (want 10000)`;
 }
+await check("Wealth Coins: earned from stakes, swapped for a free bet", async () => {
+  const bj = await startBlackjack(uid, 2_000_000, L);
+  if (!bj.ok) return `blackjack for coins: ${bj.error}`;
+  if (bj.game.status === "open") await blackjackMove(uid, "stand", L);
+  const before = await coinState(uid);
+  if (before.earned < 200) return `only ${before.earned} coins earned from ${before.staked} kobo staked`;
+  const r = await redeem(uid, "fb100");
+  if (!r.ok) return r.error;
+  const after = await coinState(uid);
+  const fb = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("free_bets")} WHERE user_id = $1 AND source = 'coins' AND amount = 10000`, [uid]);
+  if ((await redeem(uid, "nope")).ok) return "an unknown item was sold";
+  return after.balance === before.balance - 200 && Number(fb.rows[0]!.n) === 1 ? true : `balance ${before.balance} → ${after.balance}, free bets ${fb.rows[0]!.n}`;
+});
 for (const [name, engine] of [["Rocket", { placeCrashBet, settleEnded }], ["Jet", jet], ["Danfo Rush", danfo]] as const) {
   await check(`Crash: ${name}`, async () => {
     let r = await engine.placeCrashBet(uid, 10_000, 150, L);

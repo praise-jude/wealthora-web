@@ -322,6 +322,8 @@ export const tables: Record<string, TableDef> = {
   promos: { columns: [s("title", 80, true), s("kind", 20, true), s("banner", 200), d("starts_at", true), d("ends_at", true), b("active"), t("params", true), d("paid_at"), s("created_by", 40), d("created_at", true)], indexes: [k("active"), k("ends_at")] },
   // Auto-repair runs (Admin → System Health): what each check found and fixed. items = JSON list of { check, state, detail }.
   repair_runs: { columns: [d("at", true), i("ms", true), t("items", true), i("fixed", true), i("warnings", true), i("errors", true)], indexes: [k("at")] },
+  // Wealth Coins swapped in the shop (see coins.ts). The coin balance is earned (from stakes) less the sum of cost here.
+  coin_spends: { columns: [s("user_id", 40, true), s("item", 20, true), i("cost", true), d("created_at", true)], indexes: [k("user_id"), k("created_at")] },
   // Challenge a friend (P2P duels) on a real match. pick = home/draw/away (the challenger's side; the friend takes the rest).
   // status: open (waiting for a friend), matched, settled, expired (nobody accepted), cancelled, void (match void).
   duels: {
