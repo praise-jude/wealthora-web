@@ -180,6 +180,8 @@ export async function apiGetExtra<T>(path: string): Promise<T[] | null> {
   }
 }
 type Call = <T>(path: string) => Promise<T[]>;
+/** A match waiting for odds is checked again after this long. */
+const QUEUE_RECHECK_MS = 2 * 3_600_000;
 /** Most API calls in one sync, under API-Football's per-minute limit. */
 const PER_SYNC = 9;
 type Imported = FixtureRow & { ext_id?: string | null; odds_at?: string | null };
@@ -387,13 +389,18 @@ async function refreshOdds(cfg: FeedConfig, call: Call, audit: AuditFn | undefin
   };
   try {
     // Queued fixtures first: they can't be bet on until they have odds.
-    for (const w of await listAll<{ league: string; home: string; away: string; starts_at: string }>("feed_queue", [Q.asc("starts_at")])) {
+    for (const w of await listAll<{ league: string; home: string; away: string; starts_at: string; checked_at: string | null }>("feed_queue", [Q.asc("starts_at")])) {
       if (new Date(w.starts_at).getTime() < now + 30 * 60_000) {
         await remove("feed_queue", w.$id); // Kicking off soon and still no odds: leave this one out.
         continue;
       }
+      // Each waiting match is asked about at most every 2 hours, so the daily calls last all day.
+      if (w.checked_at && now - new Date(w.checked_at).getTime() < QUEUE_RECHECK_MS) continue;
       const prices = await pricesFor(w.$id);
-      if (!prices["1x2:home"]) continue; // No odds published yet; try again next time.
+      if (!prices["1x2:home"]) {
+        await update("feed_queue", w.$id, { checked_at: nowIso() }); // No odds published yet; try again later.
+        continue;
+      }
       try {
         await createFixture({ sport: "Football", league: w.league, home: w.home, away: w.away, startsAt: w.starts_at, odds: prices, extId: `${EXT}${w.$id}` }, audit);
         opened++;

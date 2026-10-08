@@ -26,6 +26,13 @@ export default async function AdminAgentsPage() {
 
   return (
     <>
+      <Link prefetch={false} href="/admin/agents/cash" className="flex items-center justify-between gap-3 rounded-lg border border-orange/40 bg-orange-tint px-5 py-4 text-sm font-bold no-underline">
+        <span>
+          Sales &amp; cash
+          <span className="block text-xs font-normal text-muted">What each agent took in, paid out, should be holding, and still owes on winning cash tickets.</span>
+        </span>
+        <span aria-hidden>→</span>
+      </Link>
       <Card className="flex flex-col gap-2 p-5">
         <CardTitle>How agents are paid</CardTitle>
         <p className="m-0 max-w-3xl text-sm leading-relaxed text-body">

@@ -142,7 +142,8 @@ export const tables: Record<string, TableDef> = {
     indexes: [k("status"), k("starts_at"), u("ext_id")],
   },
   // Fixtures the data feed found in the chosen leagues, waiting for the bookmaker to publish odds. Row id = the provider's fixture id.
-  feed_queue: { columns: [s("league", 100, true), s("home", 100, true), s("away", 100, true), d("starts_at", true), d("created_at", true)], indexes: [k("starts_at")] },
+  // checked_at: when odds were last looked for (a waiting match is checked at most every 2 hours, to save API calls).
+  feed_queue: { columns: [s("league", 100, true), s("home", 100, true), s("away", 100, true), d("starts_at", true), d("created_at", true), d("checked_at")], indexes: [k("starts_at")] },
   // One price per outcome of a market. Row id = sel + fixtureId + market + outcome. Odds are decimal odds x100 (185 = 1.85).
   selections: {
     columns: [s("fixture_id", 40, true), s("market", 10, true), s("outcome", 10, true), i("odds", true), s("status", 10, true)],
