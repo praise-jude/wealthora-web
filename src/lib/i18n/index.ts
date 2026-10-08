@@ -1,6 +1,6 @@
 /**
  * Languages for the public pages (home, sign-in, sign-up, header). The choice is kept in the "lang" cookie; English is the
- * default. In the member area the menus follow the choice (lib/i18n/menu.ts); the pages themselves are in English. Translations other than English were drafted by machine and should be
+ * default. In the member area the menus (lib/i18n/menu.ts) and the main pages - home, Sports and the bet slip, My Bets, Games (lib/i18n/member.ts) - follow the choice. Translations other than English were drafted by machine and should be
  * checked by fluent speakers.
  */
 import { en, type Dict } from "./en";

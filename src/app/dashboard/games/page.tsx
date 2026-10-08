@@ -18,6 +18,8 @@ import { gameHistory } from "@/server/games";
 import { weekStart } from "@/lib/vip";
 import { clockNow } from "@/lib/virtual";
 import { getSettings } from "@/server/settings";
+import { getLang } from "@/server/lang";
+import { fill, memberDict } from "@/lib/i18n/member";
 
 export const metadata: Metadata = { title: "Games" };
 export const dynamic = "force-dynamic";
@@ -69,6 +71,7 @@ export default async function GamesPage() {
         <EmptyState icon={<FaDice />} title="Games are coming soon" body="Rocket, Mines, Horse Racing, Slots, Keno and more open here soon. Check back shortly." />
       </>
     );
+  const t = memberDict(await getLang()).games;
   const prizes = [cfg.tournamentFirst, cfg.tournamentSecond, cfg.tournamentThird].map((n) => n * 100);
   // Weekly prizes and timed games are settled by the first visit after they are due too (once: fixed ids).
   await runHousekeeping();
@@ -80,8 +83,8 @@ export default async function GamesPage() {
   return (
     <>
       <div className="flex flex-col gap-1">
-        <h1 className="m-0 text-2xl font-extrabold">Games</h1>
-        <p className="m-0 max-w-2xl text-sm leading-relaxed text-body">Quick games with real money, played in seconds. Set your limits under Settings → Responsible gambling. 18+ only.</p>
+        <h1 className="m-0 text-2xl font-extrabold">{t.title}</h1>
+        <p className="m-0 max-w-2xl text-sm leading-relaxed text-body">{t.intro}</p>
       </div>
       <BigWinsTicker wins={wins} />
       <JackpotBanner amount={jackpot} />
@@ -94,16 +97,16 @@ export default async function GamesPage() {
               <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold">{g.tag}</span>
             </span>
             <span className="text-lg font-extrabold">{g.name}</span>
-            <span className="text-sm text-gray-300">{g.blurb}</span>
-            <span className="mt-1 text-sm font-bold text-orange group-hover:underline">Play now →</span>
+            <span className="text-sm text-gray-300">{t.blurbs[g.href.split("/").pop()!] ?? g.blurb}</span>
+            <span className="mt-1 text-sm font-bold text-orange group-hover:underline">{t.play}</span>
           </Link>
         ))}
       </section>
       <TournamentCard rows={board} prizes={prizes} me={user.id} endsAt={formatDateTime(new Date(week + 7 * 86_400_000 - 1000).toISOString())} />
       <Card className="flex flex-col gap-3 p-5">
-        <CardTitle>My recent games</CardTitle>
+        <CardTitle>{t.recent}</CardTitle>
         {history.length === 0 ? (
-          <p className="m-0 text-sm text-muted">No games played yet.</p>
+          <p className="m-0 text-sm text-muted">{t.none}</p>
         ) : (
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {history.map((h) => (
@@ -113,10 +116,10 @@ export default async function GamesPage() {
                     {NAMES[h.game]} <span className="text-xs font-normal text-muted">· {h.detail}</span>
                   </span>
                   <span className="text-xs text-muted">
-                    {h.ref} · {formatDateTime(h.createdAt)} · stake {money(h.stake)}
+                    {h.ref} · {formatDateTime(h.createdAt)} · {t.stake} {money(h.stake)}
                   </span>
                 </span>
-                <StatusBadge tone={h.payout > 0 ? "success" : "danger"}>{h.payout > 0 ? `Won ${money(h.payout)} · ${formatMult(h.mult)}` : "Lost"}</StatusBadge>
+                <StatusBadge tone={h.payout > 0 ? "success" : "danger"}>{h.payout > 0 ? `${fill(t.won, { amount: money(h.payout) })} · ${formatMult(h.mult)}` : t.lost}</StatusBadge>
               </li>
             ))}
           </ul>

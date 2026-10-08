@@ -22,6 +22,8 @@ import { listFreeBets } from "@/server/promos";
 import { getRg } from "@/server/rg";
 import { getSettings } from "@/server/settings";
 import { getDashboardData } from "@/server/queries/dashboard";
+import { getLang } from "@/server/lang";
+import { fill, memberDict } from "@/lib/i18n/member";
 
 const txIcons: Record<TxKind, ReactNode> = {
   deposit: <FaArrowDown />,
@@ -55,6 +57,8 @@ export default async function DashboardPage() {
   const freeReady = freeBets.filter((f) => f.status === "available");
   const openBets = bets.filter((b) => b.status === "open");
   const cur = d.currency;
+  const m = memberDict(await getLang());
+  const h = m.home;
 
   return (
     <>
@@ -69,13 +73,13 @@ export default async function DashboardPage() {
             <FaGift className="flex-none text-xl text-success" aria-hidden />
             <div className="flex flex-col">
               <span className="text-sm font-bold">
-                You have {freeReady.length === 1 ? `a ${formatMoney(freeReady[0]!.amount / K)} free bet` : `${freeReady.length} free bets`} to use
+                {freeReady.length === 1 ? fill(h.freeOne, { amount: formatMoney(freeReady[0]!.amount / K) }) : fill(h.freeMany, { n: freeReady.length })}
               </span>
-              <span className="text-[13px] text-body">Choose it under &quot;Pay with&quot; in your bet slip. If it wins you keep the winnings.</span>
+              <span className="text-[13px] text-body">{h.freeHow}</span>
             </div>
           </div>
           <Link href="/dashboard/sports" className="text-sm font-semibold">
-            Use it →
+            {h.useIt}
           </Link>
         </div>
       )}
@@ -84,36 +88,36 @@ export default async function DashboardPage() {
       <section aria-label="Balances" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-4">
         <div className="flex flex-col gap-2.5 rounded-lg bg-black p-[22px] text-white ring-1 ring-white/10 sm:col-span-2">
           <div className="flex justify-between text-[13px] text-gray-400">
-            <span>Total balance</span>
+            <span>{h.total}</span>
             <span>{cur}</span>
           </div>
           <span className="text-[clamp(28px,3.5vw,36px)] font-extrabold">{formatMoney(d.balances.total, cur, 2)}</span>
           <div className="mt-1.5 flex flex-wrap gap-2.5">
             <ButtonLink href="/dashboard/sports" size="sm">
               <FaFutbol aria-hidden />
-              Bet on sports
+              {h.betSports}
             </ButtonLink>
             <ButtonLink href="/dashboard/wallet#deposit" size="sm" variant="outline-dark" className="border">
               <FaPlus aria-hidden />
-              Deposit
+              {h.deposit}
             </ButtonLink>
             <ButtonLink href="/dashboard/wallet" size="sm" variant="outline-dark" className="border">
-              Withdraw
+              {h.withdraw}
             </ButtonLink>
           </div>
         </div>
         <MetricCard
-          label={real ? "Available to bet" : "Funding wallet"}
+          label={real ? h.available : "Funding wallet"}
           icon={<FaWallet className="text-blue dark:text-series-actual" aria-hidden />}
           value={formatMoney(d.balances.funding, cur)}
-          note="Real money · deposits and withdrawals"
+          note={h.availableNote}
         />
         {real ? (
           <MetricCard
-            label="Staked on open bets"
+            label={h.staked}
             icon={<FaFutbol className="text-orange" aria-hidden />}
             value={formatMoney(openBets.filter((b) => b.mode === "real").reduce((s, b) => s + b.stake, 0) / K, "NGN", 2)}
-            note={`${openBets.length} open bet${openBets.length === 1 ? "" : "s"}`}
+            note={openBets.length === 1 ? h.openOne : fill(h.openMany, { n: openBets.length })}
           />
         ) : (
           <MetricCard
@@ -124,26 +128,26 @@ export default async function DashboardPage() {
           />
         )}
         <MetricCard
-          label="Reward balance"
+          label={h.reward}
           icon={<FaGift className="text-success" aria-hidden />}
           value={formatMoney(d.balances.reward, cur)}
-          note={`${formatMoney(d.balances.rewardPending, cur)} pending`}
+          note={fill(h.pending, { amount: formatMoney(d.balances.rewardPending, cur) })}
         />
       </section>
 
       <Card className="flex flex-col gap-3.5 p-[22px]">
         <div className="flex justify-between">
-          <CardTitle>Open bets</CardTitle>
+          <CardTitle>{h.openBets}</CardTitle>
           <Link prefetch={false} href="/dashboard/bets" className="text-[13px] font-semibold">
-            See all
+            {h.seeAll}
           </Link>
         </div>
         {openBets.length === 0 ? (
           <EmptyState
             icon={<FaFutbol />}
-            title="No open bets"
-            body={real ? "Pick a match, choose an outcome and place a bet from your wallet." : "Pick a match, choose an outcome and place a bet from your demo balance."}
-            action={<ButtonLink href="/dashboard/sports" size="sm">Bet on sports</ButtonLink>}
+            title={h.noOpen}
+            body={real ? h.noOpenBody : "Pick a match, choose an outcome and place a bet from your demo balance."}
+            action={<ButtonLink href="/dashboard/sports" size="sm">{h.betSports}</ButtonLink>}
           />
         ) : (
           <ul className="m-0 list-none p-0">
@@ -153,14 +157,14 @@ export default async function DashboardPage() {
                   <FaTicket />
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-sm font-semibold">{b.legs.length > 1 ? `Accumulator · ${b.legs.length} picks` : (b.legs[0]?.label ?? "Single")}</span>
+                  <span className="truncate text-sm font-semibold">{b.legs.length > 1 ? fill(m.bet.acca, { n: b.legs.length }) : (b.legs[0]?.label ?? m.bet.single)}</span>
                   <span className="text-xs text-muted">
-                    {b.ref} · odds {formatOdds(b.odds)}
+                    {b.ref} · {m.bet.odds} {formatOdds(b.odds)}
                   </span>
                 </div>
                 <div className="flex flex-col items-end">
                   <span className="text-sm font-bold">{formatMoney(b.stake / K, "NGN", 2)}</span>
-                  <span className="text-xs font-semibold text-success">pays {formatMoney(b.potential / K, "NGN", 2)}</span>
+                  <span className="text-xs font-semibold text-success">{fill(m.bet.pays, { amount: formatMoney(b.potential / K, "NGN", 2) })}</span>
                 </div>
               </li>
             ))}
@@ -171,9 +175,9 @@ export default async function DashboardPage() {
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,380px),1fr))] gap-4">
         <Card className="flex flex-col gap-1.5 p-[22px]">
           <div className="mb-2 flex justify-between">
-            <CardTitle>Recent transactions</CardTitle>
+            <CardTitle>{h.recentTx}</CardTitle>
             <Link prefetch={false} href="/dashboard/transactions" className="text-[13px] font-semibold">
-              See all
+              {h.seeAll}
             </Link>
           </div>
           <ul className="m-0 list-none p-0">

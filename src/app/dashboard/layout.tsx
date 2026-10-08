@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 export default async function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
   const user = await requireUser();
   const [unread, pairings, lite, { lang, t }] = await Promise.all([getHasUnread(user.id), pendingPairingsFor(user).catch(() => []), isLite(), getDict()]);
-  // The member's chosen language for the menus (the pages themselves are in English for now).
+  // The member's chosen language for the menus (the main pages read it too, through lib/i18n/member.ts).
   const labels = menuFor(lang);
 
   return (

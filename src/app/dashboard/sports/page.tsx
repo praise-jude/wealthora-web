@@ -13,6 +13,8 @@ import { betBalance, BOOKING_RE, editableBet, listOpenFixtures } from "@/server/
 import { listFreeBets } from "@/server/promos";
 import { getRg } from "@/server/rg";
 import { betLimits, getSettings } from "@/server/settings";
+import { getLang } from "@/server/lang";
+import { memberDict } from "@/lib/i18n/member";
 
 export const metadata: Metadata = { title: "Sports" };
 
@@ -24,31 +26,33 @@ export default async function SportsPage({ searchParams }: PageProps<"/dashboard
   const [fixtures, balance, freeBets, rg, tips, favourites] = await Promise.all([listOpenFixtures(), betBalance(user.id, real ? "real" : "demo"), listFreeBets(user.id), getRg(user.id), listTips(3), listFavourites(user.id)]);
   // Edit Bet: the member's own open bet, loaded into the slip.
   const editing = typeof edit === "string" && /^[a-zA-Z0-9]{1,40}$/.test(edit) ? await editableBet(user.id, edit) : null;
+  const m = memberDict(await getLang());
   const initialCode = typeof code === "string" && BOOKING_RE.test(code.toUpperCase()) ? code.toUpperCase() : undefined;
 
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h1 className="m-0 text-2xl font-extrabold">Sports</h1>
-          <p className="m-0 max-w-2xl text-sm leading-relaxed text-body">Pick an outcome, set your stake and place the bet. Odds are locked in when your bet is placed. Kick-off times are Nigeria time. 18+ only.</p>
+          <h1 className="m-0 text-2xl font-extrabold">{m.sports.title}</h1>
+          <p className="m-0 max-w-2xl text-sm leading-relaxed text-body">{m.sports.intro}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <ButtonLink href="/dashboard/leaderboard" size="sm" variant="outline" shape="lg">
-            Leaderboard
+            {m.sports.leaderboard}
           </ButtonLink>
           <ButtonLink href="/dashboard/bets" size="sm" variant="outline" shape="lg">
-            My bets
+            {m.sports.myBets}
           </ButtonLink>
         </div>
       </div>
       <RgNotice until={rg.excludeUntil} kind={rg.excludeKind} />
       {!initialCode && !editing && <TipsStrip tips={tips} signedIn />}
       {fixtures.length === 0 ? (
-        <EmptyState icon={<FaFutbol />} title="No matches open right now" body="New fixtures are added regularly. Check back soon." />
+        <EmptyState icon={<FaFutbol />} title={m.sports.noneTitle} body={m.sports.noneBody} />
       ) : (
         <Sportsbook
           balance={balance}
+          t={{ ...m.slip, ...m.bet }}
           real={real}
           limits={betLimits(cfg)}
           boost={cfg.accaBoost}
