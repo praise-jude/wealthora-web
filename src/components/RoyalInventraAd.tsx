@@ -5,7 +5,8 @@ import { FaArrowRight, FaBarcode, FaBolt, FaBoxesStacked, FaChartLine, FaCodeBra
  * and the agent portal (agents run shops, the app's best audience). `compact` is the slim version for inside the member area.
  */
 const SITE = "https://www.royalinventra.com.ng";
-const PLAY = `${SITE}/download`;
+// The app on Google Play; the referrer tells Play Console the install came from this advert.
+const PLAY = "https://play.google.com/store/apps/details?id=com.judeewah.royalinventra&referrer=utm_source%3Dwealthorabet%26utm_medium%3Dbanner%26utm_campaign%3Dhouse_ad";
 const UTM = "?utm_source=wealthorabet&utm_medium=banner&utm_campaign=house_ad";
 
 const FEATURES: [React.ReactNode, string][] = [
@@ -62,7 +63,7 @@ export function RoyalInventraAd({ compact = false }: { compact?: boolean }) {
   if (compact) {
     return (
       <a
-        href={`${SITE}${UTM}`}
+        href={PLAY}
         target="_blank"
         rel="noopener sponsored"
         className="group flex flex-wrap items-center gap-3 rounded-xl bg-gradient-to-r from-[#1a1250] via-[#2a1a7a] to-[#3a2a00] px-4 py-3 text-white no-underline ring-1 ring-[#ffd75a]/30 hover:ring-[#ffd75a]"
@@ -116,7 +117,7 @@ export function RoyalInventraAd({ compact = false }: { compact?: boolean }) {
             </p>
             <p className="m-0 text-xs text-[#b9b2ee]">For supermarkets, pharmacies, restaurants, boutiques, electronics, wholesale, hotels, schools and more.</p>
             <div className="flex flex-wrap gap-3">
-              <a href={`${PLAY}${UTM}`} target="_blank" rel="noopener sponsored" className="inline-flex h-12 items-center gap-2.5 rounded-xl bg-black px-5 text-white no-underline ring-1 ring-white/25 hover:ring-[#ffd75a]">
+              <a href={PLAY} target="_blank" rel="noopener sponsored" className="inline-flex h-12 items-center gap-2.5 rounded-xl bg-black px-5 text-white no-underline ring-1 ring-white/25 hover:ring-[#ffd75a]">
                 <FaGooglePlay className="text-xl text-[#ffd75a]" aria-hidden />
                 <span className="flex flex-col leading-tight">
                   <span className="text-[10px] uppercase tracking-wider text-gray-300">Get it on</span>
