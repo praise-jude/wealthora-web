@@ -15,16 +15,17 @@ import { first, get, list, newId, nowIso, op, Q, transact, withLock, type Op, ty
 import { betBalance, type AuditFn } from "./betting.ts";
 import { precheck, ref } from "./games.ts";
 import { DEFAULT_LIMITS, type BetLimits } from "../lib/betting.ts";
+import { deal, handTotal, newDeck, playable, playerMove, WHOT_PAYOUT, type Shape, type WCard, type WOutcome, type WState } from "../lib/whot.ts";
 import { formatMult, handValue, hiloChance, hiloMultiplier, isBlackjack, PENALTY_KICKS, penaltyMultiplier, pokerHand, pokerMultiplier, type Card } from "../lib/games.ts";
 
-type GameKind = "hilo" | "blackjack" | "penalty" | "poker";
+type GameKind = "hilo" | "blackjack" | "penalty" | "poker" | "whot";
 type Row0 = { user_id: string; game: GameKind; stake: number; state: string; status: string; mult: number | null; payout: number | null; ref: string; created_at: string; settled_at: string | null };
 type HiloState = { card: Card; steps: { from: number; guess: "hi" | "lo"; to: number }[]; skips: number };
 type BjState = { player: Card[]; dealer: Card[]; doubled: boolean };
 
 const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 const draw = (): Card => ({ r: randomInt(1, 14), s: randomInt(0, 4) });
-const NAME: Record<GameKind, string> = { hilo: "Hi-Lo", blackjack: "Blackjack", penalty: "Penalty Shootout", poker: "Video Poker" };
+const NAME: Record<GameKind, string> = { hilo: "Hi-Lo", blackjack: "Blackjack", penalty: "Penalty Shootout", poker: "Video Poker", whot: "Naija Whot!" };
 
 export type HiloView = { id: string; ref: string; stake: number; status: string; card: Card; steps: HiloState["steps"]; mult: number; payout: number | null; skipsLeft: number; chances: { hi: number; lo: number } };
 export type BjView = { id: string; ref: string; stake: number; status: string; player: Card[]; dealer: Card[]; hidden: boolean; playerTotal: number; dealerTotal: number | null; canDouble: boolean; payout: number | null };
@@ -58,9 +59,10 @@ export async function lastCardGame(userId: string, game: "hilo"): Promise<HiloVi
 export async function lastCardGame(userId: string, game: "blackjack"): Promise<BjView | null>;
 export async function lastCardGame(userId: string, game: "penalty"): Promise<PenaltyView | null>;
 export async function lastCardGame(userId: string, game: "poker"): Promise<PokerView | null>;
-export async function lastCardGame(userId: string, game: GameKind): Promise<HiloView | BjView | PenaltyView | PokerView | null> {
+export async function lastCardGame(userId: string, game: "whot"): Promise<WhotView | null>;
+export async function lastCardGame(userId: string, game: GameKind): Promise<HiloView | BjView | PenaltyView | PokerView | WhotView | null> {
   const g = (await list<Row0>("card_games", [Q.equal("user_id", userId), Q.equal("game", game), Q.desc("created_at"), Q.limit(1)])).rows[0];
-  return g ? (game === "hilo" ? hiloView(g) : game === "penalty" ? penaltyView(g) : game === "poker" ? pokerView(g) : bjView(g)) : null;
+  return g ? (game === "hilo" ? hiloView(g) : game === "penalty" ? penaltyView(g) : game === "poker" ? pokerView(g) : game === "whot" ? whotView(g) : bjView(g)) : null;
 }
 
 /** Take the stake and open a game with its first state. */
@@ -72,7 +74,7 @@ async function start(userId: string, game: GameKind, stake: number, state: objec
     const balance = await betBalance(userId, "real");
     if (balance < stake) return { ok: false as const, error: `Your wallet has ${naira(balance)}, which is less than this stake. Add funds first.` };
     const id = newId();
-    const r = ref(game);
+    const r = game === "whot" ? `WHT-${randomInt(0x10000000, 0xffffffff).toString(16).toUpperCase()}` : ref(game);
     const at = nowIso();
     const a = audit?.(`started ${NAME[game]} ${r} · stake ${naira(stake)}`, r);
     await transact([
@@ -304,5 +306,81 @@ export async function pokerDraw(userId: string, held: boolean[], limits: BetLimi
     const result = pokerHand(hand);
     await commit(finishOps(g, m ? "won" : "lost", m, { hand, held: held.map(Boolean), result }, limits, result ?? "no win"));
     return { ok: true, game: pokerView((await get<Row0>("card_games", g.$id))!), balance: await betBalance(userId, "real") };
+  });
+}
+
+// ---------- Naija Whot! ----------
+// The member against the computer, Nigerian rules (see lib/whot.ts). The market and the computer's hand stay on the server;
+// the view shows only how many cards they hold. A win pays WHOT_PAYOUT, an equal count when the market runs out returns the stake.
+
+export type WhotView = {
+  id: string; ref: string; stake: number; status: string; hand: WCard[]; cpuCount: number; cpuHand: WCard[] | null; market: number;
+  top: WCard; need: Shape | null; log: string[]; playable: boolean[]; payout: number | null;
+};
+
+function whotView(g: Row<Row0>): WhotView {
+  const st = JSON.parse(g.state) as WState;
+  return {
+    id: g.$id, ref: g.ref, stake: g.stake, status: g.status, hand: st.hand, cpuCount: st.cpu.length,
+    cpuHand: g.status === "open" ? null : st.cpu, market: st.market.length, top: st.top, need: st.need, log: st.log.slice(-8),
+    playable: g.status === "open" ? playable(st) : st.hand.map(() => false), payout: g.payout,
+  };
+}
+
+function shuffled(): WCard[] {
+  const d = newDeck();
+  for (let i = d.length - 1; i > 0; i--) {
+    const j = randomInt(0, i + 1);
+    [d[i], d[j]] = [d[j]!, d[i]!];
+  }
+  return d;
+}
+
+/** Ops that close a Whot game on its outcome. */
+function whotFinish(g: Row<Row0>, out: Exclude<WOutcome, null>, st: WState, limits: BetLimits): Op[] {
+  if (out === "win") return finishOps(g, "won", WHOT_PAYOUT, st, limits, `win · ${WHOT_PAYOUT / 100}x`);
+  if (out === "push") return finishOps(g, "push", 100, st, limits, "equal count · stake back");
+  return finishOps(g, "lost", 0, st, limits, "lost");
+}
+
+export async function startWhot(userId: string, stake: number, limits: BetLimits = DEFAULT_LIMITS, audit?: AuditFn): Promise<CardResult<WhotView>> {
+  const s = await start(userId, "whot", stake, deal(shuffled()), limits, audit);
+  if (!s.ok) return s;
+  return { ok: true, game: whotView((await get<Row0>("card_games", s.id))!), balance: s.balance };
+}
+
+/** Play card `index` (naming a shape for a Whot 20), or go to market (index null). The computer answers at once. */
+export async function whotMove(userId: string, index: number | null, shape: Shape | null, limits: BetLimits = DEFAULT_LIMITS): Promise<CardResult<WhotView>> {
+  const open = await openGame(userId, "whot");
+  if (!open) return { ok: false, error: "Start a game first." };
+  return withLock(`cards:${open.$id}`, async (): Promise<CardResult<WhotView>> => {
+    const g = (await get<Row0>("card_games", open.$id))!;
+    if (g.status !== "open") return { ok: false, error: "This game is over." };
+    const st = JSON.parse(g.state) as WState;
+    if (index === null && playable(st).some(Boolean)) return { ok: false, error: "You have a card you can play. Go to market only when you can't." };
+    let out: WOutcome;
+    try {
+      out = playerMove(st, index, shape);
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : "That move isn't allowed." };
+    }
+    if (out) await commit(whotFinish(g, out, st, limits));
+    else await commit([op.update("card_games", g.$id, { state: JSON.stringify(st) })]);
+    return { ok: true, game: whotView((await get<Row0>("card_games", g.$id))!), balance: await betBalance(userId, "real") };
+  });
+}
+
+/** For a game left open (Auto-repair): if any move was made, settle it by counting the hands, as when the market runs out. */
+export async function whotCount(userId: string, limits: BetLimits = DEFAULT_LIMITS): Promise<void> {
+  const open = await openGame(userId, "whot");
+  if (!open) return;
+  await withLock(`cards:${open.$id}`, async () => {
+    const g = (await get<Row0>("card_games", open.$id))!;
+    if (g.status !== "open") return;
+    const st = JSON.parse(g.state) as WState;
+    if (st.log.length <= 1) return; // nothing played: the stake is refunded instead
+    const you = handTotal(st.hand), cpu = handTotal(st.cpu);
+    st.log.push(`Game left unfinished. Count: you ${you}, computer ${cpu}.`);
+    await commit(whotFinish(g, you < cpu ? "win" : you > cpu ? "lose" : "push", st, limits));
   });
 }

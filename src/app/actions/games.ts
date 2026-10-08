@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireUser } from "@/server/auth";
 import { betBalance } from "@/server/betting";
-import { blackjackMove, hiloMove, penaltyMove, pokerDraw, startBlackjack, startHilo, startPenalty, startPoker, type BjView, type CardResult, type HiloView, type PenaltyView, type PokerView } from "@/server/cards";
+import { blackjackMove, hiloMove, penaltyMove, pokerDraw, startBlackjack, startHilo, startPenalty, startPoker, startWhot, whotMove, type BjView, type CardResult, type HiloView, type PenaltyView, type PokerView, type WhotView } from "@/server/cards";
+import { SHAPES, type Shape } from "@/lib/whot";
 import { claimLoginReward, jackpotAfterPlay, takeFreeSpin, type LoginClaim, type SpinResult } from "@/server/extras";
 import { placeBasketBet } from "@/server/vbasket";
 import { placeTennisBet } from "@/server/vtennis";
@@ -99,7 +100,7 @@ export async function minesCashOutAction(): Promise<MinesResult> {
 
 // ---------- Hi-Lo and Blackjack ----------
 
-export async function cardStartAction(game: "hilo" | "blackjack" | "penalty" | "poker", stakeText: string): Promise<WithJackpot<CardResult<HiloView | BjView | PenaltyView | PokerView>>> {
+export async function cardStartAction(game: "hilo" | "blackjack" | "penalty" | "poker" | "whot", stakeText: string): Promise<WithJackpot<CardResult<HiloView | BjView | PenaltyView | PokerView | WhotView>>> {
   const user = await requireUser();
   const cfg = await open();
   if (!cfg) return OFF;
@@ -113,6 +114,7 @@ export async function cardStartAction(game: "hilo" | "blackjack" | "penalty" | "
     game === "hilo" ? await startHilo(user.id, stake, betLimits(cfg), audit)
     : game === "penalty" ? await startPenalty(user.id, stake, betLimits(cfg), audit)
     : game === "poker" ? await startPoker(user.id, stake, betLimits(cfg), audit)
+    : game === "whot" ? await startWhot(user.id, stake, betLimits(cfg), audit)
     : await startBlackjack(user.id, stake, betLimits(cfg), audit);
   return jackpot(r, user.id, stake, r.ok ? r.game.ref : undefined, cfg.jackpotSeed);
 }
@@ -147,6 +149,16 @@ export async function pokerDrawAction(held: boolean[]): Promise<CardResult<Poker
   if (!cfg) return OFF;
   if (!Array.isArray(held) || held.length !== 5) return { ok: false, error: "Choose which cards to hold." };
   return pokerDraw(user.id, held.map((h) => h === true), betLimits(cfg));
+}
+
+/** Naija Whot!: play card `index` (a shape for a Whot 20), or go to market with null. */
+export async function whotAction(index: number | null, shape: string | null): Promise<CardResult<WhotView>> {
+  const user = await requireUser();
+  const cfg = await open();
+  if (!cfg) return OFF;
+  if (index !== null && (!Number.isInteger(index) || index < 0 || index > 200)) return { ok: false, error: "Pick a card from your hand." };
+  const s = SHAPES.includes(shape as never) ? (shape as Shape) : null;
+  return whotMove(user.id, index, s, betLimits(cfg));
 }
 
 // ---------- Daily free spin ----------

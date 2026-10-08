@@ -19,7 +19,8 @@ import { placeLotto, settleLotto } from "../src/server/lotto.ts";
 import { keno80, lotto90 } from "../src/server/keno80.ts";
 import { placeLw, settleLw } from "../src/server/livewheel.ts";
 import { INSTANT, playInstant, startMines, revealMine, cashOutMines } from "../src/server/games.ts";
-import { startHilo, hiloMove, startBlackjack, blackjackMove, startPenalty, penaltyMove, startPoker, pokerDraw } from "../src/server/cards.ts";
+import { startHilo, hiloMove, startBlackjack, blackjackMove, startPenalty, penaltyMove, startPoker, pokerDraw, startWhot, whotMove } from "../src/server/cards.ts";
+import { choose } from "../src/lib/whot.ts";
 import { placeCrashBet, settleEnded, jet, danfo } from "../src/server/crash.ts";
 import { boardMatches, nextBoard, playInstant as playInstantVirtual } from "../src/server/instant.ts";
 import { selectionId } from "../src/lib/betting.ts";
@@ -197,6 +198,21 @@ await check("Card games: Hi-Lo, Blackjack, Penalty, Video Poker", async () => {
   await pokerDraw(uid, [true, true, false, false, false], L);
   const open = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("card_games")} WHERE user_id = $1 AND status = 'open' AND game IN ('blackjack', 'poker')`, [uid]);
   return Number(open.rows[0]!.n) === 0 ? true : "a blackjack or poker hand was left open";
+});
+await check("Card games: Naija Whot! (a full game against the computer)", async () => {
+  const w = await startWhot(uid, 10_000, L);
+  if (!w.ok) return `whot: ${w.error}`;
+  let g = w.game;
+  for (let t = 0; t < 300 && g.status === "open"; t++) {
+    const m = choose(g.hand, g.top, g.need, g.cpuCount);
+    const r = await whotMove(uid, m.i, m.shape, L);
+    if (!r.ok) return `move ${t}: ${r.error}`;
+    g = r.game;
+  }
+  if (g.status === "open") return "the game never finished";
+  const paid = await sql<{ n: number }>(`SELECT COALESCE(SUM(amount), 0)::int AS n FROM ${tableName("ledger_entries")} WHERE ref = $1`, [`${g.ref}-W`]);
+  const want = g.status === "won" ? 18_000 : g.status === "push" ? 10_000 : 0;
+  return Number(paid.rows[0]!.n) === want ? true : `${g.status} paid ${paid.rows[0]!.n}, expected ${want}`;
 });
 for (const [name, engine] of [["Rocket", { placeCrashBet, settleEnded }], ["Jet", jet], ["Danfo Rush", danfo]] as const) {
   await check(`Crash: ${name}`, async () => {

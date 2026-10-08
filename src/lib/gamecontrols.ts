@@ -14,6 +14,7 @@ export const GAMES: { key: string; name: string; group: "Live and crash" | "Draw
   { key: "penalty", name: "Penalty Shootout", group: "Casino" },
   { key: "scratch", name: "Scratch Card", group: "Casino" },
   { key: "poker", name: "Video Poker", group: "Casino" },
+  { key: "whot", name: "Naija Whot!", group: "Casino" },
   { key: "dragon", name: "Dragon Tiger", group: "Casino" },
   { key: "baccarat", name: "Baccarat", group: "Casino" },
   { key: "blackjack", name: "Blackjack", group: "Casino" },

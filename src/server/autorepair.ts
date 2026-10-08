@@ -27,7 +27,7 @@ import { keno80, lotto90 } from "./keno80.ts";
 import { settleLw } from "./livewheel.ts";
 import { danfo, jet, settleEnded } from "./crash.ts";
 import { cashOutMines } from "./games.ts";
-import { blackjackMove, hiloMove, penaltyMove, pokerDraw } from "./cards.ts";
+import { blackjackMove, hiloMove, penaltyMove, pokerDraw, whotCount } from "./cards.ts";
 import { sweepGroups, type GroupRules } from "./groups.ts";
 import { sql } from "./sql.ts";
 import { feedEnabled, getFeedState } from "./feed.ts";
@@ -117,6 +117,7 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
       else if (c.game === "penalty") await penaltyMove(c.user_id, "cash", rules.limits);
       else if (c.game === "blackjack") await blackjackMove(c.user_id, "stand", rules.limits);
       else if (c.game === "poker") await pokerDraw(c.user_id, [true, true, true, true, true], rules.limits);
+      else if (c.game === "whot") await whotCount(c.user_id, rules.limits);
     }
     // Whatever is still open had no move made: refund the stake (fixed ids, so never twice).
     const untouched = [

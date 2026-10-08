@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { RgNotice } from "@/components/dashboard/RgNotice";
+import { WhotGame } from "@/components/dashboard/WhotGame";
 import { BaccaratGame, DragonTigerGame, BlackjackGame, HiloGame, PenaltyGame, PokerGame, RouletteGame, ScratchGame } from "@/components/dashboard/CardGames";
 import { CoinGame, DiceGame, KenoGame, MinesGame, PlinkoGame, RaceGame, SlotsGame, WheelGame } from "@/components/dashboard/InstantGames";
 import { clockNow } from "@/lib/virtual";
@@ -31,6 +32,7 @@ const INFO: Record<string, { name: string; how: string }> = {
   penalty: { name: "Penalty Shootout", how: "Take up to five penalties. Beat the keeper and your winnings grow 1.5x a goal; cash out whenever you like." },
   poker: { name: "Video Poker", how: "Jacks or Better. You get five cards: keep the ones you like, draw once, and get paid on the final hand, from a pair of Jacks (1x) to a Royal Flush (800x)." },
   dragon: { name: "Dragon Tiger", how: "One card to the Dragon, one to the Tiger: back the higher card. Dragon or Tiger pays 2x, a Tie pays 12x. Ace is low." },
+  whot: { name: "Naija Whot!", how: "The Naija card game against the computer. Match the shape or number; 1 hold on, 2 pick two, 5 pick three, 8 suspension, 14 general market, 20 Whot asks for a shape. Empty your hand first to win 1.8x. If the market finishes, the lower count wins." },
   coin: { name: "Heads or Tails", how: "Call heads or tails and flip. Call it right and win 1.94x your stake." },
 };
 
@@ -49,13 +51,14 @@ export default async function GamePage({ params }: PageProps<"/dashboard/games/[
   if (await gameOff(game)) redirect(`/dashboard/games?closed=${game}`);
   if (!cfg.realBetting || !cfg.virtualReal) redirect("/dashboard/games");
   const limits = betLimits(cfg);
-  const [balance, rg, mines, hilo, bj, pen, poker] = await Promise.all([
+  const [balance, rg, mines, hilo, bj, pen, poker, whot] = await Promise.all([
     betBalance(user.id, "real"), getRg(user.id),
     game === "mines" ? lastMines(user.id) : Promise.resolve(null),
     game === "hilo" ? lastCardGame(user.id, "hilo") : Promise.resolve(null),
     game === "blackjack" ? lastCardGame(user.id, "blackjack") : Promise.resolve(null),
     game === "penalty" ? lastCardGame(user.id, "penalty") : Promise.resolve(null),
     game === "poker" ? lastCardGame(user.id, "poker") : Promise.resolve(null),
+    game === "whot" ? lastCardGame(user.id, "whot") : Promise.resolve(null),
   ]);
   const serverNow = clockNow();
   const props = { balance, limits: { minStake: limits.minStake, maxStake: limits.maxStake } };
@@ -82,6 +85,7 @@ export default async function GamePage({ params }: PageProps<"/dashboard/games/[
       {game === "baccarat" && <BaccaratGame {...props} />}
       {game === "dragon" && <DragonTigerGame {...props} />}
       {game === "poker" && <PokerGame {...props} initial={poker?.status === "open" ? poker : null} />}
+      {game === "whot" && <WhotGame {...props} initial={whot?.status === "open" ? whot : null} />}
       {game === "scratch" && <ScratchGame {...props} />}
       {game === "penalty" && <PenaltyGame {...props} initial={pen?.status === "open" ? pen : null} />}
       {game === "hilo" && <HiloGame {...props} initial={hilo?.status === "open" ? hilo : null} />}
