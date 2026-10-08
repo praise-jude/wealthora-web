@@ -10,6 +10,7 @@ import { settleLw } from "./livewheel";
 import { settleTennis } from "./vtennis";
 import { settleBoxing } from "./vboxing";
 import { settleAyo } from "./vayo";
+import { finishSpecials } from "./specials";
 import { lotto90 } from "./keno80";
 import { danfo, jet, settleEnded as settleRocket } from "./crash";
 import { scanFraudDaily } from "./fraudrun";
@@ -46,6 +47,7 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
     await step("tennis", () => settleTennis(Date.now()));
     await step("boxing", () => settleBoxing(Date.now()));
     await step("ayo", () => settleAyo(Date.now()));
+    await step("specials", () => finishSpecials());
     await step("groups", () => sweepGroups({ limits: betLimits(cfg), boost: cfg.accaBoost, boostTop: cfg.accaBoostTop }));
     await step("cashback", () => payCashbacks(cfg.freeBetMinOdds, cfg.freeBetDays));
     await step("savings", () => sweepAllSavings({ minWithdrawal: cfg.minWithdrawal, threshold: cfg.withdrawalThreshold, turnoverPct: cfg.withdrawTurnoverPct }));

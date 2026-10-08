@@ -21,6 +21,7 @@ import { placeLw, settleLw } from "../src/server/livewheel.ts";
 import { INSTANT, playInstant, startMines, revealMine, cashOutMines } from "../src/server/games.ts";
 import { startHilo, hiloMove, startBlackjack, blackjackMove, startPenalty, penaltyMove, startPoker, pokerDraw, startWhot, whotMove } from "../src/server/cards.ts";
 import { choose } from "../src/lib/whot.ts";
+import { createSpecial, placeSpecialBet, settleSpecial } from "../src/server/specials.ts";
 import { placeCrashBet, settleEnded, jet, danfo } from "../src/server/crash.ts";
 import { boardMatches, nextBoard, playInstant as playInstantVirtual } from "../src/server/instant.ts";
 import { selectionId } from "../src/lib/betting.ts";
@@ -214,11 +215,39 @@ await check("Card games: Naija Whot! (a full game against the computer)", async 
   const want = g.status === "won" ? 18_000 : g.status === "push" ? 10_000 : 0;
   return Number(paid.rows[0]!.n) === want ? true : `${g.status} paid ${paid.rows[0]!.n}, expected ${want}`;
 });
+await check("Specials: bet, settle pays the winner, void refunds", async () => {
+  const closes = new Date(Date.now() + 3_600_000).toISOString();
+  const a = await createSpecial({ title: "Engine check special A", category: "Novelty", closesAt: closes, options: [{ label: "Yes", odds: 180 }, { label: "No", odds: 190 }] }, uid);
+  const b = await createSpecial({ title: "Engine check special B", category: "Novelty", closesAt: closes, options: [{ label: "Yes", odds: 180 }, { label: "No", odds: 190 }] }, uid);
+  if (!a.ok || !b.ok) return `create: ${!a.ok ? a.error : !b.ok ? b.error : ""}`;
+  // Never leave a test special showing to members, whatever happens below.
+  try {
+    return await specialsSteps(a.id!, b.id!, closes);
+  } finally {
+    await settleSpecial(a.id!, "void");
+    await settleSpecial(b.id!, "void");
+  }
+});
+async function specialsSteps(aId: string, bId: string, closes: string): Promise<true | string> {
+  const a = { id: aId }, b = { id: bId };
+  const bad = await createSpecial({ title: "Engine check overround", category: "Novelty", closesAt: closes, options: [{ label: "Yes", odds: 250 }, { label: "No", odds: 250 }] }, uid);
+  if (bad.ok) return "a special with no margin was accepted";
+  const x = await placeSpecialBet(uid, a.id!, "o1", 180, 10_000, L);
+  const y = await placeSpecialBet(uid, b.id!, "o2", 190, 10_000, L);
+  if (!x.ok || !y.ok) return `bet: ${!x.ok ? x.error : !y.ok ? y.error : ""}`;
+  if ((await placeSpecialBet(uid, a.id!, "o1", 175, 10_000, L)).ok) return "a stale price was accepted";
+  await settleSpecial(a.id!, "o1");
+  await settleSpecial(b.id!, "void");
+  if ((await settleSpecial(a.id!, "o2")).ok) return "a special was settled twice";
+  const sum = async (ref: string) => Number((await sql<{ n: number }>(`SELECT COALESCE(SUM(amount), 0)::int AS n FROM ${tableName("ledger_entries")} WHERE ref = $1`, [ref])).rows[0]!.n);
+  const win = await sum(`${x.ref}-W`), back = await sum(`${y.ref}-V`);
+  return win === 18_000 && back === 10_000 ? true : `paid ${win} (want 18000), refunded ${back} (want 10000)`;
+}
 for (const [name, engine] of [["Rocket", { placeCrashBet, settleEnded }], ["Jet", jet], ["Danfo Rush", danfo]] as const) {
   await check(`Crash: ${name}`, async () => {
     let r = await engine.placeCrashBet(uid, 10_000, 150, L);
-    if (!r.ok && /taken off|already/.test(r.error)) {
-      await sleep(12_000);
+    for (let i = 0; i < 4 && !r.ok && /taken off|already/.test(r.error); i++) {
+      await sleep(8_000);
       r = await engine.placeCrashBet(uid, 10_000, 150, L);
     }
     if (!r.ok) return r.error;

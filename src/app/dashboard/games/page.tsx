@@ -65,7 +65,7 @@ const LIST: { href: string; name: string; blurb: string; icon: ReactNode; tag: s
   { href: "/dashboard/virtual", name: "Virtual Football", blurb: "A new round of 8 matches every 3 minutes.", icon: <FaFutbol />, tag: "Every 3 min" },
 ];
 const NAMES: Record<string, string> = {
-  dice: "Dice", plinko: "Plinko", wheel: "Wheel", mines: "Mines", keno: "Keno", slots: "Slots", race: "Horse Racing", coin: "Heads or Tails", roulette: "Roulette", hilo: "Hi-Lo", blackjack: "Blackjack", baccarat: "Baccarat", scratch: "Scratch Card", penalty: "Penalty Shootout", lucky6: "Lucky 6", poker: "Video Poker", whot: "Naija Whot!", keno80: "Keno 80", lotto90: "Lotto 5/90", dragon: "Dragon Tiger", livewheel: "Live Wheel",
+  dice: "Dice", plinko: "Plinko", wheel: "Wheel", mines: "Mines", keno: "Keno", slots: "Slots", race: "Horse Racing", coin: "Heads or Tails", roulette: "Roulette", hilo: "Hi-Lo", blackjack: "Blackjack", baccarat: "Baccarat", scratch: "Scratch Card", penalty: "Penalty Shootout", lucky6: "Lucky 6", poker: "Video Poker", whot: "Naija Whot!", specials: "Specials", keno80: "Keno 80", lotto90: "Lotto 5/90", dragon: "Dragon Tiger", livewheel: "Live Wheel",
 };
 
 export default async function GamesPage({ searchParams }: PageProps<"/dashboard/games">) {

@@ -322,6 +322,17 @@ export const tables: Record<string, TableDef> = {
   promos: { columns: [s("title", 80, true), s("kind", 20, true), s("banner", 200), d("starts_at", true), d("ends_at", true), b("active"), t("params", true), d("paid_at"), s("created_by", 40), d("created_at", true)], indexes: [k("active"), k("ends_at")] },
   // Auto-repair runs (Admin → System Health): what each check found and fixed. items = JSON list of { check, state, detail }.
   repair_runs: { columns: [d("at", true), i("ms", true), t("items", true), i("fixed", true), i("warnings", true), i("errors", true)], indexes: [k("at")] },
+  // Specials: markets written by an admin (Admin → Specials). options = JSON [{ key, label, odds }]. status: open, settled, void.
+  // result = the winning option's key. max_stake: most per bet (kobo), null = the site limit.
+  specials: {
+    columns: [s("title", 120, true), s("category", 20, true), t("options", true), d("closes_at", true), s("status", 10, true), s("result", 10), i("max_stake"), s("created_by", 40), d("created_at", true), d("settled_at")],
+    indexes: [k("status"), k("closes_at"), k("created_at")],
+  },
+  // Bets on specials (real money only). status: open, won, lost, void.
+  sp_bets: {
+    columns: [s("user_id", 40, true), s("special_id", 40, true), s("option", 10, true), s("label", 80, true), i("odds", true), i("stake", true), i("potential", true), s("status", 10, true), i("payout"), s("ref", 40, true), d("created_at", true), d("settled_at")],
+    indexes: [k("user_id"), k("special_id"), k("status"), k("created_at"), u("ref")],
+  },
   // Ayo Showdown bets (real money only). picks = JSON [{ match, outcome, odds }].
   ay_bets: {
     columns: [s("user_id", 40, true), i("round", true), t("picks", true), i("stake", true), i("odds", true), i("potential", true), s("status", 10, true), i("payout"), s("ref", 40, true), d("created_at", true), d("settled_at")],

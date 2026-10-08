@@ -124,6 +124,7 @@ export async function bigWins(limit = 20, min = 1_000_00): Promise<BigWin[]> {
        UNION ALL SELECT user_id, 'lotto90', payout, mult, settled_at FROM ${T("l90_bets")} WHERE status = 'won' AND payout >= $1
        UNION ALL SELECT user_id, 'boxing', payout, odds, settled_at FROM ${T("bx_bets")} WHERE status = 'won' AND payout >= $1
        UNION ALL SELECT user_id, 'ayo', payout, odds, settled_at FROM ${T("ay_bets")} WHERE status = 'won' AND payout >= $1
+       UNION ALL SELECT user_id, 'specials', payout, odds, settled_at FROM ${T("sp_bets")} WHERE status = 'won' AND payout >= $1
        UNION ALL SELECT user_id, 'instant', payout, odds, created_at FROM ${T("iv_bets")} WHERE status = 'won' AND payout >= $1
        UNION ALL SELECT user_id, 'virtual', payout, odds, settled_at FROM ${T("virtual_bets")} WHERE wallet = 'real' AND status = 'won' AND payout >= $1
        UNION ALL SELECT user_id, 'sports', payout, odds, settled_at FROM ${T("bets")} WHERE wallet = 'real' AND status = 'won' AND payout >= $1
@@ -270,6 +271,7 @@ export async function payReferralGamesIfDue(bps: number, now = Date.now()): Prom
          UNION ALL SELECT user_id, stake FROM ${T("l90_bets")} WHERE created_at >= $1 AND created_at < $2
          UNION ALL SELECT user_id, stake FROM ${T("bx_bets")} WHERE created_at >= $1 AND created_at < $2
          UNION ALL SELECT user_id, stake FROM ${T("ay_bets")} WHERE created_at >= $1 AND created_at < $2
+         UNION ALL SELECT user_id, stake FROM ${T("sp_bets")} WHERE created_at >= $1 AND created_at < $2
          UNION ALL SELECT user_id, stake FROM ${T("iv_bets")} WHERE created_at >= $1 AND created_at < $2
          UNION ALL SELECT user_id, stake FROM ${T("virtual_bets")} WHERE wallet = 'real' AND created_at >= $1 AND created_at < $2
        ) s JOIN ${T("users")} u ON u.id = s.user_id
@@ -321,6 +323,7 @@ export async function gamesReport(sinceMs: number): Promise<GameReportRow[]> {
        UNION ALL SELECT 'lotto90', user_id, stake, COALESCE(payout, 0) FROM ${T("l90_bets")} WHERE created_at >= $1
        UNION ALL SELECT 'boxing', user_id, stake, COALESCE(payout, 0) FROM ${T("bx_bets")} WHERE created_at >= $1
        UNION ALL SELECT 'ayo', user_id, stake, COALESCE(payout, 0) FROM ${T("ay_bets")} WHERE created_at >= $1
+       UNION ALL SELECT 'specials', user_id, stake, COALESCE(payout, 0) FROM ${T("sp_bets")} WHERE created_at >= $1
        UNION ALL SELECT 'instant', user_id, stake, COALESCE(payout, 0) FROM ${T("iv_bets")} WHERE created_at >= $1
        UNION ALL SELECT 'virtual', user_id, stake, COALESCE(payout, 0) FROM ${T("virtual_bets")} WHERE wallet = 'real' AND created_at >= $1
      ) x GROUP BY game ORDER BY staked DESC`,

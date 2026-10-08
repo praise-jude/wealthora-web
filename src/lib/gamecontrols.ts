@@ -2,7 +2,7 @@
  * Every game an admin can switch off or give its own stake limit (Admin → Games → Game controls). The key is the last part of the
  * game's address (/dashboard/rocket → "rocket", /dashboard/racing/dogs → "dogs"), so pages, bets and the Games hub share it.
  */
-export const GAMES: { key: string; name: string; group: "Live and crash" | "Draws" | "Casino" | "Virtual sports" }[] = [
+export const GAMES: { key: string; name: string; group: "Live and crash" | "Draws" | "Casino" | "Virtual sports" | "Sports" }[] = [
   { key: "rocket", name: "Rocket", group: "Live and crash" },
   { key: "jet", name: "Jet", group: "Live and crash" },
   { key: "danfo", name: "Danfo Rush", group: "Live and crash" },
@@ -36,6 +36,7 @@ export const GAMES: { key: string; name: string; group: "Live and crash" | "Draw
   { key: "tennis", name: "Virtual Tennis", group: "Virtual sports" },
   { key: "boxing", name: "Virtual Boxing", group: "Virtual sports" },
   { key: "ayo", name: "Ayo Showdown", group: "Virtual sports" },
+  { key: "specials", name: "Specials", group: "Sports" },
   { key: "basketball", name: "Virtual Basketball", group: "Virtual sports" },
 ];
 export const GAME_KEYS = new Set(GAMES.map((g) => g.key));
