@@ -18,8 +18,25 @@ import { sql } from "./sql.ts";
 import { formatOdds, pickLabel } from "../lib/betting.ts";
 
 type Provider = "claude" | "gemini" | "groq";
-const provider = (): Provider | null =>
-  process.env.ANTHROPIC_API_KEY ? "claude" : process.env.GEMINI_API_KEY ? "gemini" : process.env.GROQ_API_KEY ? "groq" : null;
+/**
+ * The AI keys found in the environment, recognised by their shape whatever variable they were saved under (a Groq key pasted into
+ * GEMINI_API_KEY still works): Claude keys start "sk-ant-", Google keys "AIza", Groq keys "gsk_". A key of unknown shape is used
+ * for the provider its variable names.
+ */
+function keys(): Partial<Record<Provider, string>> {
+  const out: Partial<Record<Provider, string>> = {};
+  const vars: [string | undefined, Provider][] = [[process.env.ANTHROPIC_API_KEY, "claude"], [process.env.GEMINI_API_KEY, "gemini"], [process.env.GROQ_API_KEY, "groq"]];
+  for (const [raw, named] of vars) {
+    const k = raw?.trim();
+    if (!k) continue;
+    const kind: Provider = k.startsWith("sk-ant-") ? "claude" : k.startsWith("AIza") ? "gemini" : k.startsWith("gsk_") ? "groq" : named;
+    out[kind] ??= k;
+  }
+  return out;
+}
+/** Providers to try, best first. */
+const providers = (): Provider[] => (["claude", "gemini", "groq"] as Provider[]).filter((p) => keys()[p]);
+const provider = (): Provider | null => providers()[0] ?? null;
 const MODELS: Record<Provider, string> = {
   claude: process.env.ASSISTANT_MODEL || "claude-haiku-4-5-20251001",
   gemini: process.env.GEMINI_MODEL || "gemini-2.5-flash",
@@ -35,7 +52,7 @@ async function complete(p: Provider, system: string, messages: Turn[]): Promise<
     if (p === "claude") {
       const res = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-api-key": process.env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01" },
+        headers: { "content-type": "application/json", "x-api-key": keys().claude!, "anthropic-version": "2023-06-01" },
         body: JSON.stringify({ model: MODELS.claude, max_tokens: 700, system, messages }),
         signal: timeout,
       });
@@ -50,7 +67,7 @@ async function complete(p: Provider, system: string, messages: Turn[]): Promise<
       for (const model of models) {
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
           method: "POST",
-          headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
+          headers: { "content-type": "application/json", "x-goog-api-key": keys().gemini! },
           body: JSON.stringify({
             system_instruction: { parts: [{ text: system }] },
             contents: messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
@@ -74,7 +91,7 @@ async function complete(p: Provider, system: string, messages: Turn[]): Promise<
       for (const json of [true, false]) {
         const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
           method: "POST",
-          headers: { "content-type": "application/json", Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
+          headers: { "content-type": "application/json", Authorization: `Bearer ${keys().groq}` },
           body: JSON.stringify({
             model, max_tokens: 1500, temperature: 0.6,
             ...(model.startsWith("openai/gpt-oss") ? { reasoning_effort: "low" } : {}),
@@ -104,7 +121,7 @@ async function complete(p: Provider, system: string, messages: Turn[]): Promise<
 /** Which AI is connected (for Admin → System Health). */
 export const assistantStatus = () => {
   const p = provider();
-  return { provider: p, model: p ? MODELS[p] : null, keys: { claude: Boolean(process.env.ANTHROPIC_API_KEY), gemini: Boolean(process.env.GEMINI_API_KEY), groq: Boolean(process.env.GROQ_API_KEY) } };
+  return { provider: p, model: p ? MODELS[p] : null, keys: { claude: Boolean(keys().claude), gemini: Boolean(keys().gemini), groq: Boolean(keys().groq) } };
 };
 
 /** Send one short test question to the connected AI. */
@@ -112,16 +129,23 @@ export async function testAssistant(): Promise<{ ok: true; provider: string; ms:
   const p = provider();
   if (!p) return { ok: false, error: "No AI key is set. Add GEMINI_API_KEY (or GROQ_API_KEY / ANTHROPIC_API_KEY) in Vercel, then redeploy." };
   const t0 = Date.now();
-  const r = await complete(p, 'You are a test. Reply with JSON only: {"reply": "<one short friendly sentence in Nigerian Pidgin saying the assistant is working>", "picks": []}', [{ role: "user", content: "Are you working?" }]);
-  if ("error" in r) return { ok: false, error: r.error };
-  let reply = r.text.trim();
-  try {
-    const j = JSON.parse(/\{[\s\S]*\}/.exec(reply)?.[0] ?? "") as { reply?: string };
-    if (j.reply) reply = j.reply;
-  } catch {
-    /* show the raw text */
+  const errors: string[] = [];
+  for (const each of providers()) {
+    const r = await complete(each, 'You are a test. Reply with JSON only: {"reply": "<one short friendly sentence in Nigerian Pidgin saying the assistant is working>", "picks": []}', [{ role: "user", content: "Are you working?" }]);
+    if ("error" in r) {
+      errors.push(r.error);
+      continue;
+    }
+    let reply = r.text.trim();
+    try {
+      const j = JSON.parse(/\{[\s\S]*\}/.exec(reply)?.[0] ?? "") as { reply?: string };
+      if (j.reply) reply = j.reply;
+    } catch {
+      /* show the raw text */
+    }
+    return { ok: true, provider: `${each} (${MODELS[each]})${errors.length ? ` · first tried: ${errors.join(" | ")}` : ""}`, ms: Date.now() - t0, reply: reply.slice(0, 300) };
   }
-  return { ok: true, provider: `${p} (${MODELS[p]})`, ms: Date.now() - t0, reply: reply.slice(0, 300) };
+  return { ok: false, error: errors.join(" | ") };
 }
 const LANG_NAME: Record<string, string> = { en: "English", pcm: "Nigerian Pidgin", yo: "Yorùbá", ha: "Hausa", ig: "Igbo" };
 /** Markets shown to the assistant, in this order (keeps the prompt short). */
@@ -200,11 +224,21 @@ export async function askAssistant(userId: string, firstName: string, question: 
     { role: "user", content: q },
   ];
   const tidy = (t: string) => t.split("\n").filter((l, i, all) => l !== "" || all[i - 1] !== "").join("\n");
-  let out = await complete(p, tidy(system), messages);
+  let out: Awaited<ReturnType<typeof complete>> = { error: "" };
+  const errors: string[] = [];
+  for (const each of providers()) {
+    out = await complete(each, tidy(system), messages);
+    if (!("error" in out)) break;
+    errors.push(out.error);
+  }
+  if ("error" in out) out = { error: errors.join(" | ") };
   // Too big for a free plan's per-request or per-minute limit: try again with only the 8 soonest matches and no history.
   if ("error" in out && /too large|tokens per minute|TPM|context|request.*large|rate.?limit|413/i.test(out.error)) {
     const fewer = `${system.slice(0, system.indexOf("Matches open for betting"))}Matches open for betting (Nigeria time):\n${lines.slice(0, 8).join("\n") || "(none right now)"}`;
-    out = await complete(p, tidy(fewer), [{ role: "user", content: q }]);
+    for (const each of providers()) {
+      out = await complete(each, tidy(fewer), [{ role: "user", content: q }]);
+      if (!("error" in out)) break;
+    }
   }
   if ("error" in out) return { ok: false, error: showErrors ? `Admin only: ${out.error}` : "The assistant is busy. Please try again in a minute." };
   const text = out.text;

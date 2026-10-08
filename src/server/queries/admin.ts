@@ -7,6 +7,7 @@ import { can } from "../rbac";
 import { mailConfigured } from "../mail";
 import { paystackEnabled } from "../paystack";
 import { telegramWebhookInfo } from "../telegram";
+import { assistantStatus } from "@/server/assistant";
 
 const K = 100;
 
@@ -121,7 +122,7 @@ async function probeHealth(): Promise<AdminOverview["health"]> {
     { name: "USSD betting", value: process.env.USSD_SECRET ? "On" : "Off (optional)", state: "ok" },
     {
       name: "AI assistant",
-      value: process.env.ANTHROPIC_API_KEY ? "Claude" : process.env.GEMINI_API_KEY ? "Gemini" : process.env.GROQ_API_KEY ? "Groq (test in System Health)" : "Off (optional)",
+      value: ({ claude: "Claude", gemini: "Gemini", groq: "Groq" } as Record<string, string>)[assistantStatus().provider ?? ""] ?? "Off (optional)",
       state: "ok",
     },
     { name: "Automatic ID checks", value: process.env.DOJAH_APP_ID && process.env.DOJAH_SECRET_KEY ? "Connected (Dojah)" : "Off (optional)", state: "ok" },
