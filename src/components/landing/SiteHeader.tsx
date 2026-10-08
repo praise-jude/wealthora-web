@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { FaBars } from "react-icons/fa6";
 import { LanguageSwitch } from "@/components/landing/LanguageSwitch";
+import { MenuCloser } from "@/components/landing/MenuCloser";
 import { ButtonLink } from "@/components/ui/Button";
 import { Logo } from "@/components/ui/Logo";
 import { getDict } from "@/server/lang";
@@ -44,7 +45,7 @@ export async function SiteHeader() {
             {t.nav.createAccount}
           </ButtonLink>
           {/* Mobile menu: native disclosure, works without JS */}
-          <details className="group relative">
+          <details data-menu className="group relative">
             <summary
               className="grid size-10 cursor-pointer list-none sm:size-11 place-items-center rounded-lg border border-white/20 [&::-webkit-details-marker]:hidden"
               aria-label={t.nav.menu}
@@ -65,6 +66,7 @@ export async function SiteHeader() {
               </div>
             </nav>
           </details>
+          <MenuCloser />
         </div>
       </div>
     </header>
