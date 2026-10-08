@@ -7,6 +7,7 @@ import { settleRaces } from "./vracing";
 import { settleCup } from "./cup";
 import { settleK80 } from "./keno80";
 import { settleLw } from "./livewheel";
+import { settleTennis } from "./vtennis";
 import { jet, settleEnded as settleRocket } from "./crash";
 import { scanFraudDaily } from "./fraudrun";
 import { get, nowIso, op, transact } from "./appwrite";
@@ -36,6 +37,7 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
     await step("cup", () => settleCup(Date.now()));
     await step("keno80", () => settleK80(Date.now(), betLimits(cfg)));
     await step("livewheel", () => settleLw(Date.now()));
+    await step("tennis", () => settleTennis(Date.now()));
     await step("rocket", () => settleRocket(Date.now(), betLimits(cfg)));
     await step("jet", () => jet.settleEnded(Date.now(), betLimits(cfg)));
     await step("tournament", () => payTournamentIfDue([cfg.tournamentFirst, cfg.tournamentSecond, cfg.tournamentThird].map((n) => n * 100)));

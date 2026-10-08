@@ -7,6 +7,7 @@ import { betBalance } from "@/server/betting";
 import { blackjackMove, hiloMove, penaltyMove, pokerDraw, startBlackjack, startHilo, startPenalty, startPoker, type BjView, type CardResult, type HiloView, type PenaltyView, type PokerView } from "@/server/cards";
 import { claimLoginReward, jackpotAfterPlay, takeFreeSpin, type LoginClaim, type SpinResult } from "@/server/extras";
 import { placeBasketBet } from "@/server/vbasket";
+import { placeTennisBet } from "@/server/vtennis";
 import { lwHistory, lwResult, myLw, placeLw, settleLw, type LwResult, type LwTicket } from "@/server/livewheel";
 import { lwSpinFor } from "@/lib/livewheel";
 import { k80Balls, myK80, placeK80, settleK80, type K80Result, type K80Ticket } from "@/server/keno80";
@@ -253,4 +254,21 @@ export async function lwPollAction(): Promise<{ tickets: LwTicket[]; balance: nu
   const lastSpin = lwSpinFor(now) - 1;
   const [tickets, balance, history, seg] = await Promise.all([myLw(user.id), betBalance(user.id, "real"), lwHistory(15, now), lwResult(lastSpin, now)]);
   return { tickets, balance, history, last: seg === null ? null : { spin: lastSpin, segment: seg } };
+}
+
+// ---------- Virtual Tennis ----------
+
+export async function tennisBetAction(round: number, picks: { match: number; outcome: string; odds: number }[], stakeText: string): Promise<{ error?: string; success?: string }> {
+  const user = await requireUser();
+  const cfg = await open();
+  if (!cfg) return { error: "Virtual Tennis isn't available right now." };
+  const stake = kobo(stakeText);
+  if (!stake) return { error: "Enter your stake." };
+  if (!Number.isInteger(round) || !Array.isArray(picks) || picks.length > 4) return { error: "Your slip couldn't be read. Refresh and try again." };
+  const ip = await clientIp();
+  const r = await placeTennisBet(user.id, round, picks.map((p) => ({ match: Number(p.match), outcome: String(p.outcome), odds: Number(p.odds) })), stake, betLimits(cfg), (action, target) => auditOp({ actor: user, action, target, ip }));
+  if (!r.ok) return { error: r.error };
+  await jackpot({ ok: true }, user.id, stake, r.ref, cfg.jackpotSeed);
+  revalidatePath("/dashboard/tennis");
+  return { success: `Bet ${r.ref} placed. Good luck!` };
 }
