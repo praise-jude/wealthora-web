@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { FaPlane } from "react-icons/fa6";
 import { FaFutbol as FaBall, FaTicket, FaCrown, FaBasketball, FaDog, FaHorseHead, FaTrophy as FaTrophyIcon } from "react-icons/fa6";
 import { FaArrowsUpDown, FaBomb, FaCircleDot, FaCoins, FaDharmachakra, FaDice, FaFutbol, FaHorse, FaRocket, FaSpinner, FaTableCells, Fa7, FaClone } from "react-icons/fa6";
 import { BigWinsTicker, FreeSpinCard, JackpotBanner, TournamentCard } from "@/components/dashboard/GamesExtras";
@@ -25,6 +26,7 @@ const money = (kobo: number) => formatMoney(kobo / K, "NGN", 2);
 
 const LIST: { href: string; name: string; blurb: string; icon: ReactNode; tag: string }[] = [
   { href: "/dashboard/rocket", name: "Rocket", blurb: "Cash out before the rocket flies away. Up to 1000x.", icon: <FaRocket />, tag: "Live rounds" },
+  { href: "/dashboard/jet", name: "Jet", blurb: "A second crash game with its own rounds. Cash out before the jet flies away.", icon: <FaPlane />, tag: "Up to 1000x" },
   { href: "/dashboard/games/mines", name: "Mines", blurb: "Find the gems, dodge the mines, cash out any time.", icon: <FaBomb />, tag: "Up to 24x+" },
   { href: "/dashboard/games/livewheel", name: "Live Wheel", blurb: "One big wheel for everyone, every 2 minutes.", icon: <FaSpinner />, tag: "Up to 24x" },
   { href: "/dashboard/games/keno80", name: "Keno 80", blurb: "Pick up to 10 of 80. 20 balls drawn every 4 minutes.", icon: <FaTableCells />, tag: "Up to 10,000x" },

@@ -209,6 +209,12 @@ export const tables: Record<string, TableDef> = {
     columns: [s("user_id", 40, true), i("round", true), i("stake", true), i("auto"), s("status", 10, true), i("cashout"), i("payout"), s("ref", 40, true), d("created_at", true), d("settled_at")],
     indexes: [k("user_id"), k("round"), k("status"), u("ref")],
   },
+  // Jet: a second crash game with its own rounds and bets (same shape as Rocket's).
+  jet_rounds: { columns: [i("n", true), d("starts_at", true), i("crash", true), d("ends_at", true), d("created_at", true)], indexes: [u("n"), k("ends_at")] },
+  jet_bets: {
+    columns: [s("user_id", 40, true), i("round", true), i("stake", true), i("auto"), s("status", 10, true), i("cashout"), i("payout"), s("ref", 40, true), d("created_at", true), d("settled_at")],
+    indexes: [k("user_id"), k("round"), k("status"), u("ref")],
+  },
   // Instant games (Dice, Plinko, Wheel), real money only. Settled the moment they are played. params/result are JSON.
   game_bets: {
     columns: [s("user_id", 40, true), s("game", 10, true), i("stake", true), t("params", true), t("result", true), i("mult", true), i("payout", true), s("ref", 40, true), d("created_at", true)],

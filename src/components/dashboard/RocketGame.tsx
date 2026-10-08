@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FaRocket } from "react-icons/fa6";
+import { FaPlane, FaRocket } from "react-icons/fa6";
 import { crashBetAction, crashCashOutAction, crashPoll, type CrashActionState } from "@/app/actions/crash";
 import { formatX, GROWTH, msToReach, multiplierAt } from "@/lib/crash";
 import type { CrashState } from "@/server/crash";
@@ -27,7 +27,7 @@ function curve(x: number): { line: string; area: string } {
   return { line, area: `${line} L${pts[pts.length - 1]![0].toFixed(1)},${H} L0,${H} Z` };
 }
 
-export function RocketGame({ initial, minStake, maxStake }: { initial: Poll; minStake: number; maxStake: number }) {
+export function RocketGame({ initial, minStake, maxStake, game = "rocket" }: { initial: Poll; minStake: number; maxStake: number; game?: "rocket" | "jet" }) {
   const [s, setS] = useState<Poll>(initial);
   // Server clock minus browser clock, measured on each poll; the first frame uses the server's time as rendered.
   const skew = useRef<number | null>(null);
@@ -39,11 +39,11 @@ export function RocketGame({ initial, minStake, maxStake }: { initial: Poll; min
 
   const refresh = useCallback(async () => {
     const t0 = Date.now();
-    const p = await crashPoll().catch(() => null);
+    const p = await crashPoll(game).catch(() => null);
     if (!p) return;
     skew.current = p.serverNow - (t0 + Date.now()) / 2;
     setS(p);
-  }, []);
+  }, [game]);
 
   useEffect(() => {
     const id = setInterval(refresh, 1_000);
@@ -109,7 +109,7 @@ export function RocketGame({ initial, minStake, maxStake }: { initial: Poll; min
               </>
             ) : flying ? (
               <>
-                <FaRocket aria-hidden className="text-3xl text-orange" />
+                {game === "jet" ? <FaPlane aria-hidden className="-rotate-12 text-3xl text-sky-400" /> : <FaRocket aria-hidden className="text-3xl text-orange" />}
                 <span className="text-5xl font-extrabold tabular-nums">{formatX(x)}</span>
               </>
             ) : (
@@ -131,7 +131,7 @@ export function RocketGame({ initial, minStake, maxStake }: { initial: Poll; min
           <button
             type="button"
             disabled={busy}
-            onClick={() => run(crashCashOutAction)}
+            onClick={() => run(() => crashCashOutAction(game))}
             className="flex h-16 flex-col items-center justify-center rounded-xl bg-orange text-white hover:bg-blue disabled:opacity-60"
           >
             <span className="text-lg font-extrabold">Cash out</span>
@@ -150,7 +150,7 @@ export function RocketGame({ initial, minStake, maxStake }: { initial: Poll; min
             className="flex flex-col gap-3"
             onSubmit={(e) => {
               e.preventDefault();
-              run(() => crashBetAction(stake, auto));
+              run(() => crashBetAction(stake, auto, game));
             }}
           >
             <label className="flex flex-col gap-1 text-xs font-semibold">
