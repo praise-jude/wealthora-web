@@ -1,6 +1,10 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { feedAudit } from "@/server/feedRunner";
 import { syncFeed } from "@/server/feed";
 import { runHousekeeping } from "@/server/weekly";
+
+/** Compare secrets without leaking how much matched through timing. */
+const sameSecret = (a: string, b: string) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -11,7 +15,7 @@ export const maxDuration = 60;
  */
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
-  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) return Response.json({ error: "Not allowed" }, { status: 401 });
+  if (!secret || !sameSecret(req.headers.get("authorization") ?? "", `Bearer ${secret}`)) return Response.json({ error: "Not allowed" }, { status: 401 });
   const r = await syncFeed({ audit: feedAudit });
   // Settle the timed games and pay weekly prizes on the same schedule.
   const housekeeping = await runHousekeeping();

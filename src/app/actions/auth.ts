@@ -5,7 +5,7 @@ import { formatMoney } from "@/lib/format";
 import { alertAdmins } from "@/server/telegram";
 import { normalizePhone } from "@/lib/phone";
 import { redirect } from "next/navigation";
-import { isConflict, first, get, newId, nowIso, op, Q, transact, update } from "@/server/appwrite";
+import { count, create, isConflict, first, get, newId, nowIso, op, Q, transact, update } from "@/server/appwrite";
 import { audit, auditOp } from "@/server/audit";
 import { clientIp, clearChallenge, createChallenge, createSession, destroySession, findUserByEmail, isRateLimited, MAX_CODE_ATTEMPTS, readChallenge, recordLoginAttempt } from "@/server/auth";
 import { checkSecondFactor } from "@/server/twostep";
@@ -93,6 +93,18 @@ export async function signUp(_prev: AuthState, form: FormData): Promise<AuthStat
   }
 
   const ip = await clientIp();
+  // One internet connection can open at most 5 accounts an hour and 15 a day, so bots can't farm welcome bonuses.
+  if (ip) {
+    const key = `signup:${ip}`;
+    const [hour, day] = await Promise.all([
+      count("login_attempts", [Q.equal("email", key), Q.gt("created_at", new Date(Date.now() - 3_600_000).toISOString())]),
+      count("login_attempts", [Q.equal("email", key), Q.gt("created_at", new Date(Date.now() - 86_400_000).toISOString())]),
+    ]);
+    if (hour >= 5 || day >= 15) {
+      alertAdmins("Sign-ups blocked", `Too many new accounts from one connection (${ip}).`);
+      return { error: "Too many accounts have been opened from this connection. Please try again later, or contact support.", fields };
+    }
+  }
   const id = newId();
   const now = nowIso();
   try {
@@ -131,6 +143,7 @@ export async function signUp(_prev: AuthState, form: FormData): Promise<AuthStat
     throw e;
   }
 
+  if (ip) await create("login_attempts", newId(), { email: `signup:${ip}`, ip, success: true, created_at: nowIso() }).catch(() => {});
   await createSession(id);
   redirect("/dashboard");
 }

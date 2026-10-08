@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { auditOp } from "@/server/audit";
 import { clientIp, isRateLimited, recordLoginAttempt, requireUser } from "@/server/auth";
+import { checkSecondFactor } from "@/server/twostep";
+import { isAdminRole } from "@/server/rbac";
 import { transact } from "@/server/appwrite";
 import { getSettings } from "@/server/settings";
 import { lookupWallet, sendMoney } from "@/server/transfers";
@@ -21,9 +23,19 @@ export async function sendMoneyAction(_prev: SendState, form: FormData): Promise
   const found = await lookupWallet(code, user.id);
   if (!found.ok) return { error: found.error };
   const password = String(form.get("password") ?? "");
-  if (!password) return { confirm: { code: found.code, name: found.name, amount: amountText, note } };
+  const again = { confirm: { code: found.code, name: found.name, amount: amountText, note } };
+  // An admin sends without limits, so a stolen admin password alone must never be enough: two-step login is required.
+  if (isAdminRole(user.role) && !user.twoStep) return { error: "Admins must turn on two-step login (Settings → Two-step login) before sending money." };
+  if (!password) return again;
   const ip = await clientIp();
   if (await isRateLimited(user.email, ip)) return { error: "Too many wrong passwords. Please wait 15 minutes and try again." };
+  if (user.twoStep) {
+    const ok = await checkSecondFactor(user.id, String(form.get("totp") ?? ""));
+    if (!ok) {
+      await recordLoginAttempt(user.email, ip, false);
+      return { error: "Enter the newest 6-digit code from your authenticator app.", ...again };
+    }
+  }
   const r = await sendMoney(user.id, found.code, Math.round(Number(amountText) * 100), password, note, { max: cfg.transferMax * 100, daily: cfg.transferDaily * 100, turnoverPct: cfg.withdrawTurnoverPct });
   if (!r.ok) {
     if (r.error.includes("password")) await recordLoginAttempt(user.email, ip, false);

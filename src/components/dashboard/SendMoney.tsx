@@ -14,7 +14,7 @@ const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US", { maximumFr
 type Row = { ref: string; amount: number; direction: "in" | "out"; description: string; at: string };
 
 /** My Wallet ID (to receive), and sending money to another member's Wallet ID, with a confirm step showing who it goes to. */
-export function SendMoney({ myId, history, limits }: { myId: string; history: Row[]; limits: { max: number; daily: number; admin: boolean } }) {
+export function SendMoney({ myId, history, limits, twoStep }: { myId: string; history: Row[]; limits: { max: number; daily: number; admin: boolean }; twoStep: boolean }) {
   const router = useRouter();
   const [state, onSubmit, pending] = useFormAction<SendState>(sendMoneyAction);
   const [copied, setCopied] = useState(false);
@@ -86,6 +86,12 @@ export function SendMoney({ myId, history, limits }: { myId: string; history: Ro
               Your password, to confirm
               <PasswordInput name="password" required autoComplete="current-password" className={input} />
             </label>
+            {twoStep && (
+              <label className={label}>
+                6-digit code from your authenticator app
+                <input name="totp" required inputMode="numeric" autoComplete="one-time-code" maxLength={10} className={`${input} font-mono tracking-widest`} />
+              </label>
+            )}
             <div className="flex gap-2">
               <button type="submit" disabled={pending} className="h-11 rounded-lg bg-orange px-6 text-sm font-bold text-white hover:bg-blue disabled:opacity-60">
                 {pending ? "Sending…" : "Send now"}
@@ -100,7 +106,7 @@ export function SendMoney({ myId, history, limits }: { myId: string; history: Ro
         {state?.success && <p className="m-0 rounded-md bg-success-tint px-3 py-2 text-sm text-success">{state.success}</p>}
         <p className="m-0 text-xs leading-relaxed text-muted">
           {limits.admin
-            ? "As an admin you can send any amount from your wallet."
+            ? "As an admin you can send any amount from your wallet. Two-step login is required."
             : `Up to ${naira(limits.max)} a transfer and ${naira(limits.daily)} a day. You need verified KYC. Money you receive must be played once before it can be withdrawn.`}
         </p>
       </form>
