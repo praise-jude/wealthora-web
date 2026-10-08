@@ -149,7 +149,8 @@ export async function rgBetBlock(userId: string, mode: "real" | "demo", stake: n
     const r = await sql<{ n: number }>(
       // Sportsbook, Virtual Football, Rocket and the instant games all count towards the limit.
       `SELECT (
-         (SELECT COALESCE(SUM(stake), 0) FROM ${tableName("bets")} WHERE user_id = $1 AND COALESCE(wallet, 'demo') = $2 AND free_bet_id IS NULL AND status NOT IN ('void', 'edited') AND created_at > $3)
+         (SELECT COALESCE(SUM(stake), 0) FROM ${tableName("bets")} WHERE user_id = $1 AND COALESCE(wallet, 'demo') = $2 AND free_bet_id IS NULL AND status NOT IN ('void', 'edited') AND group_id IS NULL AND created_at > $3)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(amount), 0) FROM ${tableName("group_shares")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
        + (SELECT COALESCE(SUM(stake), 0) FROM ${tableName("virtual_bets")} WHERE user_id = $1 AND wallet = $2 AND created_at > $3)
        + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake), 0) FROM ${tableName("crash_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
        + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake), 0) FROM ${tableName("jet_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
@@ -179,7 +180,8 @@ export async function rgBetBlock(userId: string, mode: "real" | "demo", stake: n
     // Money put on bets in the last 7 days, less what those bets have paid back. Open bets count as at risk.
     const r = await sql<{ n: number }>(
       `SELECT (
-         (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("bets")} WHERE user_id = $1 AND COALESCE(wallet, 'demo') = $2 AND free_bet_id IS NULL AND created_at > $3)
+         (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("bets")} WHERE user_id = $1 AND COALESCE(wallet, 'demo') = $2 AND free_bet_id IS NULL AND group_id IS NULL AND created_at > $3)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(amount), 0) FROM ${tableName("group_shares")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
        + (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("virtual_bets")} WHERE user_id = $1 AND wallet = $2 AND created_at > $3)
        + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("crash_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
        + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("jet_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)

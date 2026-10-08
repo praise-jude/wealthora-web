@@ -5,9 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FaBolt, FaGift, FaXmark } from "react-icons/fa6";
 import { createBookingAction, loadBookingAction, placeBetAction, type BetState } from "@/app/actions/bets";
+import { createGroupAction } from "@/app/actions/together";
 import { FavStar } from "@/components/dashboard/SocialButtons";
 import { cn } from "@/components/ui/cn";
-import { BOOST_MIN_ODDS, BOOST_TABLE, BOOST_TOP_PCT, boostBps, combinedOdds, FLEX_RULES, SYSTEM_MAX_LEGS, SYSTEM_MIN_LEGS, systemLines, featuredMarkets, formatOdds, K, marketLabel, marketsIn, MAX_LEGS, outcomesOf, pickLabel, potentialFor, type BetLimits } from "@/lib/betting";
+import { BOOST_MIN_ODDS, BOOST_TABLE, BOOST_TOP_PCT, boostBps, combinedOdds, FLEX_RULES, insuranceFee, SYSTEM_MAX_LEGS, SYSTEM_MIN_LEGS, systemLines, featuredMarkets, formatOdds, K, marketLabel, marketsIn, MAX_LEGS, outcomesOf, pickLabel, potentialFor, type BetLimits } from "@/lib/betting";
 import { formatMoney } from "@/lib/format";
 import { fill, memberDict, type MDict } from "@/lib/i18n/member";
 
@@ -74,6 +75,12 @@ export function Sportsbook({
   const [favOnly, setFavOnly] = useState(false);
   /** Bet type: "acca" (normal), "cut1".."cut3" (Flexi Cut) or "sys2".."sys7" (system bet, combinations of that many picks). */
   const [betType, setBetType] = useState("acca");
+  /** The booking code the slip was loaded from (a tipster's code earns them a share if the bet wins). */
+  const [fromCode, setFromCode] = useState("");
+  /** The member chose to buy insurance on this accumulator. */
+  const [insure, setInsure] = useState(false);
+  /** Group ticket form: open, and its fields. */
+  const [group, setGroup] = useState<{ open: boolean; title: string; target: string; share: string; error?: string; busy?: boolean }>({ open: false, title: "", target: "5000", share: "1000" });
   const favTeams = new Set(favourites?.teams ?? []);
   const favLeagues = new Set(favourites?.leagues ?? []);
   const q = query.trim().toLowerCase();
@@ -127,7 +134,11 @@ export function Sportsbook({
   const qualifying = odds.filter((o) => o >= BOOST_MIN_ODDS).length;
   const nextStep = boost && !freeBet && !cut && !sysK ? BOOST_TABLE.find(([n]) => n > qualifying) : undefined;
   const nextBoost = nextStep && boostTop > 0 ? ([nextStep[0], Math.floor((nextStep[1] * boostTop) / BOOST_TOP_PCT)] as const) : undefined;
-  const insuredFor = insurance && !freeBet && !forCustomer && !cut && !sysK && legs.length >= insurance.minLegs && odds.every((o) => o >= 120) ? Math.min(stakeKobo, insurance.cap) : 0;
+  // Insurance the member can buy: plain accumulators of 3+ picks with their own money, when no promotion already insures them.
+  const promoInsured = insurance && !freeBet && !forCustomer && !cut && !sysK && legs.length >= insurance.minLegs && odds.every((o) => o >= 120);
+  const fee = real && !promoInsured && !freeBet && !forCustomer && !editing && !cut && !sysK && stakeKobo > 0 ? insuranceFee(stakeKobo, odds) : null;
+  const buying = insure && fee !== null;
+  const insuredFor = buying ? stakeKobo : insurance && !freeBet && !forCustomer && !cut && !sysK && legs.length >= insurance.minLegs && odds.every((o) => o >= 120) ? Math.min(stakeKobo, insurance.cap) : 0;
 
   function toggle(fixtureId: string, key: string) {
     setResult(undefined);
@@ -149,6 +160,8 @@ export function Sportsbook({
     if (editing) form.set("edit", editing.betId);
     if (cut) form.set("cut", String(cut));
     if (sysK) form.set("system", String(sysK));
+    if (buying) form.set("insure", "1");
+    if (fromCode) form.set("from", fromCode);
     start(async () => {
       const r = await placeBetAction(undefined, form);
       setResult(r);
@@ -157,6 +170,8 @@ export function Sportsbook({
         setFreeBetId("");
         setBooking(null);
         setEditing(null);
+        setInsure(false);
+        setFromCode("");
       }
       router.refresh();
     });
@@ -170,6 +185,7 @@ export function Sportsbook({
     setBookingBusy(false);
     if (r?.picks) {
       setPicked(r.picks);
+      setFromCode(c);
       setResult(undefined);
       setBooking({ note: r.dropped ? fill(t.loadedDropped, { n: r.dropped }) : t.loaded });
     } else setBooking({ error: r?.error ?? t.notFound });
@@ -508,7 +524,15 @@ export function Sportsbook({
               </div>
             </dl>
 
-            {insuredFor > 0 && (
+            {fee !== null && (
+              <label className="flex items-start gap-2 rounded-md border border-line px-3 py-2 text-xs leading-relaxed">
+                <input type="checkbox" checked={insure} onChange={(e) => setInsure(e.target.checked)} className="mt-0.5 size-4 accent-orange" />
+                <span>
+                  <strong>Insure this bet for {money(fee)}</strong>: if only one pick loses, you get your {money(stakeKobo)} stake back in cash. Paid on top of the stake.
+                </span>
+              </label>
+            )}
+            {insuredFor > 0 && !buying && (
               <p className="m-0 rounded-md bg-success-tint px-3 py-2 text-xs leading-relaxed text-success">
                 {fill(t.insurance, { amount: money(insuredFor) })}
               </p>
@@ -529,7 +553,8 @@ export function Sportsbook({
               </p>
             )}
 
-            <button type="button" disabled={pending || !stakeOk || tooBig || freeOddsShort || legs.length > MAX_LEGS || (forCustomer && customer.trim().length > 0 && customer.trim().length < 5)} onClick={submit} className="h-11 rounded-lg bg-orange px-6 text-sm font-bold text-white hover:bg-blue disabled:opacity-60">
+            {buying && <span className="text-xs text-muted">Total to pay: {money(stakeKobo + fee!)} (stake + insurance)</span>}
+            <button type="button" disabled={pending || !stakeOk || (buying && stakeKobo + fee! > balance) || tooBig || freeOddsShort || legs.length > MAX_LEGS || (forCustomer && customer.trim().length > 0 && customer.trim().length < 5)} onClick={submit} className="h-11 rounded-lg bg-orange px-6 text-sm font-bold text-white hover:bg-blue disabled:opacity-60">
               {pending ? t.placing : editing ? t.save : freeBet ? t.placeFree : forCustomer ? (customer.trim() ? "Place bet for customer" : "Place cash ticket") : t.place}
             </button>
             {/* The answer also shows here, next to the button: the message at the top of the slip can be scrolled out of view. */}
@@ -610,6 +635,50 @@ export function Sportsbook({
             </>
           )}
         </div>
+
+        {real && !forCustomer && !editing && legs.length > 0 && legs.length <= MAX_LEGS && !legs.some((l) => l.live) && (
+          <div className="flex flex-col gap-2 border-t border-line pt-3">
+            {!group.open ? (
+              <button type="button" onClick={() => setGroup((g) => ({ ...g, open: true }))} className={cn(small, "h-9 w-fit")}>
+                👥 Bet with friends: start a group ticket
+              </button>
+            ) : (
+              <div className="flex flex-col gap-2 rounded-md bg-field p-3">
+                <span className="text-xs font-semibold">Group ticket: friends chip in, winnings are shared by what each paid.</span>
+                <input value={group.title} onChange={(e) => setGroup((g) => ({ ...g, title: e.target.value }))} maxLength={60} placeholder="Name, e.g. Office weekend acca" className="h-9 rounded-md border border-line bg-card px-3 text-sm text-ink focus:border-orange focus:outline-none" />
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="flex flex-col gap-1 text-[11px] font-semibold">
+                    Pool target (₦)
+                    <input value={group.target} onChange={(e) => setGroup((g) => ({ ...g, target: e.target.value }))} inputMode="decimal" className="h-9 rounded-md border border-line bg-card px-3 text-sm font-normal text-ink focus:border-orange focus:outline-none" />
+                  </label>
+                  <label className="flex flex-col gap-1 text-[11px] font-semibold">
+                    Your share (₦)
+                    <input value={group.share} onChange={(e) => setGroup((g) => ({ ...g, share: e.target.value }))} inputMode="decimal" className="h-9 rounded-md border border-line bg-card px-3 text-sm font-normal text-ink focus:border-orange focus:outline-none" />
+                  </label>
+                </div>
+                {group.error && <span className="text-xs text-danger">{group.error}</span>}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={group.busy}
+                    onClick={async () => {
+                      setGroup((g) => ({ ...g, busy: true, error: undefined }));
+                      const r = await createGroupAction(legs.map((l) => l.selectionId), group.title, group.target, group.share);
+                      if (r?.code) router.push(`/dashboard/group/${r.code}`);
+                      else setGroup((g) => ({ ...g, busy: false, error: r?.error ?? "Couldn't start the group ticket." }));
+                    }}
+                    className="h-9 rounded-md bg-orange px-4 text-xs font-bold text-white hover:bg-blue disabled:opacity-60"
+                  >
+                    {group.busy ? "Starting…" : "Start and pay my share"}
+                  </button>
+                  <button type="button" onClick={() => setGroup((g) => ({ ...g, open: false }))} className={small}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {forCustomer ? (
           <p className="m-0 border-t border-line pt-3 text-xs leading-relaxed text-muted">

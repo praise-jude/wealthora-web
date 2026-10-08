@@ -21,6 +21,8 @@ export const tables: Record<string, TableDef> = {
     columns: [s("email", 254, true), s("name", 200, true), s("password_hash", 300, true), s("role", 30, true), s("referral_code", 40, true), s("referred_by", 40), s("currency", 3), s("phone", 20), b("disabled"), d("created_at", true),
       // Two-step login (authenticator app). totp_secret is stored encrypted when SECRETS_KEY is set; totp_codes = hashed one-time recovery codes.
       s("totp_secret", 200), b("totp_on"), i("totp_last"), s("totp_codes", 700),
+      // chat_muted: an admin stopped this member posting in match chat.
+      b("chat_muted"),
       // Agents earn a share (basis points) of the net revenue from the members they referred.
       // agent_sales_bps: commission on the stakes of bets the agent places at their own counter. registered_by: the agent who opened this account for a customer.
       b("agent"), i("agent_bps"), i("agent_sales_bps"), s("registered_by", 40),
@@ -160,6 +162,9 @@ export const tables: Record<string, TableDef> = {
       // cut: Flexi Cut (wins with up to this many losing picks). system_k: system bet, every combination of this many picks is a line.
       // special_id: placed on an admin's boosted combo (tips row) at its boosted price (held in builder_odds).
       i("cut"), i("system_k"), s("special_id", 40),
+      // group_id: a group ticket (the stake came from several members, winnings are split by share). insure_fee: insurance the member
+      // bought (stake back in cash if exactly one pick loses). copied_from / copy_bps: copied from a tipster, who earns copy_bps of the profit.
+      s("group_id", 40), i("insure_fee"), s("copied_from", 40), i("copy_bps"),
       // insured: what acca insurance pays back if exactly one pick loses (0/null = not insured).
       // part_bps: share of the bet still running after partial cash-outs (null = all of it); cashed_part: paid out so far by them.
       // auto_cashout: cash the rest out automatically once the offer reaches this (kobo). status "edited": replaced by an edited bet.
@@ -283,6 +288,22 @@ export const tables: Record<string, TableDef> = {
     columns: [s("user_id", 40, true), i("board", true), t("picks", true), t("results", true), i("stake", true), i("odds", true), i("potential", true), s("status", 10, true), i("payout", true), s("ref", 40, true), d("created_at", true)],
     indexes: [k("user_id"), k("created_at"), u("ref")],
   },
+  // Group tickets: friends pay shares into one bet slip (picks = JSON selection ids). status: open, placed, won, lost, refunded, cancelled.
+  group_tickets: {
+    columns: [s("owner_id", 40, true), s("code", 10, true), s("title", 60, true), t("picks", true), i("target", true), i("pool", true), s("status", 10, true), s("bet_id", 40), s("bet_ref", 40), d("deadline", true), d("created_at", true)],
+    indexes: [u("code"), k("owner_id"), k("status"), k("deadline")],
+  },
+  // A member's share of a group ticket. Row id = "gs" + ticket id + user id (one share per member).
+  group_shares: { columns: [s("ticket_id", 40, true), s("user_id", 40, true), i("amount", true), d("created_at", true)], indexes: [k("ticket_id"), k("user_id"), k("created_at")] },
+  // Win & Save and win targets, one row per member (row id = user id). pct: share of each win moved to the "savings" wallet;
+  // swept_at: wins up to this time are done. target / wd_*: request a withdrawal of wd_amount to wd_dest when the wallet reaches target.
+  save_plans: { columns: [i("pct", true), d("locked_until"), d("swept_at", true), i("target"), i("wd_amount"), s("wd_dest", 300), s("wd_label", 80), d("updated_at", true)], indexes: [] },
+  // Ask Wealthora (AI assistant) questions and answers, also used for the daily question limit.
+  ai_chats: { columns: [s("user_id", 40, true), t("question", true), t("answer", true), d("created_at", true)], indexes: [k("user_id"), k("created_at")] },
+  // Betting by WhatsApp: a bet waiting for its PIN, per phone number (row id = phone). state = JSON { code, stake, at } or "".
+  chat_sessions: { columns: [t("state"), d("updated_at", true)], indexes: [] },
+  // Watch-party chat on a match page. hidden: removed by an admin.
+  match_chat: { columns: [s("fixture_id", 40, true), s("user_id", 40, true), s("name", 40, true), s("text", 300, true), b("hidden"), d("created_at", true)], indexes: [k("fixture_id"), k("user_id"), k("created_at")] },
   // Daily login rewards: row id = "lr" + user id + YYYYMMDD (once a day). step = day 1–7 of the streak; reward = free bet (kobo).
   login_rewards: { columns: [s("user_id", 40, true), s("day", 10, true), i("step", true), i("reward", true), d("created_at", true)], indexes: [k("user_id"), k("day")] },
   // Live Wheel bets: a value (2/4/6/12/24) on one 2-minute spin. Real money only.

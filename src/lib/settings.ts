@@ -40,7 +40,9 @@ export type NumberKey =
   | "loginRewardBase"
   | "accaBoostTop"
   | "giftMax"
-  | "giftDaily";
+  | "giftDaily"
+  | "tipsterShareBps"
+  | "aiDailyQuestions";
 
 export type Settings = Record<NumberKey, number> & {
   signupsOpen: boolean;
@@ -113,6 +115,8 @@ export const SETTING_DEFS: SettingDef[] = [
   { key: "sportsThird", group: "Promotions", label: "Weekly sports prize race: 3rd prize", help: "Paid to the third-highest winning odds.", unit: "₦", min: 0, max: 100_000_000 },
   { key: "referralGamesPct", group: "Promotions", label: "Referral share of friends' games (100 = 1%)", help: "Each Monday, members earn this share of what the friends they referred staked in the games the week before, paid into their wallet. 50 = 0.5%. 0 switches it off.", unit: "count", min: 0, max: 500 },
   { key: "accaBoostTop", group: "Promotions", label: "Acca boost: boost for 20 picks", help: "Extra winnings on accumulators grow with the number of picks (each at odds of 1.20 or more), from 5 picks up to 20. This is the boost at 20 picks; every step scales with it. 200% gives 5% at 5 picks, 25% at 10, 75% at 15 and 200% at 20. Paid on the winnings, never the stake.", unit: "%", min: 0, max: 1000 },
+  { key: "tipsterShareBps", group: "Promotions", label: "Tipster share of copied wins (100 = 1%)", help: "When a member copies a public tipster's bet (from the tipster's page or their booking code) and wins, the tipster earns this share of the profit, paid by the site into their wallet. 100 = 1%. 0 switches it off.", unit: "count", min: 0, max: 1000 },
+  { key: "aiDailyQuestions", group: "Promotions", label: "Ask Wealthora: questions per member per day", help: "How many questions each member can ask the AI betting assistant in 24 hours (each costs a little on your Claude API bill). Needs ANTHROPIC_API_KEY in Vercel. 0 switches the assistant off.", unit: "count", min: 0, max: 200 },
   { key: "giftMax", group: "Promotions", label: "Gift a free bet: most per gift", help: "Members can send a friend a free bet paid from their own wallet. This is the most one gift can be. 0 switches gifting off.", unit: "₦", min: 0, max: 1_000_000 },
   { key: "giftDaily", group: "Promotions", label: "Gift a free bet: most a member can send in 24 hours", help: "Caps how much one member can gift in a day.", unit: "₦", min: 0, max: 10_000_000 },
   { key: "insuranceCap", group: "Promotions", label: "Acca insurance: most paid back", help: "If exactly one pick loses, the stake comes back as a free bet, up to this amount.", unit: "₦", min: 0, max: 10_000_000 },

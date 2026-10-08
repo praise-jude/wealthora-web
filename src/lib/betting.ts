@@ -473,3 +473,19 @@ export const insuredAmount = (stake: number, odds: number[], ins: Insurance | nu
 
 /** Cash out shares on offer: a quarter, half, three quarters or all of what is left of a bet (basis points). */
 export const CASHOUT_PORTIONS = [2500, 5000, 7500, 10000] as const;
+
+// ---------- Bought insurance ----------
+/**
+ * Insurance a member can buy on any accumulator of 3+ picks: if exactly one pick loses (and the rest win), the stake comes back in
+ * cash. The fee is the chance of exactly one pick losing (read from the odds) times the stake, plus 25%, rounded up to the naira.
+ * Not offered when it would cost more than half the stake.
+ */
+export const INSURE_MIN_LEGS = 3;
+export function insuranceFee(stake: number, odds: number[]): number | null {
+  if (odds.length < INSURE_MIN_LEGS || stake <= 0) return null;
+  const p = odds.map((o) => Math.min(1, 100 / o));
+  let one = 0;
+  for (let i = 0; i < p.length; i++) one += (1 - p[i]!) * p.reduce((acc, v, j) => (j === i ? acc : acc * v), 1);
+  const fee = Math.ceil((stake * one * 1.25) / 100) * 100;
+  return fee > 0 && fee <= stake / 2 ? fee : null;
+}

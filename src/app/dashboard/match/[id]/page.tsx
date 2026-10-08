@@ -17,6 +17,9 @@ import { betLimits, getSettings } from "@/server/settings";
 import type { FixtureRow, SelectionRow } from "@/server/betting";
 import { isLiveStatus, matchInfo } from "@/server/matchinfo";
 import { playerSrc } from "@/lib/stream";
+import { MatchChat } from "@/components/dashboard/MatchChat";
+import { chatMessages } from "@/server/matchchat";
+import { can } from "@/server/rbac";
 import { site } from "@/lib/site";
 import { sql } from "@/server/sql";
 import { tableName } from "@/server/appwrite";
@@ -56,6 +59,7 @@ export default async function MatchPage({ params }: PageProps<"/dashboard/match/
   const canWatch = f.stream_url
     ? Number((await sql<{ n: number }>(`SELECT COUNT(*)::bigint AS n FROM ${tableName("ledger_entries")} WHERE user_id = $1 AND kind IN ('deposit', 'crypto_deposit', 'agent_deposit') AND status = 'completed'`, [user.id])).rows[0]?.n ?? 0) > 0
     : false;
+  const chat = await chatMessages(f.$id, user.id).catch(() => []);
   const possession = info?.stats.find((x) => x.label === "Ball Possession");
   const homePossession = possession ? Number.parseInt(possession.home, 10) : NaN;
   const score = info?.score.home != null ? `${info.score.home} – ${info.score.away}` : f.status === "settled" ? `${f.home_score} – ${f.away_score}` : f.live_home != null ? `${f.live_home} – ${f.live_away}` : null;
@@ -106,6 +110,13 @@ export default async function MatchPage({ params }: PageProps<"/dashboard/match/
               </Link>
             </div>
           )}
+        </Card>
+      )}
+
+      {f.status !== "void" && (
+        <Card className="flex flex-col gap-3 p-5">
+          <CardTitle>💬 Watch party</CardTitle>
+          <MatchChat fixtureId={f.$id} initial={chat} isAdmin={can(user.role, "support.manage")} live={live || Boolean(f.stream_url)} />
         </Card>
       )}
 

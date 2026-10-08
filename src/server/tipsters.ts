@@ -87,7 +87,8 @@ export async function copyBet(viewerId: string, betId: string): Promise<{ ok: tr
   const tipster = bet ? await get<{ tipster: boolean | null }>("users", bet.user_id) : null;
   if (!bet || !tipster?.tipster) return { ok: false, error: "That bet can't be copied." };
   const legs = await listAll<LegRow>("bet_legs", [Q.equal("bet_id", betId)]);
-  const r = await createBooking(viewerId, legs.map((l) => l.selection_id));
+  // The code is saved under the tipster, so a bet placed from it earns the tipster their share (see placeBetAction).
+  const r = await createBooking(bet.user_id, legs.map((l) => l.selection_id), false);
   return r.ok ? r : { ok: false, error: "Some of those matches have started or closed, so the bet can't be copied now." };
 }
 

@@ -12,6 +12,7 @@ import { clientIp, isRateLimited, recordLoginAttempt, requireAdmin, requireUser 
 import { getSettings } from "@/server/settings";
 import { fundingBalance, kycOf } from "@/server/queries/dashboard";
 import { checkSecondFactor } from "@/server/twostep";
+import { sweepSavings } from "@/server/savings";
 
 const K = 100;
 
@@ -120,6 +121,8 @@ export type WithdrawRequestState = { error?: string; success?: string } | undefi
 /** User requests a withdrawal from the Funding wallet. Funds are held until an admin decides. */
 export async function requestWithdrawal(_prev: WithdrawRequestState, form: FormData): Promise<WithdrawRequestState> {
   const user = await requireUser();
+  // Win & Save puts its share of new winnings aside before anything can be withdrawn.
+  await sweepSavings(user.id).catch(() => 0);
   const amount = Math.round(Number(String(form.get("amount") ?? "").replace(/[,₦\s]/g, "")) * K) / K;
   const method = String(form.get("method") ?? "");
   const destination = String(form.get("destination") ?? "").replace(/\s/g, "");

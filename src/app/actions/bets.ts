@@ -11,6 +11,18 @@ import { betLimits, getSettings } from "@/server/settings";
 import { shareBet } from "@/server/shares";
 import { notifyFollowers } from "@/server/tipsters";
 
+/** A slip loaded from a public tipster's booking code, placed with only picks from that code: the tipster earns a share if it wins. */
+async function copiedFrom(code: string, picks: Pick[], bps: number): Promise<{ from: string; bps: number } | null> {
+  if (!bps || !/^[A-HJ-NP-Z2-9]{6}$/.test(code)) return null;
+  const { get } = await import("@/server/appwrite");
+  const row = await get<{ picks: string; created_by: string | null }>("bookings", code);
+  if (!row?.created_by) return null;
+  const tipster = await get<{ tipster: boolean | null }>("users", row.created_by);
+  if (!tipster?.tipster) return null;
+  const inCode = new Set(JSON.parse(row.picks) as string[]);
+  return picks.length > 0 && picks.every((p) => inCode.has(p.selectionId)) ? { from: row.created_by, bps } : null;
+}
+
 export type BetState = { error?: string; success?: string; oddsChanged?: boolean; ref?: string } | undefined;
 
 const refresh = () => {
@@ -77,6 +89,8 @@ export async function placeBetAction(_prev: BetState, form: FormData): Promise<B
     insurance: cfg.accaInsurance ? { minLegs: cfg.insuranceMinLegs, minOdds: 120, cap: cfg.insuranceCap * K } : null,
     replaceBetId: customer || cashTicket ? null : editId || null,
     boostTop: cfg.accaBoostTop,
+    buyInsurance: !customer && !cashTicket && form.get("insure") === "1",
+    copied: customer || cashTicket ? null : await copiedFrom(String(form.get("from") ?? ""), picks, cfg.tipsterShareBps),
     // Bet type from the slip: Flexi Cut (cut 1–3) or a system bet (combinations of k picks).
     cut: customer || cashTicket ? null : Number(form.get("cut") ?? 0) || null,
     system: customer || cashTicket ? null : Number(form.get("system") ?? 0) || null,

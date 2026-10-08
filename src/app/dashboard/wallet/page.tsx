@@ -18,6 +18,8 @@ import { activeCurrencies, listMyBankDeposits } from "@/server/queries/bank";
 import { listMyCardPayments } from "@/server/queries/cards";
 import { activeAssetIds } from "@/server/queries/cryptoWallets";
 import { listMyCryptoDeposits, memoFor } from "@/server/queries/deposits";
+import { savingsRules } from "@/server/settings";
+import { sweepSavings } from "@/server/savings";
 
 
 export const metadata: Metadata = { title: "Wallet" };
@@ -28,6 +30,8 @@ const wLabel: Record<string, string> = { pending_review: "Under review", awaitin
 export default async function WalletPage({ searchParams }: PageProps<"/dashboard/wallet">) {
   const { reference } = await searchParams;
   const user = await requireUser();
+  // Win & Save and the win target act on new winnings first.
+  await sweepSavings(user.id, await savingsRules()).catch(() => 0);
   const d = await getDashboardData(user);
   const kyc = await kycOf(user.id);
   const { rows: withdrawals } = await list<{ ref: string; amount: number; method: string; status: string; reason: string | null; payout_ref: string | null; created_at: string }>("withdrawals", [Q.equal("user_id", user.id), Q.desc("created_at"), Q.limit(20)]);

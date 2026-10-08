@@ -1,0 +1,136 @@
+/**
+ * "Ask Wealthora": a betting assistant members can ask in English, Pidgin, Yorùbá, Hausa or Igbo. It sees the matches open for
+ * betting (with odds) and the member's own recent results, explains odds and markets, and can suggest picks, which the member
+ * loads into their slip with one tap (the member always decides and places the bet). It never promises wins, and it steers members
+ * who are chasing losses towards a break and their limits. Uses the Claude API (ANTHROPIC_API_KEY); members get a daily number of
+ * questions (Admin → Settings).
+ *
+ * Plain TypeScript with explicit .ts imports so it also runs from Node scripts and tests.
+ */
+import { create, list, newId, nowIso, Q, tableName } from "./appwrite.ts";
+import { createBooking, listOpenFixtures } from "./betting.ts";
+import { getRg } from "./rg.ts";
+import { sql } from "./sql.ts";
+import { formatOdds, pickLabel } from "../lib/betting.ts";
+
+const MODEL = process.env.ASSISTANT_MODEL || "claude-haiku-4-5-20251001";
+export const assistantReady = () => Boolean(process.env.ANTHROPIC_API_KEY);
+const LANG_NAME: Record<string, string> = { en: "English", pcm: "Nigerian Pidgin", yo: "Yorùbá", ha: "Hausa", ig: "Igbo" };
+/** Markets shown to the assistant, in this order (keeps the prompt short). */
+const MARKETS: [string, string[]][] = [["1x2", ["home", "draw", "away"]], ["ou25", ["over", "under"]], ["btts", ["yes", "no"]], ["dc", ["1x", "x2", "12"]], ["ml", ["home", "away"]]];
+
+export type AssistantReply = { ok: true; reply: string; code: string | null; picks: string[]; left: number } | { ok: false; error: string };
+export type ChatLine = { q: string; a: string; at: string };
+
+export async function questionsToday(userId: string): Promise<number> {
+  const r = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("ai_chats")} WHERE user_id = $1 AND created_at > $2`, [userId, new Date(Date.now() - 86_400_000).toISOString()]);
+  return Number(r.rows[0]?.n ?? 0);
+}
+
+export async function chatHistory(userId: string, limit = 10): Promise<ChatLine[]> {
+  const { rows } = await list<{ question: string; answer: string; created_at: string }>("ai_chats", [Q.equal("user_id", userId), Q.desc("created_at"), Q.limit(limit)]);
+  return rows.reverse().map((r) => ({ q: r.question, a: r.answer, at: r.created_at }));
+}
+
+/** The member's real-money stakes and returns over the last 7 days (to notice chasing). */
+async function recentForm(userId: string): Promise<{ staked: number; returned: number; bets: number }> {
+  const r = await sql<{ staked: number; returned: number; bets: number }>(
+    `SELECT COALESCE(SUM(stake), 0)::bigint AS staked, COALESCE(SUM(COALESCE(payout, 0)), 0)::bigint AS returned, COUNT(*)::int AS bets
+       FROM ${tableName("bets")} WHERE user_id = $1 AND wallet = 'real' AND status <> 'edited' AND created_at > $2`,
+    [userId, new Date(Date.now() - 7 * 86_400_000).toISOString()],
+  );
+  const x = r.rows[0];
+  return { staked: Number(x?.staked ?? 0), returned: Number(x?.returned ?? 0), bets: Number(x?.bets ?? 0) };
+}
+
+export async function askAssistant(userId: string, firstName: string, question: string, lang: string, dailyLimit: number): Promise<AssistantReply> {
+  if (!assistantReady()) return { ok: false, error: "The assistant isn't switched on yet." };
+  const q = question.trim().replace(/\s+/g, " ").slice(0, 500);
+  if (q.length < 2) return { ok: false, error: "Type a question." };
+  const used = await questionsToday(userId);
+  if (used >= dailyLimit) return { ok: false, error: `You've asked ${dailyLimit} questions today. Ask again tomorrow.` };
+  const rg = await getRg(userId);
+
+  // The open pre-match fixtures, numbered, with the main prices. Picks come back as "number:market:outcome".
+  const fixtures = (await listOpenFixtures()).filter((f) => !f.live).slice(0, 60);
+  const lines = fixtures.map((f, i) => {
+    const prices = MARKETS.flatMap(([m, outs]) => outs.filter((o) => f.prices[`${m}:${o}`]?.status === "open").map((o) => `${m}:${o}=${formatOdds(f.prices[`${m}:${o}`]!.odds)}`));
+    return `${i + 1}. ${f.home} v ${f.away} (${f.sport}, ${f.league}, ${new Date(f.startsAt).toLocaleString("en-GB", { timeZone: "Africa/Lagos", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}) ${prices.join(" ")}`;
+  });
+  const form = await recentForm(userId);
+  const history = await chatHistory(userId, 4);
+
+  const system = [
+    `You are "Ask Wealthora", the betting assistant of Wealthora Bet, a licensed Nigerian sportsbook. You are talking to ${firstName || "a member"}.`,
+    `Always answer in ${LANG_NAME[lang] ?? "English"} (if they write in another language, answer in theirs). Be friendly, short (under 120 words) and plain.`,
+    "You can explain odds, markets and bet types (Single, Accumulator, Flexi Cut, System, Bet Builder, cash out, booking codes, group tickets, Win & Save), and suggest picks from the list of matches below.",
+    "Rules you must follow:",
+    "- Never promise or imply a win, a 'sure' or 'banker' bet, or fixed matches. Say picks are opinions based on the odds; any bet can lose.",
+    "- Only suggest picks from the list below, at most 8 picks. Prefer fewer picks: explain that every extra pick makes an accumulator less likely to win.",
+    "- Never encourage borrowing, chasing losses or staking more to win money back. If the member seems upset, is chasing, or has lost a lot recently, gently suggest a break and the Safer Gambling page (deposit and loss limits, time out).",
+    "- Never ask for passwords, PINs or card details. Don't discuss anything unrelated to betting on this site; politely steer back.",
+    `- The member is ${rg.excluded ? "ON A BREAK FROM BETTING: do not suggest any picks; kindly remind them their break is active." : "allowed to bet."}`,
+    `Member's last 7 days (real money): ${form.bets} bets, staked ₦${(form.staked / 100).toLocaleString("en-US")}, returned ₦${(form.returned / 100).toLocaleString("en-US")}.`,
+    'Reply with JSON only, no other text: {"reply": "<your answer>", "picks": ["<match number>:<market>:<outcome>", ...]}. Use "picks": [] when not suggesting picks.',
+    "Markets: 1x2 (home/draw/away), ou25 (over/under 2.5 goals), btts (yes/no both teams score), dc (1x/x2/12 double chance), ml (home/away winner).",
+    "",
+    "Matches open for betting (Nigeria time):",
+    lines.length ? lines.join("\n") : "(none right now)",
+  ].join("\n");
+
+  const messages = [
+    ...history.flatMap((h) => [{ role: "user", content: h.q }, { role: "assistant", content: JSON.stringify({ reply: h.a, picks: [] }) }]),
+    { role: "user", content: q },
+  ];
+  let text = "";
+  try {
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": process.env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify({ model: MODEL, max_tokens: 700, system, messages }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    const data = (await res.json()) as { content?: { type: string; text?: string }[]; error?: { message?: string } };
+    if (!res.ok) {
+      console.error("[assistant] API error", res.status, data.error?.message);
+      return { ok: false, error: "The assistant is busy. Please try again in a minute." };
+    }
+    text = data.content?.find((c) => c.type === "text")?.text ?? "";
+  } catch (e) {
+    console.error("[assistant] request failed", e);
+    return { ok: false, error: "The assistant is busy. Please try again in a minute." };
+  }
+
+  let reply = text.trim();
+  let raw: string[] = [];
+  const json = /\{[\s\S]*\}/.exec(text)?.[0];
+  if (json) {
+    try {
+      const parsed = JSON.parse(json) as { reply?: unknown; picks?: unknown };
+      if (typeof parsed.reply === "string") reply = parsed.reply.trim();
+      if (Array.isArray(parsed.picks)) raw = parsed.picks.filter((p): p is string => typeof p === "string").slice(0, 8);
+    } catch {
+      /* keep the plain text */
+    }
+  }
+  if (!reply) reply = "Sorry, I couldn't answer that. Try asking another way.";
+
+  // Turn "number:market:outcome" into real selections (one per match, still open) and save them as a booking code.
+  const selIds: string[] = [];
+  const labels: string[] = [];
+  const seen = new Set<number>();
+  if (!rg.excluded) {
+    for (const p of raw) {
+      const [n, m, o] = p.split(":");
+      const f = fixtures[Number(n) - 1];
+      const price = f?.prices[`${m}:${o}`];
+      if (!f || !price || price.status !== "open" || seen.has(Number(n))) continue;
+      seen.add(Number(n));
+      selIds.push(price.id);
+      labels.push(`${f.home} v ${f.away}: ${pickLabel(m!, o!, f.home, f.away, f.sport)} @ ${formatOdds(price.odds)}`);
+    }
+  }
+  const booking = selIds.length ? await createBooking(userId, selIds).catch(() => null) : null;
+  await create("ai_chats", newId(), { user_id: userId, question: q, answer: reply.slice(0, 4000), created_at: nowIso() });
+  return { ok: true, reply, code: booking && booking.ok ? booking.code : null, picks: labels, left: Math.max(0, dailyLimit - used - 1) };
+}

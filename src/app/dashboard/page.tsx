@@ -24,6 +24,8 @@ import { getSettings } from "@/server/settings";
 import { getDashboardData } from "@/server/queries/dashboard";
 import { getLang } from "@/server/lang";
 import { fill, memberDict } from "@/lib/i18n/member";
+import { savingsRules } from "@/server/settings";
+import { sweepSavings } from "@/server/savings";
 
 const txIcons: Record<TxKind, ReactNode> = {
   deposit: <FaArrowDown />,
@@ -46,6 +48,8 @@ const txStatusColor: Record<TxStatus, string> = {
 
 export default async function DashboardPage() {
   const user = await requireUser();
+  // Win & Save and the win target act on new winnings first.
+  await sweepSavings(user.id, await savingsRules()).catch(() => 0);
   // Counts towards the streak mission.
   await markVisit(user.id).catch(() => {});
   const cfg = await getSettings();
@@ -67,6 +71,20 @@ export default async function DashboardPage() {
       <RgNotice until={rg.excludeUntil} kind={rg.excludeKind} />
       <InstallApp />
       {cal && !rg.excluded && <LoginCalendarCard cal={cal} />}
+      {real && (
+        <section aria-label="New on Wealthora" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-3">
+          {[
+            ["/dashboard/group", "👥 Group tickets", "Bet with friends, share the winnings automatically."],
+            ["/dashboard/savings", "🐷 Win & Save", "Lock a share of every win. Set a win target."],
+            ["/dashboard/assistant", "🤖 Ask Wealthora", "Your betting assistant, in your language."],
+          ].map(([href, title, body]) => (
+            <Link key={href} href={href!} prefetch={false} className="flex flex-col gap-0.5 rounded-lg border border-line bg-card px-4 py-3 text-ink no-underline hover:border-orange">
+              <span className="text-sm font-bold">{title}</span>
+              <span className="text-xs text-muted">{body}</span>
+            </Link>
+          ))}
+        </section>
+      )}
       {freeReady.length > 0 && !rg.excluded && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success/30 bg-success-tint px-5 py-4">
           <div className="flex items-center gap-3">

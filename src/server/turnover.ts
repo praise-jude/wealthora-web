@@ -10,7 +10,8 @@ import { sql } from "./sql.ts";
 
 /** Ledger kinds that are money paid in, and money staked (stakes are negative amounts). */
 export const DEPOSIT_KINDS = ["deposit", "crypto_deposit", "agent_deposit"];
-export const STAKE_KINDS = ["bet_stake", "vbet_stake", "crash_stake", "game_stake", "jackpot_entry"];
+// group_refund is a positive amount, so a refunded group share takes back what it counted as staked.
+export const STAKE_KINDS = ["bet_stake", "vbet_stake", "crash_stake", "game_stake", "jackpot_entry", "group_stake", "group_refund"];
 const WINDOW_DAYS = 60;
 
 export async function turnover(userId: string, now = Date.now()): Promise<{ deposits: number; staked: number }> {

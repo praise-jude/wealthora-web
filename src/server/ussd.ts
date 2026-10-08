@@ -31,6 +31,16 @@ async function tooManyTries(phone: string): Promise<boolean> {
   const r = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("login_attempts")} WHERE email = $1 AND success = false AND created_at > $2`, [`ussd:${phone}`, new Date(Date.now() - 86_400_000).toISOString()]);
   return Number(r.rows[0]?.n ?? 0) >= 5;
 }
+/** Check a member's betting PIN (shared by USSD and WhatsApp). Returns what is wrong, or null. Five wrong PINs lock it for the day. */
+export async function verifyPin(user: { ussd_pin: string | null }, phone: string, pin: string): Promise<string | null> {
+  if (!user.ussd_pin) return "Set a betting PIN first: sign in on the website, open Settings and choose a 4-digit PIN.";
+  if (await tooManyTries(phone)) return "Too many wrong PINs. Betting by phone is locked for today. Use the website or app instead.";
+  if (!verifyPassword(pin, user.ussd_pin)) {
+    await create("login_attempts", newId(), { email: `ussd:${phone}`, ip: null, success: false, created_at: nowIso() });
+    return "Wrong PIN.";
+  }
+  return null;
+}
 async function checkPin(user: { $id: string } & User, phone: string, pin: string): Promise<string | null> {
   if (!user.ussd_pin) return "END Set a USSD PIN first: sign in on the website, open Settings and choose a 4-digit PIN.";
   if (await tooManyTries(phone)) return "END Too many wrong PINs. USSD is locked for today. Use the website or app instead.";
@@ -42,7 +52,7 @@ async function checkPin(user: { $id: string } & User, phone: string, pin: string
 }
 
 /** The open picks of a booking code with their current odds (closed ones left out). */
-async function bookingPicks(code: string): Promise<{ selectionId: string; odds: number }[]> {
+export async function bookingPicks(code: string): Promise<{ selectionId: string; odds: number }[]> {
   const row = await get<{ picks: string }>("bookings", code);
   if (!row) return [];
   const ids = (JSON.parse(row.picks) as unknown[]).filter((x): x is string => typeof x === "string");

@@ -18,7 +18,7 @@ import { randomBytes } from "node:crypto";
 import { create, get, getMany, isConflict, list, listAll, newId, nowIso, op, Q, tableName, transact, update, withLock, type Op, type Row } from "./appwrite.ts";
 import { sql } from "./sql.ts";
 import {
-  betOutcome, boostBps, boostTopOf, cashOutValue, FLEX_RULES, SYSTEM_MAX_LEGS, SYSTEM_MIN_LEGS, systemLines, checkPrices, combinedOdds, DEFAULT_LIMITS, IN_PLAY_DELAY_MS, K, LIVE_WINDOW_MIN, mainMarket, MAX_LEGS, parseMarket, pickLabel, PLAY_GRANT, potentialFor,
+  betOutcome, boostBps, boostTopOf, insuranceFee, cashOutValue, FLEX_RULES, SYSTEM_MAX_LEGS, SYSTEM_MIN_LEGS, systemLines, checkPrices, combinedOdds, DEFAULT_LIMITS, IN_PLAY_DELAY_MS, K, LIVE_WINDOW_MIN, mainMarket, MAX_LEGS, parseMarket, pickLabel, PLAY_GRANT, potentialFor,
   insuredAmount, resolveOutcome, selectionId, type BetLimits, type HalfTime, type Insurance, type LegResult,
 } from "../lib/betting.ts";
 import { builderPrice } from "../lib/builder.ts";
@@ -45,6 +45,7 @@ export type BetRow = {
   /** An agent's cash ticket was paid out in cash at this time. */
   cash_paid_at?: string | null;
   cut?: number | null; system_k?: number | null; special_id?: string | null;
+  group_id?: string | null; insure_fee?: number | null; copied_from?: string | null; copy_bps?: number | null;
 };
 /** Share of a bet still running after partial cash-outs, in basis points. */
 const partOf = (bet: { part_bps?: number | null }) => bet.part_bps ?? 10_000;
@@ -99,7 +100,7 @@ const kindOf = (bet: Pick2<BetRow, "free_bet_id" | "boost_bps" | "builder_odds" 
 });
 type Pick2<T, K extends keyof T> = { [P in K]?: T[P] };
 /** Bets paid by their own rules (Flexi Cut, system, boosted combo, Bet Builder): no cash-out, editing or insurance. */
-const special = (b: Pick2<BetRow, "cut" | "system_k" | "builder_odds">) => Boolean(b.cut || b.system_k || b.builder_odds);
+const special = (b: Pick2<BetRow, "cut" | "system_k" | "builder_odds" | "group_id">) => Boolean(b.cut || b.system_k || b.builder_odds || b.group_id);
 
 /** Has the match kicked off? */
 const started = (f: { starts_at: string }, now = Date.now()) => new Date(f.starts_at).getTime() <= now;
@@ -149,6 +150,15 @@ export type PlaceOptions = {
   system?: number | null;
   /** A boosted combo from the admin (tips row): the slip must be exactly its picks, at its boosted price, up to its stake limit. */
   boosted?: { tipId: string; odds: number } | null;
+  /**
+   * Group ticket: the pool was already taken from the members' wallets (group_stake rows) and is placed under the organiser
+   * (userId). No stake is taken here; winnings are split between the members by their share when the bet settles.
+   */
+  group?: { id: string } | null;
+  /** The member buys insurance (fee on top of the stake): stake back in cash if exactly one pick loses. */
+  buyInsurance?: boolean;
+  /** Copied from a public tipster's booking code: the tipster earns `bps` of the profit if it wins. */
+  copied?: { from: string; bps: number } | null;
 };
 
 export async function placeBet(userId: string, picks: Pick[], stake: number, audit: AuditFn = noAudit, mode: BetMode = "demo", opts: PlaceOptions = {}): Promise<PlaceResult> {
@@ -215,6 +225,7 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
     const cut = opts.cut ? Math.floor(Number(opts.cut)) : 0;
     const sysK = opts.system ? Math.floor(Number(opts.system)) : 0;
     let specialId: string | null = null;
+    if (opts.group && (freeBetId || payer || opts.replaceBetId || opts.builder || cut || sysK || opts.boosted || opts.buyInsurance)) return { ok: false, error: "A group ticket is a plain single or accumulator." };
     if ((cut || sysK || opts.boosted) && (freeBetId || payer || opts.replaceBetId || opts.builder || (cut && sysK))) return { ok: false, error: "That kind of bet can't be combined with a free bet, an agent's counter, Bet Builder or editing." };
     if (cut) {
       const rule = FLEX_RULES.find((r) => r.cut === cut);
@@ -261,7 +272,8 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
     if (potential > limits.maxPayout) {
       return { ok: false, error: `This bet would pay more than the ${naira(limits.maxPayout)} limit. ${freeBet ? "Remove a pick." : "Lower your stake or remove a pick."}` };
     }
-    const blocked = await rgBetBlock(userId, mode, stake, Boolean(freeBet));
+    // A group ticket's members were checked against their own limits when they paid in.
+    const blocked = opts.group ? null : await rgBetBlock(userId, mode, stake, Boolean(freeBet));
     if (blocked) return { ok: false, error: blocked };
 
     // Edit Bet: the bet being replaced is checked here, inside the same lock, and cancelled in the same transaction.
@@ -280,11 +292,15 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
       }
       replaced = { bet: old, legs: oldLegs };
     }
-    if (!freeBet) {
-      const balance = (await betBalance(spender, mode)) + (replaced?.bet.stake ?? 0);
+    // Bought insurance: only on a plain accumulator with the member's own money, and not when a promotion already insures it.
+    const promoInsured = !freeBet && !payer && !builderOdds && !cut && !sysK && !opts.group ? insuredAmount(stake, odds, opts.insurance) : 0;
+    const insureFee = opts.buyInsurance && real && !promoInsured && !freeBet && !payer && !builderOdds && !cut && !sysK && !opts.group && !opts.replaceBetId ? insuranceFee(stake, odds) : null;
+    if (opts.buyInsurance && insureFee === null) return { ok: false, error: "Insurance can't be bought on this bet (it needs 3 or more picks, your own money, and isn't offered when it would cost more than half the stake)." };
+    if (!freeBet && !opts.group) {
+      const balance = (await betBalance(spender, mode)) + (replaced?.bet.stake ?? 0) - (insureFee ?? 0);
       if (balance < stake) return { ok: false, error: real ? `Your wallet balance is ${naira(balance)}, which is less than this stake. Add funds first.` : `Your demo balance is ${naira(balance)}, which is less than this stake.` };
     }
-    const insured = !freeBet && !payer && !builderOdds && !cut && !sysK ? insuredAmount(stake, odds, opts.insurance) : 0;
+    const insured = insureFee ? stake : promoInsured;
     if (real && (opts.liabilityCap ?? 0) > 0) {
       // A soft cap: it is checked just before the bet is written, so two members betting in the same instant can pass it together.
       const owed = await liabilityBySelection(ids);
@@ -309,7 +325,10 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
               : op.create("play_entries", `be${old.$id}`, { user_id: userId, amount: old.stake, kind: "refund", ref: `${old.ref}-E`, description: `Bet edited · ${old.ref} replaced by ${ref}`, created_at: at }),
           ]
         : []),
-      ...(freeBet
+      ...(insureFee ? [op.create("ledger_entries", `if${betId}`, { user_id: userId, wallet: "funding", amount: -insureFee, kind: "insurance_fee", status: "completed", ref: `${ref}-F`, description: `Insurance for ${ref}`, provider: null, created_at: at })] : []),
+      ...(opts.group
+        ? []
+        : freeBet
         ? [op.update("free_bets", freeBet.$id, { status: "used", bet_id: betId })]
         : [
             real
@@ -326,6 +345,7 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
         wallet: mode, user_id: userId, ref, stake, odds: cut || sysK ? Math.max(100, Math.floor((potential * 100) / stake)) : combinedOdds(odds), potential, legs: legs.length, status: "open", payout: null, settled_at: null, created_at: at,
         boost_bps: boost || null, free_bet_id: freeBet?.$id ?? null, placed_by: payer, insured: insured || null, builder_odds: builderOdds,
         cut: cut || null, system_k: sysK || null, special_id: specialId,
+        group_id: opts.group?.id ?? null, insure_fee: insureFee, copied_from: opts.copied && opts.copied.from !== userId && !opts.group ? opts.copied.from : null, copy_bps: opts.copied && opts.copied.from !== userId && !opts.group ? opts.copied.bps : null,
       }),
       ...legs.map((l) =>
         op.create("bet_legs", newId(), {
@@ -505,7 +525,8 @@ const newCode = () => Array.from(randomBytes(6), (b) => CODE_CHARS[b % CODE_CHAR
 export const BOOKING_RE = /^[A-HJ-NP-Z2-9]{6}$/;
 
 /** Save a set of picks under a short code anyone can load into their own slip. No money moves and no odds are locked. */
-export async function createBooking(userId: string, selectionIds: string[]): Promise<{ ok: true; code: string } | { ok: false; error: string }> {
+/** `dailyCap` false: no per-creator daily limit (codes the site makes on a member's behalf, e.g. copies of a tipster's bet). */
+export async function createBooking(userId: string, selectionIds: string[], dailyCap = true): Promise<{ ok: true; code: string } | { ok: false; error: string }> {
   const ids = [...new Set(selectionIds.map(String))];
   if (ids.length < 1 || ids.length > MAX_LEGS || ids.length !== selectionIds.length) return { ok: false, error: `A booking code holds 1 to ${MAX_LEGS} different picks.` };
   const sels = await getMany<SelectionRow>("selections", ids);
@@ -514,7 +535,7 @@ export async function createBooking(userId: string, selectionIds: string[]): Pro
   if (new Set([...sels.values()].map((s) => s.fixture_id)).size !== ids.length) return { ok: false, error: "You can only have one pick per match." };
   if ([...sels.values()].some((s) => s.status !== "open" || !fixtures.get(s.fixture_id) || !takingBets(fixtures.get(s.fixture_id)!))) return { ok: false, error: "Betting has closed on one of your picks. Remove it and try again." };
   const today = await sql<{ n: number }>(`SELECT COUNT(*)::bigint AS n FROM ${tableName("bookings")} WHERE created_by = $1 AND created_at > $2`, [userId, new Date(Date.now() - 86_400_000).toISOString()]);
-  if (Number(today.rows[0]?.n ?? 0) >= 50) return { ok: false, error: "You've made a lot of booking codes today. Please try again tomorrow." };
+  if (dailyCap && Number(today.rows[0]?.n ?? 0) >= 50) return { ok: false, error: "You've made a lot of booking codes today. Please try again tomorrow." };
   for (let attempt = 0; ; attempt++) {
     const code = newCode();
     try {
@@ -699,12 +720,44 @@ async function settleLeg(leg: Row<LegRow>, result: LegResult): Promise<"paid" | 
       const at = nowIso();
       ops.push(op.update("bets", leg.bet_id, { status: outcome.status, payout: outcome.payout + (bet.cashed_part ?? 0), settled_at: at }));
       const real = modeOf(bet) === "real";
-      if (insurancePay > 0) {
+      if (bet.group_id && outcome.status === "lost") ops.push(op.update("group_tickets", bet.group_id, { status: "lost" }));
+      if (insurancePay > 0 && bet.insure_fee && real) {
+        // Insurance the member bought: the stake back in cash. Fixed id: paid once.
+        ops.push(op.create("ledger_entries", `bi${leg.bet_id}`, { user_id: bet.user_id, wallet: "funding", amount: insurancePay, kind: "bet_refund", status: "completed", ref: `${bet.ref}-I`, description: `Insurance paid · ${bet.ref}`, provider: null, created_at: at }));
+      } else if (insurancePay > 0) {
         // Real money: the insurance is a free bet (min odds 1.50, 7 days); demo: play money. Fixed ids: paid once.
         if (real) ops.push(...freeBetOps({ userId: bet.user_id, amount: insurancePay, minOdds: 150, days: 7, source: "promo", note: `Acca insurance · ${bet.ref}` }, `fbi${leg.bet_id}`));
         else ops.push(op.create("play_entries", `bi${leg.bet_id}`, { user_id: bet.user_id, amount: insurancePay, kind: "insurance", ref: `${bet.ref}-I`, description: `Acca insurance · ${bet.ref}`, created_at: at }));
       }
-      if (outcome.payout > 0) {
+      // A tipster whose bet was copied earns a share of the profit when the copy wins (paid by the site, not the member).
+      if (real && outcome.status === "won" && bet.copied_from && bet.copy_bps && outcome.payout > bet.stake) {
+        const share = Math.floor(((outcome.payout - bet.stake) * bet.copy_bps) / 10_000);
+        if (share > 0) {
+          ops.push(
+            op.create("ledger_entries", `tq${leg.bet_id}`, { user_id: bet.copied_from, wallet: "funding", amount: share, kind: "tipster_share", status: "completed", ref: `${bet.ref}-T`, description: `Tipster share · a follower won with your picks`, provider: null, created_at: at }),
+            op.create("notifications", newId(), { user_id: bet.copied_from, title: "You earned a tipster share", body: `A follower won with your picks. ${naira(share)} was added to your wallet.`, read_at: null, created_at: at }),
+          );
+        }
+      }
+      if (outcome.payout > 0 && bet.group_id && real) {
+        // Group ticket: the payout is split between the members by what each paid in (the organiser gets any kobo left over).
+        const shares = await listAll<{ user_id: string; amount: number }>("group_shares", [Q.equal("ticket_id", bet.group_id), Q.asc("created_at")]);
+        const pool = shares.reduce((s, x) => s + x.amount, 0) || 1;
+        let given = 0;
+        const parts = shares.map((x) => {
+          const v = Math.floor((outcome!.payout * x.amount) / pool);
+          given += v;
+          return { user: x.user_id, v };
+        });
+        const owner = parts.find((x) => x.user === bet.user_id) ?? parts[0];
+        if (owner) owner.v += outcome.payout - given;
+        parts.forEach((x, i) => {
+          if (x.v <= 0) return;
+          ops.push(op.create("ledger_entries", `bw${leg.bet_id}g${i}`, { user_id: x.user, wallet: "funding", amount: x.v, kind: outcome!.status === "void" ? "bet_refund" : "bet_win", status: "completed", ref: `${bet.ref}-W${i}`, description: `${outcome!.status === "void" ? "Group ticket refund" : "Group ticket winnings"} · ${bet.ref}`, provider: null, created_at: at }));
+          if (x.user !== bet.user_id) ops.push(op.create("notifications", newId(), { user_id: x.user, title: outcome!.status === "void" ? "Group ticket cancelled" : "Your group ticket won!", body: `${naira(x.v)} from group ticket ${bet.ref} was added to your wallet.`, read_at: null, created_at: at }));
+        });
+        ops.push(op.update("group_tickets", bet.group_id, { status: outcome.status === "void" ? "refunded" : "won" }));
+      } else if (outcome.payout > 0) {
         // Fixed id: this bet can only ever be paid once. It is paid into the same kind of money it was staked from.
         const description = outcome.status === "void" ? `Stake returned · ${bet.ref}` : bet.free_bet_id ? `Free bet winnings · ${bet.ref}` : `Winnings · ${bet.ref}`;
         ops.push(
@@ -728,6 +781,7 @@ async function settleLeg(leg: Row<LegRow>, result: LegResult): Promise<"paid" | 
         body:
           outcome.status === "lost" ? `Bet ${bet.ref} did not win.${insurancePay > 0 ? ` Only one pick let you down, so acca insurance gives you ${naira(insurancePay)}${real ? " as a free bet" : " (demo)"}.` : ""}`
           : outcome.status === "void" && bet.free_bet_id ? `Bet ${bet.ref} was cancelled. Your free bet is available again.`
+          : bet.group_id && real ? `Group ticket ${bet.ref} paid ${naira(outcome.payout)}, shared between its members by what each paid in. Your share is in your wallet.`
           : real ? `${naira(outcome.payout)} was added to your wallet for bet ${bet.ref}.` : `${naira(outcome.payout)} (demo) was added to your demo balance for bet ${bet.ref}.`,
         read_at: null, created_at: at,
       }));

@@ -52,6 +52,8 @@ export function defaultSettings(): Settings {
     accaBoostTop: 200,
     giftMax: 10_000,
     giftDaily: 50_000,
+    tipsterShareBps: 100,
+    aiDailyQuestions: 15,
     signupsOpen: true,
     realBetting: false,
     virtualReal: false,
@@ -113,3 +115,9 @@ export const clearSettingsCache = () => forget("settings");
 export function betLimits(s: Settings): BetLimits {
   return { minStake: s.minStake * 100, maxStake: Math.max(s.minStake, s.maxStake) * 100, maxPayout: s.maxPayout * 100 };
 }
+
+/** What the win-target withdrawal needs from the settings. */
+export const savingsRules = async () => {
+  const cfg = await getSettings();
+  return { minWithdrawal: cfg.minWithdrawal, threshold: cfg.withdrawalThreshold, turnoverPct: cfg.withdrawTurnoverPct };
+};
