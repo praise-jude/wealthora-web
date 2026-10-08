@@ -22,9 +22,9 @@ export async function profitAndLoss(days: number): Promise<Pnl> {
   const [ledger, wd, bets] = await Promise.all([
     sql<{ day: string; stakes: number; payouts: number; rewards: number; commission: number; deposits: number }>(
       `SELECT ${DAY} AS day,
-         COALESCE(SUM(CASE WHEN kind IN ('bet_stake', 'agent_bet_stake', 'vbet_stake', 'crash_stake', 'jackpot_entry', 'game_stake') THEN -amount END), 0)::bigint AS stakes,
-         COALESCE(SUM(CASE WHEN kind IN ('bet_win', 'bet_refund', 'bet_cashout', 'vbet_win', 'crash_win', 'jackpot_win', 'jackpot_refund', 'game_win') THEN amount END), 0)::bigint AS payouts,
-         COALESCE(SUM(CASE WHEN wallet = 'reward' AND amount > 0 THEN amount END), 0)::bigint AS rewards,
+         COALESCE(SUM(CASE WHEN kind IN ('bet_stake', 'agent_bet_stake', 'vbet_stake', 'crash_stake', 'jackpot_entry', 'game_stake', 'group_stake', 'insurance_fee') THEN -amount END), 0)::bigint AS stakes,
+         COALESCE(SUM(CASE WHEN kind IN ('bet_win', 'bet_refund', 'bet_cashout', 'vbet_win', 'crash_win', 'jackpot_win', 'jackpot_refund', 'game_win', 'group_refund') THEN amount END), 0)::bigint AS payouts,
+         COALESCE(SUM(CASE WHEN (wallet = 'reward' OR kind IN ('tipster_share', 'promo_bonus', 'tournament_prize', 'referral_games')) AND amount > 0 THEN amount END), 0)::bigint AS rewards,
          COALESCE(SUM(CASE WHEN kind = 'commission' THEN amount END), 0)::bigint AS commission,
          COALESCE(SUM(CASE WHEN kind IN ('deposit', 'crypto_deposit') AND amount > 0 THEN amount END), 0)::bigint AS deposits
        FROM ${tableName("ledger_entries")} WHERE status = 'completed' AND created_at > $1 GROUP BY 1`,

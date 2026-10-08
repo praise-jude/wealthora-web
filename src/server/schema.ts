@@ -165,6 +165,8 @@ export const tables: Record<string, TableDef> = {
       // group_id: a group ticket (the stake came from several members, winnings are split by share). insure_fee: insurance the member
       // bought (stake back in cash if exactly one pick loses). copied_from / copy_bps: copied from a tipster, who earns copy_bps of the profit.
       s("group_id", 40), i("insure_fee"), s("copied_from", 40), i("copy_bps"),
+      // promo_id / promo_bps: a league special was running: a win pays promo_bps of the profit on top, as a bonus.
+      s("promo_id", 40), i("promo_bps"),
       // insured: what acca insurance pays back if exactly one pick loses (0/null = not insured).
       // part_bps: share of the bet still running after partial cash-outs (null = all of it); cashed_part: paid out so far by them.
       // auto_cashout: cash the rest out automatically once the offer reaches this (kobo). status "edited": replaced by an edited bet.
@@ -306,6 +308,9 @@ export const tables: Record<string, TableDef> = {
   match_chat: { columns: [s("fixture_id", 40, true), s("user_id", 40, true), s("name", 40, true), s("text", 300, true), b("hidden"), d("created_at", true)], indexes: [k("fixture_id"), k("user_id"), k("created_at")] },
   // Sponsors shown on the home page. logo = /media/<id> (uploaded photo). tier: "headline" (big) or "partner".
   sponsors: { columns: [s("name", 100, true), s("logo", 80, true), s("url", 300), s("tier", 20, true), b("active"), i("sort"), d("created_at", true)], indexes: [k("active")] },
+  // Promotions run from Admin → Promotions. kind: acca_x (acca boost multiplied), cashback (share of net sports losses back as a free
+  // bet after it ends), special (extra winnings on bets with every pick in one league). params = JSON. paid_at: cashback paid out.
+  promos: { columns: [s("title", 80, true), s("kind", 20, true), s("banner", 200), d("starts_at", true), d("ends_at", true), b("active"), t("params", true), d("paid_at"), s("created_by", 40), d("created_at", true)], indexes: [k("active"), k("ends_at")] },
   // Daily login rewards: row id = "lr" + user id + YYYYMMDD (once a day). step = day 1–7 of the streak; reward = free bet (kobo).
   login_rewards: { columns: [s("user_id", 40, true), s("day", 10, true), i("step", true), i("reward", true), d("created_at", true)], indexes: [k("user_id"), k("day")] },
   // Live Wheel bets: a value (2/4/6/12/24) on one 2-minute spin. Real money only.

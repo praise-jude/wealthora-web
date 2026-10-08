@@ -325,7 +325,7 @@ export async function gamesReport(sinceMs: number): Promise<GameReportRow[]> {
 /** Money paid by the house outside the games' own results: jackpots, tournament and race prizes, referral shares. */
 export async function promoCosts(sinceMs: number): Promise<{ kind: string; amount: number }[]> {
   const r = await sql<{ kind: string; amount: number }>(
-    `SELECT kind, COALESCE(SUM(amount), 0)::bigint AS amount FROM ${tableName("ledger_entries")} WHERE kind IN ('jackpot_win', 'tournament_prize', 'referral_games') AND created_at >= $1 GROUP BY kind`,
+    `SELECT kind, COALESCE(SUM(amount), 0)::bigint AS amount FROM ${tableName("ledger_entries")} WHERE kind IN ('jackpot_win', 'tournament_prize', 'referral_games', 'tipster_share', 'promo_bonus') AND created_at >= $1 GROUP BY kind`,
     [new Date(sinceMs).toISOString()],
   );
   return r.rows.map((x) => ({ kind: x.kind, amount: Number(x.amount) }));

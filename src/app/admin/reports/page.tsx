@@ -109,6 +109,27 @@ export default async function AdminReportsPage({ searchParams }: PageProps<"/adm
         </details>
       </Card>
 
+      <Card className="flex flex-col gap-3 border-2 border-orange/40 p-5">
+        <CardTitle>Business report (Excel)</CardTitle>
+        <p className="m-0 max-w-3xl text-sm leading-relaxed text-body">
+          One Excel workbook for your accountant or the regulator, with a tab each for: the summary, profit by day, deposits vs withdrawals by day, the top 100 players,
+          agent sales and cash, each game, and what promotions cost. Real money only, Nigeria time.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {[
+            [1, "Today"],
+            [7, "Last 7 days"],
+            [30, "Last 30 days"],
+            [90, "Last 90 days"],
+            [365, "Last year"],
+          ].map(([d, label]) => (
+            <a key={d} href={`/admin/reports/excel?days=${d}`} className="inline-flex h-10 items-center gap-2 rounded-lg bg-orange px-4 text-sm font-bold text-white no-underline hover:bg-blue">
+              <FaDownload aria-hidden /> {label}
+            </a>
+          ))}
+        </div>
+      </Card>
+
       <Card className="flex flex-col gap-2 p-5">
         <CardTitle>Download a report (CSV)</CardTitle>
         <p className="m-0 max-w-2xl text-sm leading-relaxed text-body">Opens in Excel or Google Sheets. Every download is recorded in the audit log. For the dashboard summary, use Export on the Overview page.</p>

@@ -15,6 +15,8 @@ import { getRg } from "@/server/rg";
 import { betLimits, getSettings } from "@/server/settings";
 import { getLang } from "@/server/lang";
 import { memberDict } from "@/lib/i18n/member";
+import { effectiveBoostTop, livePromos } from "@/server/promotions";
+import { PromoStrip } from "@/components/PromoStrip";
 
 export const metadata: Metadata = { title: "Sports" };
 
@@ -25,6 +27,7 @@ export default async function SportsPage({ searchParams }: PageProps<"/dashboard
   const real = cfg.realBetting;
   const [fixtures, balance, freeBets, rg, tips, favourites] = await Promise.all([listOpenFixtures(), betBalance(user.id, real ? "real" : "demo"), listFreeBets(user.id), getRg(user.id), listTips(3), listFavourites(user.id)]);
   const hot = real ? await hotPicks(10).catch(() => []) : [];
+  const [boostTop, promos] = await Promise.all([effectiveBoostTop(cfg.accaBoostTop), real ? livePromos().catch(() => []) : Promise.resolve([])]);
   // Edit Bet: the member's own open bet, loaded into the slip.
   const editing = typeof edit === "string" && /^[a-zA-Z0-9]{1,40}$/.test(edit) ? await editableBet(user.id, edit) : null;
   const m = memberDict(await getLang());
@@ -47,6 +50,7 @@ export default async function SportsPage({ searchParams }: PageProps<"/dashboard
         </div>
       </div>
       <RgNotice until={rg.excludeUntil} kind={rg.excludeKind} />
+      <PromoStrip promos={promos} />
       {!initialCode && !editing && <TipsStrip tips={tips} signedIn />}
       {fixtures.length === 0 ? (
         <EmptyState icon={<FaFutbol />} title={m.sports.noneTitle} body={m.sports.noneBody} />
@@ -54,7 +58,7 @@ export default async function SportsPage({ searchParams }: PageProps<"/dashboard
         <Sportsbook
           balance={balance}
           t={{ ...m.slip, ...m.bet }}
-          boostTop={cfg.accaBoostTop}
+          boostTop={boostTop}
           hot={hot}
           real={real}
           limits={betLimits(cfg)}

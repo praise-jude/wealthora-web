@@ -8,6 +8,7 @@ import { clientIp, requireAgent, requireUser } from "@/server/auth";
 import { findCustomer } from "@/server/shop";
 import { cashOut, createBooking, loadBooking, placeBet, setAutoCashOut, type Pick } from "@/server/betting";
 import { betLimits, getSettings } from "@/server/settings";
+import { effectiveBoostTop, liveSpecials } from "@/server/promotions";
 import { shareBet } from "@/server/shares";
 import { notifyFollowers } from "@/server/tipsters";
 
@@ -88,7 +89,8 @@ export async function placeBetAction(_prev: BetState, form: FormData): Promise<B
     payerId: customer ? user.id : null,
     insurance: cfg.accaInsurance ? { minLegs: cfg.insuranceMinLegs, minOdds: 120, cap: cfg.insuranceCap * K } : null,
     replaceBetId: customer || cashTicket ? null : editId || null,
-    boostTop: cfg.accaBoostTop,
+    boostTop: await effectiveBoostTop(cfg.accaBoostTop),
+    specials: customer || cashTicket ? [] : await liveSpecials(),
     buyInsurance: !customer && !cashTicket && form.get("insure") === "1",
     copied: customer || cashTicket ? null : await copiedFrom(String(form.get("from") ?? ""), picks, cfg.tipsterShareBps),
     // Bet type from the slip: Flexi Cut (cut 1–3) or a system bet (combinations of k picks).

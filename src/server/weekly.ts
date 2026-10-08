@@ -14,6 +14,7 @@ import { jet, settleEnded as settleRocket } from "./crash";
 import { scanFraudDaily } from "./fraudrun";
 import { sweepGroups } from "./groups";
 import { sweepAllSavings } from "./savings";
+import { payCashbacks } from "./promotions";
 import { get, nowIso, op, transact } from "./appwrite";
 import { payWeeklyCashback } from "./vip";
 import { weekKey, weekStart } from "../lib/vip";
@@ -44,6 +45,7 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
     await step("tennis", () => settleTennis(Date.now()));
     await step("boxing", () => settleBoxing(Date.now()));
     await step("groups", () => sweepGroups({ limits: betLimits(cfg), boost: cfg.accaBoost, boostTop: cfg.accaBoostTop }));
+    await step("cashback", () => payCashbacks(cfg.freeBetMinOdds, cfg.freeBetDays));
     await step("savings", () => sweepAllSavings({ minWithdrawal: cfg.minWithdrawal, threshold: cfg.withdrawalThreshold, turnoverPct: cfg.withdrawTurnoverPct }));
     await step("lotto90", () => lotto90.settle(Date.now(), betLimits(cfg)));
     await step("rocket", () => settleRocket(Date.now(), betLimits(cfg)));

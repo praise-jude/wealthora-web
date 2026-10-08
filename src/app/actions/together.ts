@@ -10,6 +10,7 @@ import { getLang } from "@/server/lang";
 import { chatMessages, moderateChat, postChat, shareBetInChat, type ChatMsg } from "@/server/matchchat";
 import { releaseSavings, setSavePlan, setWinTarget } from "@/server/savings";
 import { betLimits, getSettings } from "@/server/settings";
+import { effectiveBoostTop } from "@/server/promotions";
 
 export type SimpleState = { error?: string; success?: string; code?: string } | undefined;
 const kobo = (text: unknown) => {
@@ -18,7 +19,7 @@ const kobo = (text: unknown) => {
 };
 async function rules(): Promise<GroupRules | null> {
   const cfg = await getSettings();
-  return cfg.realBetting ? { limits: betLimits(cfg), boost: cfg.accaBoost, boostTop: cfg.accaBoostTop } : null;
+  return cfg.realBetting ? { limits: betLimits(cfg), boost: cfg.accaBoost, boostTop: await effectiveBoostTop(cfg.accaBoostTop) } : null;
 }
 
 // ---------- Group tickets ----------

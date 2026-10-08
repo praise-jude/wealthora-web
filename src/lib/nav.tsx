@@ -34,7 +34,7 @@ import {
   FaUserPlus,
   FaUserShield,
   FaUsers,
-  FaWallet, FaPeopleGroup, FaPiggyBank, FaRobot } from "react-icons/fa6";
+  FaWallet, FaPeopleGroup, FaPiggyBank, FaRobot, FaFire } from "react-icons/fa6";
 
 /** Navigation shared by sidebars, bottom nav, drawers and catch-all section pages. */
 
@@ -92,6 +92,7 @@ export const adminNav: NavItem[] = [
   { slug: "wallets", label: "Wallets", icon: <FaWallet /> },
   { slug: "withdrawals", label: "Withdrawals", icon: <FaMoneyBillTransfer />, badge: 12 },
   { slug: "rewards", label: "Rewards", icon: <FaGift /> },
+  { slug: "promotions", label: "Promotions", icon: <FaFire /> },
   { slug: "predict", label: "Predict & Win", icon: <FaBullseye /> },
   { slug: "referrals", label: "Referrals", icon: <FaUserPlus /> },
   { slug: "agents", label: "Agents", icon: <FaHandshake /> },

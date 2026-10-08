@@ -46,6 +46,7 @@ export type BetRow = {
   cash_paid_at?: string | null;
   cut?: number | null; system_k?: number | null; special_id?: string | null;
   group_id?: string | null; insure_fee?: number | null; copied_from?: string | null; copy_bps?: number | null;
+  promo_id?: string | null; promo_bps?: number | null;
 };
 /** Share of a bet still running after partial cash-outs, in basis points. */
 const partOf = (bet: { part_bps?: number | null }) => bet.part_bps ?? 10_000;
@@ -159,6 +160,8 @@ export type PlaceOptions = {
   buyInsurance?: boolean;
   /** Copied from a public tipster's booking code: the tipster earns `bps` of the profit if it wins. */
   copied?: { from: string; bps: number } | null;
+  /** League specials running now (Admin → Promotions): a bet with every pick in the league earns `bps` extra of its profit if it wins. */
+  specials?: { id: string; league: string; bps: number }[];
 };
 
 export async function placeBet(userId: string, picks: Pick[], stake: number, audit: AuditFn = noAudit, mode: BetMode = "demo", opts: PlaceOptions = {}): Promise<PlaceResult> {
@@ -308,6 +311,10 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
       if (full) return { ok: false, error: `We can't take any more on "${full.label}" at this stake right now. Try a smaller stake or a different pick.` };
     }
 
+    // League special: every pick in the promoted league (plain bets with the member's own money).
+    const leagueSpecial = !freeBet && !payer && !opts.group && real
+      ? (opts.specials ?? []).find((sp) => legs.every((l) => (fixtures.get(l.sel.fixture_id)?.league ?? "").toLowerCase().includes(sp.league.toLowerCase())))
+      : undefined;
     const betId = newId();
     const ref = `BET-${randomBytes(4).toString("hex").toUpperCase()}`;
     const at = nowIso();
@@ -345,6 +352,7 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
         wallet: mode, user_id: userId, ref, stake, odds: cut || sysK ? Math.max(100, Math.floor((potential * 100) / stake)) : combinedOdds(odds), potential, legs: legs.length, status: "open", payout: null, settled_at: null, created_at: at,
         boost_bps: boost || null, free_bet_id: freeBet?.$id ?? null, placed_by: payer, insured: insured || null, builder_odds: builderOdds,
         cut: cut || null, system_k: sysK || null, special_id: specialId,
+        promo_id: leagueSpecial?.id ?? null, promo_bps: leagueSpecial?.bps ?? null,
         group_id: opts.group?.id ?? null, insure_fee: insureFee, copied_from: opts.copied && opts.copied.from !== userId && !opts.group ? opts.copied.from : null, copy_bps: opts.copied && opts.copied.from !== userId && !opts.group ? opts.copied.bps : null,
       }),
       ...legs.map((l) =>
@@ -728,6 +736,16 @@ async function settleLeg(leg: Row<LegRow>, result: LegResult): Promise<"paid" | 
         // Real money: the insurance is a free bet (min odds 1.50, 7 days); demo: play money. Fixed ids: paid once.
         if (real) ops.push(...freeBetOps({ userId: bet.user_id, amount: insurancePay, minOdds: 150, days: 7, source: "promo", note: `Acca insurance · ${bet.ref}` }, `fbi${leg.bet_id}`));
         else ops.push(op.create("play_entries", `bi${leg.bet_id}`, { user_id: bet.user_id, amount: insurancePay, kind: "insurance", ref: `${bet.ref}-I`, description: `Acca insurance · ${bet.ref}`, created_at: at }));
+      }
+      // A league special was running: the win earns its extra share of the profit, paid by the site.
+      if (real && outcome.status === "won" && bet.promo_bps && outcome.payout > bet.stake) {
+        const bonus = Math.floor(((outcome.payout - bet.stake) * bet.promo_bps) / 10_000);
+        if (bonus > 0) {
+          ops.push(
+            op.create("ledger_entries", `pb${leg.bet_id}`, { user_id: bet.user_id, wallet: "funding", amount: bonus, kind: "promo_bonus", status: "completed", ref: `${bet.ref}-P`, description: `Special bonus · ${bet.ref}`, provider: "promo", created_at: at }),
+            op.create("notifications", newId(), { user_id: bet.user_id, title: "Special bonus paid!", body: `Your winning bet ${bet.ref} earned an extra ${naira(bonus)} from the special. It's in your wallet.`, read_at: null, created_at: at }),
+          );
+        }
       }
       // A tipster whose bet was copied earns a share of the profit when the copy wins (paid by the site, not the member).
       if (real && outcome.status === "won" && bet.copied_from && bet.copy_bps && outcome.payout > bet.stake) {
