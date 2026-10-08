@@ -20,6 +20,9 @@ import { activeAssetIds } from "@/server/queries/cryptoWallets";
 import { listMyCryptoDeposits, memoFor } from "@/server/queries/deposits";
 import { savingsRules } from "@/server/settings";
 import { sweepSavings } from "@/server/savings";
+import { SendMoney } from "@/components/dashboard/SendMoney";
+import { myTransfers, walletId } from "@/server/transfers";
+import { getSettings } from "@/server/settings";
 
 
 export const metadata: Metadata = { title: "Wallet" };
@@ -41,6 +44,7 @@ export default async function WalletPage({ searchParams }: PageProps<"/dashboard
   const myAgent = me?.referred_by ? await get<{ name: string; agent: boolean | null; disabled: boolean | null }>("users", me.referred_by) : null;
   const hasAgent = Boolean(myAgent?.agent && !myAgent.disabled);
   const cashOpen = hasAgent ? await openCashRequest(user.id) : null;
+  const [myWalletId, transfers, cfgT] = await Promise.all([walletId(user.id), myTransfers(user.id), getSettings()]);
   const [deposits, bankDeposits, currencies, assets, cardPayments, campaigns] = await Promise.all([
     listMyCryptoDeposits(user.id),
     listMyBankDeposits(user.id),
@@ -59,6 +63,13 @@ export default async function WalletPage({ searchParams }: PageProps<"/dashboard
         <MetricCard label="Funding wallet" icon={<FaWallet className="text-blue dark:text-series-actual" aria-hidden />} value={formatMoney(d.balances.funding)} note="Available to bet or withdraw" />
         <MetricCard label="Reward wallet" icon={<FaGift className="text-success" aria-hidden />} value={formatMoney(d.balances.reward)} note={`${formatMoney(d.balances.rewardPending)} pending`} />
       </section>
+
+      {cfgT.realBetting && (
+        <Card id="send" className="flex flex-col gap-4 p-[22px]">
+          <CardTitle>Send and receive money</CardTitle>
+          <SendMoney myId={myWalletId} history={transfers} limits={{ max: cfgT.transferMax * 100, daily: cfgT.transferDaily * 100, admin: user.role !== "user" }} />
+        </Card>
+      )}
 
       <Card id="deposit" className="flex scroll-mt-6 flex-col gap-4 p-[22px]">
         <CardTitle>Deposit</CardTitle>

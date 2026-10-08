@@ -54,6 +54,8 @@ export function defaultSettings(): Settings {
     giftDaily: 50_000,
     tipsterShareBps: 100,
     aiDailyQuestions: 15,
+    transferMax: 50_000,
+    transferDaily: 200_000,
     signupsOpen: true,
     realBetting: false,
     virtualReal: false,

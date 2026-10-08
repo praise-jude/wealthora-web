@@ -42,7 +42,9 @@ export type NumberKey =
   | "giftMax"
   | "giftDaily"
   | "tipsterShareBps"
-  | "aiDailyQuestions";
+  | "aiDailyQuestions"
+  | "transferMax"
+  | "transferDaily";
 
 export type Settings = Record<NumberKey, number> & {
   signupsOpen: boolean;
@@ -86,6 +88,8 @@ export type SettingDef = {
 
 export const SETTING_DEFS: SettingDef[] = [
   { key: "withdrawalThreshold", group: "Money rules", label: "Second-approver threshold", help: "Withdrawals and deposit credits above this amount need two different admins to approve.", unit: "₦", min: 10_000, max: 1_000_000_000 },
+  { key: "transferMax", group: "Money rules", label: "Send money: most per transfer", help: "Members can send money from their wallet to another member's Wallet ID. This is the most one transfer can be. 0 switches member transfers off (admins can always send). Senders need verified KYC, and money received must be played through once before it can be withdrawn.", unit: "₦", min: 0, max: 100_000_000 },
+  { key: "transferDaily", group: "Money rules", label: "Send money: most a member can send in 24 hours", help: "Caps how much one member can send to others in a day.", unit: "₦", min: 0, max: 1_000_000_000 },
   { key: "withdrawTurnoverPct", group: "Money rules", label: "Deposits to stake before withdrawing", help: "Anti-money-laundering rule: members must stake this share of what they deposited (last 60 days) in bets or games before they can withdraw. 100% = each deposit played once. Winnings never need staking again. 0 switches it off.", unit: "%", min: 0, max: 300 },
   { key: "minWithdrawal", group: "Money rules", label: "Minimum withdrawal", help: "Members can't request less than this.", unit: "₦", min: 100, max: 1_000_000 },
   { key: "maxOpenDeposits", group: "Money rules", label: "Deposits waiting for review, per member", help: "Stops one member flooding the review queue with claims.", unit: "count", min: 1, max: 50 },

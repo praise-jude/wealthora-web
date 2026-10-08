@@ -9,7 +9,8 @@ import { tableName } from "./appwrite.ts";
 import { sql } from "./sql.ts";
 
 /** Ledger kinds that are money paid in, and money staked (stakes are negative amounts). */
-export const DEPOSIT_KINDS = ["deposit", "crypto_deposit", "agent_deposit"];
+// Money received from another member counts like a deposit: it must be played through before it can be withdrawn.
+export const DEPOSIT_KINDS = ["deposit", "crypto_deposit", "agent_deposit", "transfer_in"];
 // group_refund is a positive amount, so a refunded group share takes back what it counted as staked.
 export const STAKE_KINDS = ["bet_stake", "vbet_stake", "crash_stake", "game_stake", "jackpot_entry", "group_stake", "group_refund"];
 const WINDOW_DAYS = 60;

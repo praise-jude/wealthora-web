@@ -31,8 +31,10 @@ export const tables: Record<string, TableDef> = {
       // Public tipster: others can see this member's bets (never stakes), follow and copy them.
       b("tipster"),
       // USSD betting PIN (hashed like a password).
-      s("ussd_pin", 300)],
-    indexes: [u("email"), u("referral_code"), k("referred_by"), k("role"), k("phone"), k("created_at")],
+      s("ussd_pin", 300),
+      // wallet_code: the member's Wallet ID (e.g. WB-7K3M-9QX2) others send money to; made the first time it is shown.
+      s("wallet_code", 14)],
+    indexes: [u("email"), u("referral_code"), k("referred_by"), k("role"), k("phone"), k("created_at"), u("wallet_code")],
   },
   // Row id = SHA-256 of the cookie token, so the raw token is never stored.
   sessions: { columns: [s("user_id", 40, true), d("expires_at", true), s("ip", 64), s("user_agent", 300)], indexes: [k("user_id"), k("expires_at")] },
