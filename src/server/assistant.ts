@@ -30,7 +30,7 @@ export const assistantReady = () => provider() !== null;
 type Turn = { role: "user" | "assistant"; content: string };
 /** Ask the configured AI. Returns its text, or what went wrong. */
 async function complete(p: Provider, system: string, messages: Turn[]): Promise<{ text: string } | { error: string }> {
-  const timeout = AbortSignal.timeout(30_000);
+  const timeout = AbortSignal.timeout(45_000);
   try {
     if (p === "claude") {
       const res = await fetch("https://api.anthropic.com/v1/messages", {
@@ -44,19 +44,28 @@ async function complete(p: Provider, system: string, messages: Turn[]): Promise<
       return { text: data.content?.find((c) => c.type === "text")?.text ?? "" };
     }
     if (p === "gemini") {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODELS.gemini}:generateContent`, {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
-        body: JSON.stringify({
-          system_instruction: { parts: [{ text: system }] },
-          contents: messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
-          generationConfig: { maxOutputTokens: 1200, temperature: 0.6, responseMimeType: "application/json" },
-        }),
-        signal: timeout,
-      });
-      const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[]; error?: { message?: string } };
-      if (!res.ok) return (console.error("[assistant] Gemini error", res.status, data.error?.message), { error: `Gemini said: ${data.error?.message ?? res.status}` });
-      return { text: data.candidates?.[0]?.content?.parts?.map((x) => x.text ?? "").join("") ?? "" };
+      // Google renames its models from time to time: try the configured one, then the current "latest" aliases.
+      const models = [...new Set([MODELS.gemini, "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-lite-latest"])];
+      let last = "";
+      for (const model of models) {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: system }] },
+            contents: messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
+            generationConfig: { maxOutputTokens: 1200, temperature: 0.6, responseMimeType: "application/json", ...(/2\.5|latest/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {}) },
+          }),
+          signal: timeout,
+        });
+        const data = (await res.json().catch(() => ({}))) as { candidates?: { content?: { parts?: { text?: string }[] } }[]; error?: { message?: string } };
+        if (res.ok) return { text: data.candidates?.[0]?.content?.parts?.map((x) => x.text ?? "").join("") ?? "" };
+        last = `Gemini (${model}) said: ${data.error?.message ?? res.status}`;
+        console.error("[assistant]", last);
+        // Only a missing or unsupported model is worth trying the next name; a bad key or used-up quota is not.
+        if (res.status !== 404 && !/not found|not supported|thinking/i.test(data.error?.message ?? "")) break;
+      }
+      return { error: last };
     }
     const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
