@@ -7,29 +7,30 @@ import { getDict } from "@/server/lang";
 
 export async function SiteHeader() {
   const { lang, t } = await getDict();
+  // On wide screens the "main" links also show in the bar; every link is always in the ☰ menu.
   const links = [
-    { href: "/#how", label: t.nav.how },
-    { href: "/#matches", label: t.nav.matches },
-    { href: "/#rewards", label: t.nav.bonuses },
-    { href: "/#agents", label: t.nav.agent },
-    { href: "/legal/responsible-gambling", label: t.nav.responsibly },
-    { href: "/check", label: t.nav.check },
-    { href: "/help", label: t.nav.help },
+    { href: "/#how", label: t.nav.how, main: true },
+    { href: "/#matches", label: t.nav.matches, main: true },
+    { href: "/#rewards", label: t.nav.bonuses, main: false },
+    { href: "/#agents", label: t.nav.agent, main: false },
+    { href: "/legal/responsible-gambling", label: t.nav.responsibly, main: false },
+    { href: "/check", label: t.nav.check, main: true },
+    { href: "/help", label: t.nav.help, main: true },
   ];
   // Menu links look like the buttons: same height, rounded, one line each.
-  const pill = "inline-flex h-9 items-center whitespace-nowrap rounded-lg border border-white/15 px-3 text-[13px] font-semibold text-white transition hover:border-orange hover:text-orange";
+  const pill = "h-9 flex-none items-center whitespace-nowrap rounded-lg border border-white/15 px-3 text-[13px] font-semibold text-white transition hover:border-orange hover:text-orange";
   return (
     <header className="sticky top-0 z-20 border-b border-white/8 bg-black text-white">
-      <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-4 px-[clamp(20px,4vw,80px)] py-3.5">
-        <Logo />
-        <nav aria-label="Main" className="hidden items-center gap-1.5 xl:flex">
-          {links.map((l) => (
-            <Link key={l.href} href={l.href} className={pill}>
+      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-3 sm:gap-3 sm:px-[clamp(20px,4vw,80px)] py-3.5">
+        <Logo className="min-w-0 flex-none" />
+        <nav aria-label="Main" className="hidden min-w-0 flex-1 items-center justify-center gap-1.5 overflow-hidden 2xl:flex">
+          {links.filter((l) => l.main).map((l) => (
+            <Link key={l.href} href={l.href} className={`${pill} inline-flex`}>
               {l.label}
             </Link>
           ))}
         </nav>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-none items-center gap-1.5 sm:gap-2">
           <div className="hidden sm:block">
             <LanguageSwitch current={lang} label={t.nav.language} />
           </div>
@@ -39,13 +40,13 @@ export async function SiteHeader() {
               {t.nav.signIn}
             </ButtonLink>
           </span>
-          <ButtonLink href="/sign-up" size="sm" shape="lg">
+          <ButtonLink href="/sign-up" size="sm" shape="lg" className="!px-3 !text-[13px] sm:!px-[18px] sm:!text-sm">
             {t.nav.createAccount}
           </ButtonLink>
           {/* Mobile menu: native disclosure, works without JS */}
-          <details className="group relative xl:hidden">
+          <details className="group relative">
             <summary
-              className="grid size-11 cursor-pointer list-none place-items-center rounded-lg border border-white/20 [&::-webkit-details-marker]:hidden"
+              className="grid size-10 cursor-pointer list-none sm:size-11 place-items-center rounded-lg border border-white/20 [&::-webkit-details-marker]:hidden"
               aria-label={t.nav.menu}
             >
               <FaBars aria-hidden />
