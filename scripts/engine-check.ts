@@ -24,6 +24,7 @@ import { choose } from "../src/lib/whot.ts";
 import { createSpecial, placeSpecialBet, settleSpecial } from "../src/server/specials.ts";
 import { acceptDuel, cancelDuel, createDuel, prizeOf, sweepDuels } from "../src/server/duels.ts";
 import { coinState, redeem } from "../src/server/coins.ts";
+import { enterFantasy, FANTASY_FEE, fantasyDay, prizes, settleFantasy } from "../src/server/fantasy.ts";
 import { placeCrashBet, settleEnded, jet, danfo } from "../src/server/crash.ts";
 import { boardMatches, nextBoard, playInstant as playInstantVirtual } from "../src/server/instant.ts";
 import { selectionId } from "../src/lib/betting.ts";
@@ -106,6 +107,39 @@ await check("Challenge a friend: duel, accept, settle pays the winner, cancel re
   const win = await sum(`DUEL-${d.code}-W`), back = await sum(`DUEL-${c.code}-RC`), friendNow = await betBalance(friend, "real");
   return win === prizeOf(10_000) && back === 10_000 && friendNow === 990_000 ? true : `paid ${win}, refunded ${back}, friend has ${friendNow}`;
 });
+
+await check("Naija Fantasy 5: enter, settle, top three paid", async () => {
+  const p = prizes([10, 10, 4, 1], 100_000);
+  if (p.join() !== "40000,40000,20000,0") return `tied prizes wrong: ${p.join()}`;
+  const endOfDay = Date.parse(`${fantasyDay()}T00:00:00+01:00`) + 86_400_000;
+  if (endOfDay - Date.now() < 30 * 60_000) return true; // too close to midnight in Lagos to make today's matches; checked tomorrow
+  const at = new Date(Math.min(Date.now() + 3_600_000, endOfDay - 15 * 60_000)).toISOString();
+  const fx: string[] = [];
+  for (let i = 0; i < 5; i++) fx.push(await createFixture({ sport: "Football", league: "Engine Check", home: `FH${i}${uid.slice(0, 4)}`, away: `FA${i}`, startsAt: at, odds: { "1x2:home": 200, "1x2:draw": 320, "1x2:away": 380 } }));
+  const players = [uid];
+  for (let k = 0; k < 2; k++) {
+    const id = newId();
+    await create("users", id, { email: `engine-${id}@wealthora.test`, name: `Engine Fan${k}`, password_hash: "x", role: "user", referral_code: `ENG-${id.slice(0, 8)}`, referred_by: null, phone: null, currency: "NGN", disabled: false, created_at: nowIso() });
+    await create("ledger_entries", newId(), { user_id: id, wallet: "funding", amount: 100_000, kind: "deposit", status: "completed", ref: `ENG-${id}`, description: "engine check money", provider: "test", created_at: nowIso() });
+    players.push(id);
+  }
+  for (const [k, id] of players.entries()) {
+    const r = await enterFantasy({ id, name: "Engine" }, fx.map((f) => ({ fixture: f, side: k === 0 ? "home" as const : "away" as const })), k);
+    if (!r.ok) return `enter ${k}: ${r.error}`;
+  }
+  // Park the test contest on a made-up past day so it never shows in the real daily table, then finish the matches.
+  const fakeDay = `19${String(10 + Math.floor(Math.random() * 89))}-0${1 + Math.floor(Math.random() * 9)}-1${Math.floor(Math.random() * 9)}`;
+  await sql(`UPDATE ${tableName("fantasy_entries")} SET day = $1 WHERE user_id = ANY($2) AND status = 'open'`, [fakeDay, players]);
+  await sql(`UPDATE ${tableName("fixtures")} SET starts_at = $1 WHERE id = ANY($2)`, [new Date(Date.now() - 7_200_000).toISOString(), fx]);
+  for (const f of fx) await settleFantasyFixture(f);
+  await settleFantasy();
+  const paid = await sql<{ n: number; c: number }>(`SELECT COALESCE(SUM(payout), 0)::int AS n, COUNT(*) FILTER (WHERE status = 'settled')::int AS c FROM ${tableName("fantasy_entries")} WHERE day = $1`, [fakeDay]);
+  const pool = Math.floor((FANTASY_FEE * 3 * 9_000) / 10_000);
+  return Number(paid.rows[0]!.c) === 3 && Number(paid.rows[0]!.n) <= pool && Number(paid.rows[0]!.n) >= pool - 3 ? true : `settled ${paid.rows[0]!.c}, paid ${paid.rows[0]!.n} of ${pool}`;
+});
+async function settleFantasyFixture(id: string) {
+  await settleFixture(id, 2, 0);
+}
 
 // ---- Virtual sports on the 3-minute clock
 await check("Virtual Football", async () => {

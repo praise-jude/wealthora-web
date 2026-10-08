@@ -329,6 +329,12 @@ export const tables: Record<string, TableDef> = {
       s("token", 200), s("customer", 100), s("note", 200), d("created_at", true), d("updated_at", true)],
     indexes: [k("user_id"), u("request_id"), k("status"), k("created_at")],
   },
+  // Naija Fantasy 5 entries (see fantasy.ts). Row id = fe + user id + YYYYMMDD (one per member per day). picks = JSON [{ fixture, side }];
+  // captain = index of the captain pick. status: open, settled, refunded.
+  fantasy_entries: {
+    columns: [s("user_id", 40, true), s("name", 40, true), s("day", 10, true), t("picks", true), i("captain", true), i("fee", true), i("points"), i("rank"), i("payout"), s("status", 10, true), d("created_at", true), d("updated_at", true)],
+    indexes: [k("user_id"), k("day"), k("status")],
+  },
   // Wealth Coins swapped in the shop (see coins.ts). The coin balance is earned (from stakes) less the sum of cost here.
   coin_spends: { columns: [s("user_id", 40, true), s("item", 20, true), i("cost", true), d("created_at", true)], indexes: [k("user_id"), k("created_at")] },
   // Challenge a friend (P2P duels) on a real match. pick = home/draw/away (the challenger's side; the friend takes the rest).
