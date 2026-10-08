@@ -26,6 +26,7 @@ import { getLang } from "@/server/lang";
 import { fill, memberDict } from "@/lib/i18n/member";
 import { savingsRules } from "@/server/settings";
 import { sweepSavings } from "@/server/savings";
+import { RoyalInventraAd } from "@/components/RoyalInventraAd";
 
 const txIcons: Record<TxKind, ReactNode> = {
   deposit: <FaArrowDown />,
@@ -85,6 +86,7 @@ export default async function DashboardPage() {
           ))}
         </section>
       )}
+      <RoyalInventraAd compact />
       {freeReady.length > 0 && !rg.excluded && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success/30 bg-success-tint px-5 py-4">
           <div className="flex items-center gap-3">

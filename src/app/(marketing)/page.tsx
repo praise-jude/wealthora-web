@@ -42,6 +42,7 @@ import { PredictPromo } from "@/components/landing/PredictPromo";
 import { TipsStrip } from "@/components/TipsStrip";
 import { paystackEnabled } from "@/server/paystack";
 import { SponsorsBanner } from "@/components/landing/SponsorsBanner";
+import { RoyalInventraAd } from "@/components/RoyalInventraAd";
 import { listSponsors } from "@/server/sponsors";
 
 export const dynamic = "force-dynamic";
@@ -365,6 +366,7 @@ export default async function LandingPage() {
         </div>
       </section>
 
+      <RoyalInventraAd />
       <SponsorsBanner sponsors={sponsors} />
       <SupportBanner />
 

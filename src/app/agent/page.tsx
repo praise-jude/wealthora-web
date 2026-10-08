@@ -10,6 +10,7 @@ import { get } from "@/server/appwrite";
 import { requireAgent } from "@/server/auth";
 import { getSettings } from "@/server/settings";
 import { shopDays } from "@/server/shop";
+import { RoyalInventraAd } from "@/components/RoyalInventraAd";
 
 export const metadata: Metadata = { title: "Overview" };
 const naira = (kobo: number) => formatMoney(kobo / 100);
@@ -75,6 +76,8 @@ export default async function AgentHomePage() {
           </ul>
         </Card>
       </div>
+      {/* Agents run shops: Royal Inventra helps them count stock and track sales. */}
+      <RoyalInventraAd compact />
     </>
   );
 }
