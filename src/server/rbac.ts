@@ -64,6 +64,7 @@ export const sectionPermission: Record<string, Permission> = {
   withdrawals: "withdrawals.review",
   rewards: "rewards.manage",
   promotions: "rewards.manage",
+  "ai-chats": "support.manage",
   predict: "rewards.manage",
   games: "sportsbook.manage",
   referrals: "rewards.manage",

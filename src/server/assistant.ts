@@ -276,3 +276,42 @@ export async function askAssistant(userId: string, firstName: string, question: 
   await create("ai_chats", newId(), { user_id: userId, question: q, answer: reply.slice(0, 4000), created_at: nowIso() });
   return { ok: true, reply, code: booking && booking.ok ? booking.code : null, picks: labels, left: Math.max(0, dailyLimit - used - 1) };
 }
+
+// ---------- Admin: the chat log ----------
+
+export type ChatLogRow = { id: string; userId: string; name: string; email: string; question: string; answer: string; at: string; flagged: boolean; note: string | null };
+
+/** Recent questions and answers for Admin → AI chats, newest first. `q` searches the question, the answer and the member. */
+export async function chatLog(opts: { q?: string; flaggedOnly?: boolean; limit?: number } = {}): Promise<{ rows: ChatLogRow[]; today: number; week: number; members: number; flagged: number }> {
+  const T = tableName;
+  const where: string[] = [];
+  const args: unknown[] = [];
+  if (opts.flaggedOnly) where.push("c.flagged = true");
+  if (opts.q?.trim()) {
+    args.push(`%${opts.q.trim().toLowerCase()}%`);
+    where.push(`(LOWER(c.question) LIKE $${args.length} OR LOWER(c.answer) LIKE $${args.length} OR LOWER(u.name) LIKE $${args.length} OR LOWER(u.email) LIKE $${args.length})`);
+  }
+  const r = await sql<{ id: string; user_id: string; name: string | null; email: string | null; question: string; answer: string; created_at: string; flagged: boolean | null; flag_note: string | null }>(
+    `SELECT c.id, c.user_id, u.name, u.email, c.question, c.answer, c.created_at, c.flagged, c.flag_note
+       FROM ${T("ai_chats")} c LEFT JOIN ${T("users")} u ON u.id = c.user_id
+      ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY c.created_at DESC LIMIT ${Math.max(1, Math.min(300, opts.limit ?? 100))}`,
+    args,
+  );
+  const s = await sql<{ today: number; week: number; members: number; flagged: number }>(
+    `SELECT COUNT(*) FILTER (WHERE created_at > $1)::int AS today, COUNT(*)::int AS week, COUNT(DISTINCT user_id)::int AS members,
+            (SELECT COUNT(*)::int FROM ${T("ai_chats")} WHERE flagged = true) AS flagged
+       FROM ${T("ai_chats")} WHERE created_at > $2`,
+    [new Date(Date.now() - 86_400_000).toISOString(), new Date(Date.now() - 7 * 86_400_000).toISOString()],
+  );
+  const st = s.rows[0];
+  return {
+    rows: r.rows.map((x) => ({ id: x.id, userId: x.user_id, name: x.name ?? "Member", email: x.email ?? "", question: x.question, answer: x.answer, at: new Date(x.created_at).toISOString(), flagged: Boolean(x.flagged), note: x.flag_note })),
+    today: Number(st?.today ?? 0), week: Number(st?.week ?? 0), members: Number(st?.members ?? 0), flagged: Number(st?.flagged ?? 0),
+  };
+}
+
+/** Flag (or unflag) an answer, with a note on what was wrong. */
+export async function flagChat(id: string, flagged: boolean, note: string): Promise<boolean> {
+  const r = await sql(`UPDATE ${tableName("ai_chats")} SET flagged = $2, flag_note = $3 WHERE id = $1`, [id, flagged, flagged ? note.trim().slice(0, 300) || null : null]);
+  return (r.rowCount ?? 0) > 0;
+}

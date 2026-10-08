@@ -301,7 +301,8 @@ export const tables: Record<string, TableDef> = {
   // swept_at: wins up to this time are done. target / wd_*: request a withdrawal of wd_amount to wd_dest when the wallet reaches target.
   save_plans: { columns: [i("pct", true), d("locked_until"), d("swept_at", true), i("target"), i("wd_amount"), s("wd_dest", 300), s("wd_label", 80), d("updated_at", true)], indexes: [] },
   // Ask Wealthora (AI assistant) questions and answers, also used for the daily question limit.
-  ai_chats: { columns: [s("user_id", 40, true), t("question", true), t("answer", true), d("created_at", true)], indexes: [k("user_id"), k("created_at")] },
+  // flagged / flag_note: an admin marked the answer as wrong or unsuitable (Admin → AI chats).
+  ai_chats: { columns: [s("user_id", 40, true), t("question", true), t("answer", true), d("created_at", true), b("flagged"), s("flag_note", 300)], indexes: [k("user_id"), k("created_at")] },
   // Betting by WhatsApp: a bet waiting for its PIN, per phone number (row id = phone). state = JSON { code, stake, at } or "".
   chat_sessions: { columns: [t("state"), d("updated_at", true)], indexes: [] },
   // Watch-party chat on a match page. hidden: removed by an admin.

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireAdmin, requireUser } from "@/server/auth";
 import { isAdminRole } from "@/server/rbac";
-import { askAssistant, testAssistant, type AssistantReply } from "@/server/assistant";
+import { askAssistant, flagChat, testAssistant, type AssistantReply } from "@/server/assistant";
 import { createGroup, joinGroup, ownerAction, type GroupRules } from "@/server/groups";
 import { getLang } from "@/server/lang";
 import { chatMessages, moderateChat, postChat, shareBetInChat, type ChatMsg } from "@/server/matchchat";
@@ -115,6 +115,18 @@ export async function askAction(question: string): Promise<AssistantReply> {
 export async function testAssistantAction() {
   await requireAdmin("health.read");
   return testAssistant();
+}
+
+/** Admin → AI chats: flag or unflag an answer. */
+export async function flagChatAction(id: string, flagged: boolean, note: string): Promise<{ ok: boolean }> {
+  const admin = await requireAdmin("support.manage");
+  if (!/^[a-zA-Z0-9]{1,40}$/.test(String(id))) return { ok: false };
+  const ok = await flagChat(id, Boolean(flagged), String(note ?? ""));
+  if (ok) {
+    const { transact } = await import("@/server/appwrite");
+    await transact([auditOp({ actor: admin, action: `${flagged ? "flagged" : "unflagged"} an Ask Wealthora answer${flagged && note ? `: ${String(note).slice(0, 120)}` : ""}`, target: id, ip: await clientIp() })]).catch(() => {});
+  }
+  return { ok };
 }
 
 // ---------- Watch-party chat ----------

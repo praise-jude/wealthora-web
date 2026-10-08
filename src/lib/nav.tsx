@@ -100,6 +100,7 @@ export const adminNav: NavItem[] = [
   { slug: "content", label: "Content", icon: <FaNewspaper /> },
   { slug: "notifications", label: "Notifications", icon: <FaBell /> },
   { slug: "support", label: "Support", icon: <FaLifeRing />, badge: 8 },
+  { slug: "ai-chats", label: "AI chats", icon: <FaRobot /> },
   { slug: "fraud", label: "Fraud", icon: <FaShieldHalved />, badge: 6 },
   { slug: "reports", label: "Reports", icon: <FaFileLines /> },
   { slug: "settings", label: "Settings", icon: <FaSliders /> },
