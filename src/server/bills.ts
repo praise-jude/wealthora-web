@@ -22,7 +22,7 @@ export const BILL_MIN = 50 * 100;
 export const BILL_MAX = 50_000 * 100;
 export const BILL_DAILY = 200_000 * 100;
 
-export type BillKind = "airtime" | "data" | "tv" | "power";
+export type BillKind = "airtime" | "data" | "tv" | "power" | "education";
 export const SERVICES: Record<BillKind, { id: string; name: string }[]> = {
   airtime: [{ id: "mtn", name: "MTN" }, { id: "glo", name: "Glo" }, { id: "airtel", name: "Airtel" }, { id: "etisalat", name: "9mobile" }],
   data: [{ id: "mtn-data", name: "MTN data" }, { id: "glo-data", name: "Glo data" }, { id: "airtel-data", name: "Airtel data" }, { id: "etisalat-data", name: "9mobile data" }],
@@ -33,6 +33,7 @@ export const SERVICES: Record<BillKind, { id: string; name: string }[]> = {
     { id: "kano-electric", name: "Kano Electric (KEDCO)" }, { id: "kaduna-electric", name: "Kaduna Electric" }, { id: "jos-electric", name: "Jos Electric (JED)" },
     { id: "benin-electric", name: "Benin Electric (BEDC)" }, { id: "aba-electric", name: "Aba Power" }, { id: "yola-electric", name: "Yola Electric (YEDC)" },
   ],
+  education: [{ id: "waec", name: "WAEC Result Checker PIN" }, { id: "waec-registration", name: "WAEC Registration PIN" }, { id: "jamb", name: "JAMB UTME / Direct Entry PIN" }],
 };
 const kindOf = (service: string): BillKind | null => (Object.keys(SERVICES) as BillKind[]).find((k) => SERVICES[k].some((s) => s.id === service)) ?? null;
 const serviceName = (service: string) => Object.values(SERVICES).flat().find((s) => s.id === service)?.name ?? service;
@@ -62,7 +63,7 @@ export type Variation = { code: string; name: string; amount: number; fixed: boo
 const varCache = new Map<string, { at: number; v: Variation[] }>();
 export async function variations(service: string): Promise<Variation[]> {
   const k = kindOf(service);
-  if (!billsEnabled() || (k !== "data" && k !== "tv")) return [];
+  if (!billsEnabled() || (k !== "data" && k !== "tv" && k !== "education")) return [];
   const hit = varCache.get(service);
   if (hit && Date.now() - hit.at < 600_000) return hit.v;
   const r = await vt(`/service-variations?serviceID=${encodeURIComponent(service)}`).catch(() => ({}));
@@ -80,9 +81,10 @@ export async function variations(service: string): Promise<Variation[]> {
 export async function verifyCustomer(service: string, number: string, meterType?: string): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
   const k = kindOf(service);
   if (!billsEnabled()) return { ok: false, error: "Bill payments aren't switched on yet." };
-  if (k !== "tv" && k !== "power") return { ok: false, error: "Nothing to check for this service." };
-  if (!/^\d{6,20}$/.test(number)) return { ok: false, error: k === "tv" ? "Enter the smartcard / IUC number." : "Enter the meter number." };
-  const r = await vt("/merchant-verify", { billersCode: number, serviceID: service, ...(k === "power" ? { type: meterType === "postpaid" ? "postpaid" : "prepaid" } : {}) }).catch(() => ({}));
+  if (k !== "tv" && k !== "power" && service !== "jamb") return { ok: false, error: "Nothing to check for this service." };
+  if (!/^\d{6,20}$/.test(number)) return { ok: false, error: k === "tv" ? "Enter the smartcard / IUC number." : service === "jamb" ? "Enter the JAMB Profile ID." : "Enter the meter number." };
+  const type = k === "power" ? (meterType === "postpaid" ? "postpaid" : "prepaid") : service === "jamb" ? meterType || "utme-no-mock" : null;
+  const r = await vt("/merchant-verify", { billersCode: number, serviceID: service, ...(type ? { type } : {}) }).catch(() => ({}));
   const c = (r as { content?: { Customer_Name?: string; error?: string; WrongBillersCode?: boolean } }).content;
   if (!c?.Customer_Name || c.WrongBillersCode) return { ok: false, error: c?.error || "That number wasn't found. Check it and try again." };
   return { ok: true, name: String(c.Customer_Name).slice(0, 100) };
@@ -95,9 +97,10 @@ function readAnswer(r: Record<string, unknown>): { state: "delivered" | "failed"
   const code = String(r.code ?? "");
   const tx = (r.content as { transactions?: { status?: string } } | undefined)?.transactions;
   const status = String(tx?.status ?? "").toLowerCase();
-  const token = (r.purchased_code ?? r.mainToken ?? r.token ?? null) as string | null;
+  const cards = Array.isArray(r.cards) ? (r.cards as { Serial?: string; Pin?: string }[]).map((c) => `Serial ${c.Serial ?? "-"} PIN ${c.Pin ?? "-"}`).join("; ") : "";
+  const token = (cards || r.purchased_code || r.mainToken || r.token || null) as string | null;
   const note = String(r.response_description ?? "").slice(0, 200);
-  if (code === "000" && status === "delivered") return { state: "delivered", token: token ? String(token).replace(/^\s*token\s*:\s*/i, "").slice(0, 200) : null, note };
+  if (code === "000" && status === "delivered") return { state: "delivered", token: token ? String(token).replace(/^\s*(token|pin)\s*:\s*/i, "").slice(0, 200) : null, note };
   if (status === "failed" || status === "reversed" || code === "016") return { state: "failed", token: null, note };
   // Rejected before anything happened (bad number, low balance on our VTpass account, unknown service, unknown request id).
   if (["011", "012", "013", "014", "015", "017", "018", "019", "021", "022", "023", "024", "025", "026", "027", "028", "030", "031", "032", "034", "035", "040", "083", "085"].includes(code))
@@ -139,25 +142,26 @@ export async function payBill(
   const kind = kindOf(input.service);
   if (!kind) return { ok: false, error: "Pick a network or provider." };
   const target = input.target.replace(/\s+/g, "");
-  if (kind === "airtime" || kind === "data") {
+  const byPhone = kind === "airtime" || kind === "data" || (kind === "education" && input.service !== "jamb");
+  if (byPhone) {
     if (!/^0[789][01]\d{8}$/.test(target)) return { ok: false, error: "Enter an 11-digit Nigerian phone number, e.g. 08031234567." };
-  } else if (!/^\d{6,20}$/.test(target)) return { ok: false, error: kind === "tv" ? "Enter the smartcard / IUC number." : "Enter the meter number." };
+  } else if (!/^\d{6,20}$/.test(target)) return { ok: false, error: kind === "tv" ? "Enter the smartcard / IUC number." : input.service === "jamb" ? "Enter the JAMB Profile ID." : "Enter the meter number." };
   let amount = Math.round(input.amount);
   let variation: string | null = null;
   let label = serviceName(input.service);
-  if (kind === "data" || kind === "tv") {
+  if (kind === "data" || kind === "tv" || kind === "education") {
     const v = (await variations(input.service)).find((x) => x.code === input.variation);
-    if (!v) return { ok: false, error: "Pick a bundle or package." };
+    if (!v) return { ok: false, error: kind === "education" ? "Pick the PIN type." : "Pick a bundle or package." };
     variation = v.code;
     label = `${label} · ${v.name}`;
-    if (v.fixed || kind === "data") amount = v.amount;
+    if (v.fixed || kind !== "tv") amount = v.amount;
   }
   if (kind === "power") variation = input.meterType === "postpaid" ? "postpaid" : "prepaid";
   if (!Number.isInteger(amount) || amount < (kind === "power" ? 1_000 * 100 : BILL_MIN) || amount > BILL_MAX)
     return { ok: false, error: `Amount ${naira(kind === "power" ? 100_000 : BILL_MIN)} to ${naira(BILL_MAX)}.` };
   const notPlayed = await turnoverBlock(userId, turnoverPct);
   if (notPlayed) return { ok: false, error: notPlayed.replace("before they can be withdrawn", "before they can be spent on airtime and bills") };
-  const phone = kind === "airtime" || kind === "data" ? target : (input.phone ?? "").replace(/\s+/g, "");
+  const phone = byPhone ? target : (input.phone ?? "").replace(/\s+/g, "");
   if (!/^0[789][01]\d{8}$/.test(phone)) return { ok: false, error: "Enter your phone number for the receipt." };
 
   const id = newId();
@@ -181,7 +185,7 @@ export async function payBill(
   try {
     const r = await vt("/pay", {
       request_id: rid, serviceID: input.service, amount: amount / 100, phone,
-      ...(kind === "airtime" ? {} : { billersCode: target, variation_code: variation }),
+      ...(kind === "airtime" ? {} : kind === "education" && input.service !== "jamb" ? { variation_code: variation, quantity: 1 } : { billersCode: target, variation_code: variation }),
       ...(kind === "tv" ? { subscription_type: "change", quantity: 1 } : {}),
     });
     answer = readAnswer(r);
@@ -190,7 +194,7 @@ export async function payBill(
   }
   await finish(id, answer);
   const b = (await get<BillRow>("bill_payments", id))!;
-  if (b.status === "delivered") return { ok: true, status: "delivered", message: `${label} for ${target}: done!${b.token ? ` Your token: ${b.token}` : ""}`, token: b.token };
+  if (b.status === "delivered") return { ok: true, status: "delivered", message: `${label} for ${target}: done!${b.token ? ` ${kind === "education" ? "Your PIN" : "Your token"}: ${b.token}` : ""}`, token: b.token };
   if (b.status === "refunded") return { ok: false, error: `${label} didn't go through${b.note ? ` (${b.note})` : ""}. ${naira(amount)} is back in your wallet.` };
   return { ok: true, status: "pending", message: "The provider is still processing it. We'll update you here in a few minutes; if it fails, the money comes straight back." };
 }

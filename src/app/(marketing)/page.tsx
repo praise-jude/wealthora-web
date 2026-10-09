@@ -43,6 +43,8 @@ import { TipsStrip } from "@/components/TipsStrip";
 import { paystackEnabled } from "@/server/paystack";
 import { SponsorsBanner } from "@/components/landing/SponsorsBanner";
 import { RoyalInventraAd } from "@/components/RoyalInventraAd";
+import { BillsPromo } from "@/components/BillsPromo";
+import { billsEnabled } from "@/server/bills";
 import { listSponsors } from "@/server/sponsors";
 
 export const dynamic = "force-dynamic";
@@ -224,6 +226,7 @@ export default async function LandingPage() {
         </div>
       )}
       {round?.editable && <PredictPromo round={round} signedIn={Boolean(viewer)} />}
+      <BillsPromo live={billsEnabled()} signedIn={Boolean(viewer)} />
 
       {/* How it works */}
       <section id="how" className={`${section} scroll-mt-16`}>

@@ -2,11 +2,11 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { FaBolt, FaMobileScreen, FaTv, FaWifi } from "react-icons/fa6";
+import { FaBolt, FaGraduationCap, FaMobileScreen, FaTv, FaWifi } from "react-icons/fa6";
 import { billVariationsAction, payBillAction, verifyBillAction } from "@/app/actions/bills";
 import { cn } from "@/components/ui/cn";
 
-type Kind = "airtime" | "data" | "tv" | "power";
+type Kind = "airtime" | "data" | "tv" | "power" | "education";
 type Svc = { id: string; name: string };
 type Variation = { code: string; name: string; amount: number; fixed: boolean };
 const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -17,6 +17,7 @@ const TABS: { k: Kind; name: string; icon: React.ReactNode }[] = [
   { k: "data", name: "Data", icon: <FaWifi /> },
   { k: "tv", name: "TV", icon: <FaTv /> },
   { k: "power", name: "Electricity", icon: <FaBolt /> },
+  { k: "education", name: "WAEC/JAMB", icon: <FaGraduationCap /> },
 ];
 
 /** Buy airtime and data, renew TV, or pay for electricity from the wallet. */
@@ -35,7 +36,7 @@ export function BillsForm({ services, balance, phone }: { services: Record<Kind,
   const v = vars.find((x) => x.code === variation);
 
   useEffect(() => {
-    if (kind !== "data" && kind !== "tv") return;
+    if (kind !== "data" && kind !== "tv" && kind !== "education") return;
     let live = true;
     billVariationsAction(service).then((list) => {
       if (live) setVars(list);
@@ -48,19 +49,21 @@ export function BillsForm({ services, balance, phone }: { services: Record<Kind,
   function pickKind(k: Kind) {
     setKind(k);
     setService(services[k][0]!.id);
-    setTarget(k === "airtime" || k === "data" ? phone : "");
+    setTarget(k === "airtime" || k === "data" || k === "education" ? phone : "");
     setVars([]);
     setVariation("");
     setCustomer(null);
     setMsg(null);
     setAmount(k === "power" ? "5000" : "500");
   }
-  const needsCheck = kind === "tv" || kind === "power";
-  const price = v && (v.fixed || kind === "data") ? v.amount : Math.round(Number(amount.replace(/,/g, "")) * 100) || 0;
+  const jamb = service === "jamb";
+  const byPhone = kind === "airtime" || kind === "data" || (kind === "education" && !jamb);
+  const needsCheck = kind === "tv" || kind === "power" || jamb;
+  const price = v && (v.fixed || kind === "data" || kind === "education") ? v.amount : Math.round(Number(amount.replace(/,/g, "")) * 100) || 0;
 
   return (
     <div className="flex flex-col gap-4 rounded-2xl border border-line bg-card p-5">
-      <div className="grid grid-cols-4 gap-2" role="tablist" aria-label="What to pay for">
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-5" role="tablist" aria-label="What to pay for">
         {TABS.map((t) => (
           <button key={t.k} type="button" role="tab" aria-selected={kind === t.k} onClick={() => pickKind(t.k)} className={cn("flex flex-col items-center gap-1 rounded-lg py-2 text-xs font-bold", kind === t.k ? "bg-orange text-white" : "bg-field hover:bg-orange-tint")}>
             <span className="text-lg" aria-hidden>
@@ -76,6 +79,7 @@ export function BillsForm({ services, balance, phone }: { services: Record<Kind,
           value={service}
           onChange={(e) => {
             setService(e.target.value);
+            setTarget(kind === "education" ? (e.target.value === "jamb" ? "" : phone) : target);
             setVars([]);
             setVariation("");
             setCustomer(null);
@@ -99,17 +103,17 @@ export function BillsForm({ services, balance, phone }: { services: Record<Kind,
         </div>
       )}
       <label className={label}>
-        {kind === "airtime" || kind === "data" ? "Phone number" : kind === "tv" ? "Smartcard / IUC number" : "Meter number"}
-        <input value={target} onChange={(e) => { setTarget(e.target.value); setCustomer(null); }} inputMode="numeric" placeholder={kind === "airtime" || kind === "data" ? "08031234567" : ""} className={input} />
+        {byPhone ? (kind === "education" ? "Phone number (your PIN is also sent here)" : "Phone number") : kind === "tv" ? "Smartcard / IUC number" : jamb ? "JAMB Profile ID" : "Meter number"}
+        <input value={target} onChange={(e) => { setTarget(e.target.value); setCustomer(null); }} inputMode="numeric" placeholder={byPhone ? "08031234567" : ""} className={input} />
       </label>
       {needsCheck && (
         <button
           type="button"
-          disabled={pending || target.length < 6}
+          disabled={pending || target.length < 6 || (jamb && !variation)}
           onClick={() =>
             run(async () => {
               setMsg(null);
-              const r = await verifyBillAction(service, target, meterType);
+              const r = await verifyBillAction(service, target, jamb ? variation : meterType);
               if (r.ok) setCustomer(r.name);
               else setMsg({ error: r.error });
             })
@@ -119,10 +123,10 @@ export function BillsForm({ services, balance, phone }: { services: Record<Kind,
           {customer ? `✓ ${customer}` : "Check the number"}
         </button>
       )}
-      {(kind === "data" || kind === "tv") && (
+      {(kind === "data" || kind === "tv" || kind === "education") && (
         <label className={label}>
-          {kind === "data" ? "Bundle" : "Package"}
-          <select value={variation} onChange={(e) => setVariation(e.target.value)} className={input}>
+          {kind === "data" ? "Bundle" : kind === "tv" ? "Package" : "PIN type"}
+          <select value={variation} onChange={(e) => { setVariation(e.target.value); if (jamb) setCustomer(null); }} className={input}>
             <option value="">{vars.length ? "Choose…" : "Loading…"}</option>
             {vars.map((x) => (
               <option key={x.code} value={x.code}>
@@ -158,7 +162,7 @@ export function BillsForm({ services, balance, phone }: { services: Record<Kind,
       </span>
       <button
         type="button"
-        disabled={pending || !target || (needsCheck && !customer) || ((kind === "data" || kind === "tv") && !v) || price <= 0}
+        disabled={pending || !target || (needsCheck && !customer) || ((kind === "data" || kind === "tv" || kind === "education") && !v) || price <= 0}
         onClick={() =>
           run(async () => {
             setMsg(null);
