@@ -15,6 +15,7 @@ import { create, list, newId, nowIso, Q, tableName } from "./appwrite.ts";
 import { createBooking, listOpenFixtures } from "./betting.ts";
 import { getRg } from "./rg.ts";
 import { sql } from "./sql.ts";
+import { aiOff } from "./gamecontrols.ts";
 import { formatOdds, pickLabel } from "../lib/betting.ts";
 
 type Provider = "claude" | "gemini" | "groq";
@@ -47,6 +48,8 @@ export const assistantReady = () => provider() !== null;
 type Turn = { role: "user" | "assistant"; content: string };
 /** Ask the configured AI. Returns its text, or what went wrong. */
 async function complete(p: Provider, system: string, messages: Turn[]): Promise<{ text: string } | { error: string }> {
+  // The "ALL AI" master switch (Admin → Games → Game controls): nothing is sent to any AI while it is off.
+  if (await aiOff().catch(() => false)) return { error: "AI is paused in Admin → Games → Game controls (ALL AI)." };
   const timeout = AbortSignal.timeout(45_000);
   try {
     if (p === "claude") {
@@ -188,6 +191,7 @@ async function recentForm(userId: string): Promise<{ staked: number; returned: n
 export async function askAssistant(userId: string, firstName: string, question: string, lang: string, dailyLimit: number, showErrors = false): Promise<AssistantReply> {
   const p = provider();
   if (!p) return { ok: false, error: "The assistant isn't switched on yet." };
+  if (await aiOff("assistant")) return { ok: false, error: "Ask Wealthora is taking a break. Please try again later." };
   // Free AI tiers may learn from what they are sent, so they get nothing personal.
   const personal = p === "claude";
   const q = question.trim().replace(/\s+/g, " ").slice(0, 500);

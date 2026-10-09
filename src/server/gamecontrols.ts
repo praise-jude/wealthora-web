@@ -41,6 +41,11 @@ export async function gameBlock(key: string, stake?: number): Promise<string | n
 
 /** Is the game switched off? */
 export const gameOff = async (key: string) => Boolean((await getGameControls())[key]?.off);
+/** An AI feature is paused when its own switch or the "ALL AI" master switch is off. */
+export const aiOff = async (which?: "assistant" | "tips") => {
+  const c = await getGameControls();
+  return Boolean(c.ai?.off || (which && c[which]?.off));
+};
 
 /** Save every game's controls at once (admin). */
 export async function saveGameControls(controls: GameControls, adminId: string): Promise<void> {

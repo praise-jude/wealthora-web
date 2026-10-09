@@ -8,7 +8,7 @@ import { ttl } from "@/server/appwrite";
 import { ensureTips, gradeTips, tipsDay, tipsFor, tipsRecord, type Tip } from "@/server/aitips";
 import { BillsPromo } from "@/components/BillsPromo";
 import { billsEnabled } from "@/server/bills";
-import { gameOff } from "@/server/gamecontrols";
+import { aiOff, gameOff } from "@/server/gamecontrols";
 
 export const dynamic = "force-dynamic";
 
@@ -63,7 +63,7 @@ function TipCard({ t, big }: { t: Tip; big?: boolean }) {
 }
 
 export default async function TipsPage() {
-  if (await gameOff("tips"))
+  if (await aiOff("tips"))
     return (
       <section className="bg-page px-[clamp(16px,4vw,80px)] py-[clamp(48px,8vw,96px)]">
         <div className="mx-auto flex max-w-[640px] flex-col items-center gap-4 text-center">

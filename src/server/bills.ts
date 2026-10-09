@@ -228,6 +228,14 @@ export async function sweepBills(now = Date.now()): Promise<number> {
   return n;
 }
 
+/** VTpass account check for Auto-repair: are the keys accepted, and how much is left in the VTpass wallet (kobo)? */
+export async function vtpassHealth(): Promise<{ ok: true; balance: number } | { ok: false; error: string } | null> {
+  if (!billsEnabled()) return null;
+  const r = (await vt("/balance").catch(() => ({}))) as { code?: unknown; contents?: { balance?: string }; message?: string };
+  if (r.contents?.balance === undefined) return { ok: false, error: r.message ? String(r.message) : "no answer" };
+  return { ok: true, balance: Math.round(Number(r.contents.balance) * 100) };
+}
+
 export type BillView = { id: string; kind: string; service: string; target: string; amount: number; status: string; token: string | null; note: string | null; createdAt: string };
 export async function myBills(userId: string, limit = 15): Promise<BillView[]> {
   const { rows } = await list<BillRow>("bill_payments", [Q.equal("user_id", userId), Q.desc("created_at"), Q.limit(limit)]);

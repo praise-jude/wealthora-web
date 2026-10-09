@@ -14,7 +14,7 @@
  */
 import { getMany, isConflict, list, listAll, nowIso, op, Q, transact, update, withLock, type Row } from "./appwrite.ts";
 import { aiAnswer } from "./assistant.ts";
-import { gameOff } from "./gamecontrols.ts";
+import { aiOff } from "./gamecontrols.ts";
 import { isDemoFixture, type FixtureRow, type SelectionRow } from "./betting.ts";
 import { pickLabel, resolveOutcome } from "../lib/betting.ts";
 import { fitGoals, jointChance } from "../lib/builder.ts";
@@ -61,7 +61,7 @@ export function tipFor(prices: Record<string, number>, home: string, away: strin
 /** Make today's tips once (more can be added later in the day for matches added since). Returns how many were added. */
 export async function ensureTips(now = Date.now()): Promise<number> {
   // Switched off in Admin → Games → Game controls: make no new tips (finished ones are still graded).
-  if (await gameOff("tips")) return 0;
+  if (await aiOff("tips")) return 0;
   const day = tipsDay(now);
   return withLock(`tips:${day}`, async () => {
     const have = await listAll<TipRow>("ai_tips", [Q.equal("day", day), Q.limit(200)]);
@@ -130,6 +130,8 @@ async function writeReasons(items: { match: string; tip: string; chance: number;
 
 /** Grade tips whose match has a result (void match = void; no result 3 days after kick-off = void). */
 export async function gradeTips(now = Date.now()): Promise<number> {
+  // Paused totally: nothing runs (grading catches up by itself when switched back on).
+  if (await aiOff("tips")) return 0;
   const open = await listAll<TipRow>("ai_tips", [Q.equal("result", "pending"), Q.lt("starts_at", new Date(now).toISOString()), Q.limit(500)]);
   if (!open.length) return 0;
   const fx = await getMany<FixtureRow>("fixtures", open.map((t) => t.fixture_id));

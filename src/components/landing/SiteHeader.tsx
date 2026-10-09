@@ -5,10 +5,10 @@ import { MenuCloser } from "@/components/landing/MenuCloser";
 import { ButtonLink } from "@/components/ui/Button";
 import { Logo } from "@/components/ui/Logo";
 import { getDict } from "@/server/lang";
-import { gameOff } from "@/server/gamecontrols";
+import { aiOff } from "@/server/gamecontrols";
 
 export async function SiteHeader() {
-  const [{ lang, t }, tipsOff] = await Promise.all([getDict(), gameOff("tips").catch(() => false)]);
+  const [{ lang, t }, tipsOff] = await Promise.all([getDict(), aiOff("tips").catch(() => false)]);
   // On wide screens the "main" links also show in the bar; every link is always in the ☰ menu.
   const links = [
     { href: "/#how", label: t.nav.how, main: true },

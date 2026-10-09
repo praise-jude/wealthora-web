@@ -22,7 +22,9 @@ import { settleBoxing } from "./vboxing.ts";
 import { settleAyo } from "./vayo.ts";
 import { finishSpecials } from "./specials.ts";
 import { sweepDuels } from "./duels.ts";
-import { sweepBills } from "./bills.ts";
+import { sweepBills, vtpassHealth } from "./bills.ts";
+import { aiOff, gameOff } from "./gamecontrols.ts";
+import { tipsDay } from "./aitips.ts";
 import { settleFantasy } from "./fantasy.ts";
 import { ensureTips, gradeTips } from "./aitips.ts";
 import { settleRaces } from "./vracing.ts";
@@ -180,6 +182,47 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
         WHERE l.wallet = 'funding' AND l.status = 'completed' AND u.email NOT LIKE '%@t.test' GROUP BY l.user_id) x WHERE b < 0`,
     );
     return n(r) ? { state: "warn", detail: `${n(r)} wallet${n(r) === 1 ? " is" : "s are"} below zero. Look at their transactions in Admin → Users.` } : { state: "ok", detail: "No wallet is below zero." };
+  });
+  // 9. The newer features: anything a person needs to act on.
+  await step("Airtime and bills (VTpass)", async () => {
+    if (await gameOff("bills")) return { state: "ok", detail: "Switched off in Game controls." };
+    const h = await vtpassHealth();
+    if (!h) return { state: "ok", detail: "Not in use (VTpass keys not set)." };
+    const stuck = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("bill_payments")} WHERE status = 'pending' AND created_at < $1`, [new Date(now - 3_600_000).toISOString()]);
+    if (!h.ok) return { state: "warn", detail: `VTpass refused the keys (${h.error.slice(0, 80)}). Members' payments will fail and be refunded: check the keys in Vercel, or switch "Airtime and bills" off.` };
+    const parts: string[] = [];
+    if (h.balance < 10_000 * 100) parts.push(`VTpass wallet is low: ₦${(h.balance / 100).toLocaleString("en-US")}. Fund it at vtpass.com or payments will fail.`);
+    if (n(stuck)) parts.push(`${n(stuck)} payment${n(stuck) === 1 ? " has" : "s have"} waited over an hour for VTpass. They finish or refund by themselves; check them on vtpass.com if they stay.`);
+    return parts.length ? { state: "warn", detail: parts.join(" ") } : { state: "ok", detail: `VTpass connected · wallet ₦${(h.balance / 100).toLocaleString("en-US")}.` };
+  });
+  await step("Specials waiting to be settled", async () => {
+    const r = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("specials")} WHERE status = 'open' AND closes_at < $1`, [new Date(now - 2 * DAY).toISOString()]);
+    return n(r) ? { state: "warn", detail: `${n(r)} special${n(r) === 1 ? " closed" : "s closed"} over 2 days ago and ${n(r) === 1 ? "is" : "are"} not settled. Settle or void in Admin → Specials so members are paid.` } : { state: "ok", detail: "No special is waiting." };
+  });
+  await step("Duels waiting for a result", async () => {
+    const r = await sql<{ n: number }>(
+      `SELECT COUNT(*)::int AS n FROM ${tableName("duels")} d JOIN ${tableName("fixtures")} f ON f.id = d.fixture_id WHERE d.status = 'matched' AND f.status IN ('open', 'closed') AND f.starts_at < $1`,
+      [new Date(now - DAY).toISOString()],
+    );
+    return n(r) ? { state: "warn", detail: `${n(r)} duel${n(r) === 1 ? " is" : "s are"} waiting on a match with no result a day after kick-off. Enter the result (or void the match) in Admin → Sportsbook.` } : { state: "ok", detail: "No duel is stuck." };
+  });
+  await step("Fantasy 5 contests", async () => {
+    const old = new Date(now - 3 * DAY + 3_600_000).toISOString().slice(0, 10);
+    const r = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("fantasy_entries")} WHERE status = 'open' AND day < $1`, [old]);
+    return n(r) ? { state: "warn", detail: `${n(r)} Fantasy 5 entr${n(r) === 1 ? "y is" : "ies are"} still open 3+ days later. Check that their matches have results in Admin → Sportsbook.` } : { state: "ok", detail: "Every finished contest is paid." };
+  });
+  await step("AI Tips", async () => {
+    if (await aiOff("tips")) return { state: "ok", detail: "Paused in Game controls." };
+    const day = tipsDay(now);
+    const t = await sql<{ n: number; plain: number }>(`SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE reason LIKE 'Our model expects%')::int AS plain FROM ${tableName("ai_tips")} WHERE day = $1`, [day]);
+    const made = Number(t.rows[0]?.n ?? 0), plain = Number(t.rows[0]?.plain ?? 0);
+    const lagosHour = new Date(now + 3_600_000).getUTCHours();
+    if (!made && lagosHour >= 10) {
+      const fx = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("fixtures")} WHERE status = 'open' AND sport ILIKE 'football' AND starts_at > $1 AND starts_at < $2`, [iso, new Date(Date.parse(`${day}T00:00:00+01:00`) + DAY).toISOString()]);
+      return n(fx) ? { state: "warn", detail: `No tips today although ${n(fx)} football matches are coming up: their odds may be missing (check the sports feed).` } : { state: "ok", detail: "No football matches left today, so no tips." };
+    }
+    if (made && plain === made) return { state: "warn", detail: `${made} tips today, but the AI didn't write the reasons (plain text used). Check the AI key in Admin → System Health.` };
+    return { state: "ok", detail: made ? `${made} tips published today.` : "Tips are made from 10:00 when matches are available." };
   });
   await step("Sports data feed", async () => {
     if (!feedEnabled()) return { state: "ok", detail: "Feed not in use." };

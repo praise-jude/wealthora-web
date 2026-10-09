@@ -7,7 +7,7 @@ import { cn } from "@/components/ui/cn";
 import { GAMES, type GameControls } from "@/lib/gamecontrols";
 import { useFormAction } from "@/lib/useFormAction";
 
-const GROUPS = ["Live and crash", "Draws", "Casino", "Virtual sports", "Sports"] as const;
+const GROUPS = ["AI", "Live and crash", "Draws", "Casino", "Virtual sports", "Sports"] as const;
 
 /** Open or close each game and give it its own most-per-bet. One Save for the whole table. */
 export function GameControlsForm({ controls, siteMax, stats }: { controls: GameControls; siteMax: number; stats: Record<string, { staked: number; paid: number }> }) {

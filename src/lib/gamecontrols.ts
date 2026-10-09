@@ -2,7 +2,7 @@
  * Every game an admin can switch off or give its own stake limit (Admin → Games → Game controls). The key is the last part of the
  * game's address (/dashboard/rocket → "rocket", /dashboard/racing/dogs → "dogs"), so pages, bets and the Games hub share it.
  */
-export const GAMES: { key: string; name: string; group: "Live and crash" | "Draws" | "Casino" | "Virtual sports" | "Sports" }[] = [
+export const GAMES: { key: string; name: string; group: "Live and crash" | "Draws" | "Casino" | "Virtual sports" | "Sports" | "AI" }[] = [
   { key: "rocket", name: "Rocket", group: "Live and crash" },
   { key: "jet", name: "Jet", group: "Live and crash" },
   { key: "danfo", name: "Danfo Rush", group: "Live and crash" },
@@ -41,7 +41,9 @@ export const GAMES: { key: string; name: string; group: "Live and crash" | "Draw
   { key: "coins", name: "Wealth Coins shop", group: "Sports" },
   { key: "bills", name: "Airtime and bills", group: "Sports" },
   { key: "fantasy", name: "Naija Fantasy 5", group: "Sports" },
-  { key: "tips", name: "AI Tips (free public predictions)", group: "Sports" },
+  { key: "ai", name: "ALL AI: master switch (off = Ask Wealthora and AI Tips both paused, no AI used anywhere)", group: "AI" },
+  { key: "assistant", name: "Ask Wealthora (AI chat for members)", group: "AI" },
+  { key: "tips", name: "AI Tips (free public predictions)", group: "AI" },
   { key: "basketball", name: "Virtual Basketball", group: "Virtual sports" },
 ];
 export const GAME_KEYS = new Set(GAMES.map((g) => g.key));

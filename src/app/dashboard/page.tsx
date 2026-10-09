@@ -29,7 +29,7 @@ import { sweepSavings } from "@/server/savings";
 import { RoyalInventraAd } from "@/components/RoyalInventraAd";
 import { BillsPromo } from "@/components/BillsPromo";
 import { billsEnabled } from "@/server/bills";
-import { gameOff } from "@/server/gamecontrols";
+import { aiOff, gameOff } from "@/server/gamecontrols";
 
 const txIcons: Record<TxKind, ReactNode> = {
   deposit: <FaArrowDown />,
@@ -58,6 +58,7 @@ export default async function DashboardPage() {
   await markVisit(user.id).catch(() => {});
   const cfg = await getSettings();
   const real = cfg.realBetting;
+  const assistantPaused = await aiOff("assistant");
   const [d, demo, bets, rg, freeBets, cal] = await Promise.all([
     getDashboardData(user), real ? Promise.resolve(0) : playBalance(user.id), listBets(user.id, 50, real ? "real" : "demo"), getRg(user.id), listFreeBets(user.id),
     real ? loginCalendar(user.id, cfg.loginRewardBase * 100) : Promise.resolve(null),
@@ -80,7 +81,7 @@ export default async function DashboardPage() {
           {[
             ["/dashboard/group", "👥 Group tickets", "Bet with friends, share the winnings automatically."],
             ["/dashboard/savings", "🐷 Win & Save", "Lock a share of every win. Set a win target."],
-            ["/dashboard/assistant", "🤖 Ask Wealthora", "Your betting assistant, in your language."],
+            ...(assistantPaused ? [] : [["/dashboard/assistant", "🤖 Ask Wealthora", "Your betting assistant, in your language."]]),
           ].map(([href, title, body]) => (
             <Link key={href} href={href!} prefetch={false} className="flex flex-col gap-0.5 rounded-lg border border-line bg-card px-4 py-3 text-ink no-underline hover:border-orange">
               <span className="text-sm font-bold">{title}</span>

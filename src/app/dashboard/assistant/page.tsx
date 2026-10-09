@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { requireUser } from "@/server/auth";
 import { assistantReady, chatHistory, questionsToday } from "@/server/assistant";
 import { getSettings } from "@/server/settings";
+import { aiOff } from "@/server/gamecontrols";
 
 export const metadata: Metadata = { title: "Ask Wealthora" };
 export const dynamic = "force-dynamic";
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function AssistantPage() {
   const user = await requireUser();
   const cfg = await getSettings();
-  const on = assistantReady() && cfg.aiDailyQuestions > 0;
+  const on = assistantReady() && cfg.aiDailyQuestions > 0 && !(await aiOff("assistant"));
   const [history, used] = on ? await Promise.all([chatHistory(user.id, 8), questionsToday(user.id)]) : [[], 0];
 
   return (
@@ -29,7 +30,7 @@ export default async function AssistantPage() {
       {on ? (
         <AssistantChat history={history} left={Math.max(0, cfg.aiDailyQuestions - used)} />
       ) : (
-        <EmptyState icon={<FaRobot />} title="Ask Wealthora is coming soon" body="Our betting assistant will be here shortly." />
+        <EmptyState icon={<FaRobot />} title="Ask Wealthora is taking a break" body="Our betting assistant will be back shortly." />
       )}
     </>
   );

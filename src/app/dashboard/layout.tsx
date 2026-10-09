@@ -28,6 +28,8 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
   const [unread, pairings, lite, { lang, t }, controls] = await Promise.all([getHasUnread(user.id), pendingPairingsFor(user).catch(() => []), isLite(), getDict(), getGameControls().catch(() => ({}))]);
   // Menu links for features switched off in Admin → Games → Game controls are hidden (their pages are closed too).
   const hidden = Object.entries(controls).filter(([, c]) => (c as { off?: boolean }).off).map(([k]) => k);
+  // The "ALL AI" master switch hides every AI feature.
+  if (hidden.includes("ai")) hidden.push("assistant", "tips");
   // The member's chosen language for the menus (the main pages read it too, through lib/i18n/member.ts).
   const labels = menuFor(lang);
 
