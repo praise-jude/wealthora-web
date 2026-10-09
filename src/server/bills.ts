@@ -10,7 +10,7 @@
  * Plain TypeScript with explicit .ts imports so it also runs from Node scripts and tests.
  */
 import { randomBytes } from "node:crypto";
-import { get, isConflict, list, listAll, newId, nowIso, op, Q, tableName, transact, update, withLock } from "./appwrite.ts";
+import { first, get, isConflict, list, listAll, newId, nowIso, op, Q, tableName, transact, update, withLock } from "./appwrite.ts";
 import { realBalance } from "./betting.ts";
 import { sql } from "./sql.ts";
 import { turnoverBlock } from "./turnover.ts";
@@ -193,6 +193,20 @@ export async function payBill(
   if (b.status === "delivered") return { ok: true, status: "delivered", message: `${label} for ${target}: done!${b.token ? ` Your token: ${b.token}` : ""}`, token: b.token };
   if (b.status === "refunded") return { ok: false, error: `${label} didn't go through${b.note ? ` (${b.note})` : ""}. ${naira(amount)} is back in your wallet.` };
   return { ok: true, status: "pending", message: "The provider is still processing it. We'll update you here in a few minutes; if it fails, the money comes straight back." };
+}
+
+/**
+ * VTpass webhook: a pending payment changed. The message carries no signature, so it is never trusted: only its request id is
+ * used, and the real status comes from asking VTpass (requery). Returns whether a payment was finished.
+ */
+export async function refreshBill(requestId: string): Promise<boolean> {
+  if (!billsEnabled() || !/^\d{12}[A-Za-z0-9]{1,48}$/.test(requestId)) return false;
+  const b = await first<BillRow>("bill_payments", [Q.equal("request_id", requestId)]);
+  if (!b || b.status !== "pending") return false;
+  const a = readAnswer(await vt("/requery", { request_id: requestId }).catch(() => ({})));
+  if (a.state !== "delivered" && a.state !== "failed") return false;
+  await finish(b.$id, a);
+  return true;
 }
 
 /** Ask VTpass about payments still pending (older than 2 minutes) and finish them. Returns how many changed. */
