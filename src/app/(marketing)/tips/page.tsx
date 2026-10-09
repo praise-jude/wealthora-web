@@ -63,6 +63,19 @@ function TipCard({ t, big }: { t: Tip; big?: boolean }) {
 }
 
 export default async function TipsPage() {
+  if (await gameOff("tips"))
+    return (
+      <section className="bg-page px-[clamp(16px,4vw,80px)] py-[clamp(48px,8vw,96px)]">
+        <div className="mx-auto flex max-w-[640px] flex-col items-center gap-4 text-center">
+          <FaWandMagicSparkles aria-hidden className="text-4xl text-orange" />
+          <h1 className="m-0 text-[clamp(26px,4vw,36px)] font-extrabold">AI Tips are taking a break</h1>
+          <p className="m-0 leading-relaxed text-body">Our free daily football predictions will be back soon. Create a free account and we&apos;ll be ready for you.</p>
+          <ButtonLink href="/sign-up" shape="lg">
+            Create free account
+          </ButtonLink>
+        </div>
+      </section>
+    );
   await refresh();
   const day = tipsDay();
   const [tips, record] = await Promise.all([tipsFor(day), tipsRecord(30)]);
