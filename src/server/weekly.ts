@@ -15,6 +15,7 @@ import { sweepDuels } from "./duels";
 import { sweepBills } from "./bills";
 import { settleFantasy } from "./fantasy";
 import { sendWeeklyReports } from "./betreport";
+import { ensureTips, gradeTips } from "./aitips";
 import { lotto90 } from "./keno80";
 import { danfo, jet, settleEnded as settleRocket } from "./crash";
 import { scanFraudDaily } from "./fraudrun";
@@ -74,6 +75,9 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
       return (await payWeeklyCashback()).paid;
     });
   }
+  // Free AI tips run even while real-money betting is off.
+  await step("aiTips", () => ensureTips());
+  await step("aiTipsGraded", () => gradeTips());
   // Once a day: look for fraud patterns and raise alerts in Admin → Fraud.
   await step("fraudScan", () => scanFraudDaily());
   return out;

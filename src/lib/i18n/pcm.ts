@@ -4,6 +4,7 @@ import type { Dict } from "./en";
 export const pcm: Dict = {
   langName: "Pidgin",
   nav: {
+    tips: "AI Tips",
     how: "How e dey work", matches: "Matches", bonuses: "Bonus", agent: "Become agent", responsibly: "Bet with sense", check: "Check Ticket", help: "Help", signIn: "Sign in",
     createAccount: "Open Account", menu: "Menu", language: "Language",
   },

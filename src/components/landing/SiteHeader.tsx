@@ -11,6 +11,7 @@ export async function SiteHeader() {
   // On wide screens the "main" links also show in the bar; every link is always in the ☰ menu.
   const links = [
     { href: "/#how", label: t.nav.how, main: true },
+    { href: "/tips", label: t.nav.tips, main: true },
     { href: "/#matches", label: t.nav.matches, main: true },
     { href: "/#rewards", label: t.nav.bonuses, main: false },
     { href: "/#agents", label: t.nav.agent, main: false },

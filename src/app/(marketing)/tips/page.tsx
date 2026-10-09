@@ -1,0 +1,177 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { FaCheck, FaTelegram, FaWandMagicSparkles, FaWhatsapp, FaXmark, FaXTwitter } from "react-icons/fa6";
+import { ButtonLink } from "@/components/ui/Button";
+import { formatOdds } from "@/lib/betting";
+import { site } from "@/lib/site";
+import { ttl } from "@/server/appwrite";
+import { ensureTips, gradeTips, tipsDay, tipsFor, tipsRecord, type Tip } from "@/server/aitips";
+
+export const dynamic = "force-dynamic";
+
+const pct = (perMille: number) => `${Math.round(perMille / 10)}%`;
+const time = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit" });
+const longDay = (day: string) => new Date(`${day}T12:00:00+01:00`).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" });
+
+export async function generateMetadata(): Promise<Metadata> {
+  const day = tipsDay();
+  return {
+    title: `AI Football Tips Today (${longDay(day)})`,
+    description: "Free daily football predictions from the Wealthora AI model: the chance of every tip, a one-line reason, and an honest record of hits and misses.",
+    alternates: { canonical: `${site.url}/tips` },
+    openGraph: { title: "Wealthora AI Tips: today's football predictions", description: "Free daily predictions with the chance of each tip and an honest track record.", url: `${site.url}/tips` },
+  };
+}
+
+/** Make today's tips and grade finished ones at most every 10 minutes, however many people visit. */
+const refresh = () => ttl("aitips:refresh", 10 * 60_000, async () => {
+  await gradeTips().catch(() => 0);
+  await ensureTips().catch(() => 0);
+  return true;
+});
+
+function TipCard({ t, big }: { t: Tip; big?: boolean }) {
+  const done = t.result !== "pending";
+  return (
+    <li className={`flex flex-col gap-2 rounded-xl border bg-card p-4 shadow-card ${big ? "border-orange" : "border-line"}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+        <span>
+          {t.league} · {time(t.startsAt)}
+        </span>
+        {done ? (
+          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-bold ${t.result === "won" ? "bg-success-tint text-success" : t.result === "lost" ? "bg-danger-tint text-danger" : "bg-field text-body"}`}>
+            {t.result === "won" ? <FaCheck aria-hidden /> : t.result === "lost" ? <FaXmark aria-hidden /> : null}
+            {t.result === "won" ? "Won" : t.result === "lost" ? "Lost" : "Void"}
+            {t.score ? ` · ${t.score}` : ""}
+          </span>
+        ) : (
+          <span className="rounded-full bg-orange-tint px-2 py-0.5 font-bold text-orange">{pct(t.chance)} chance</span>
+        )}
+      </div>
+      <strong className={big ? "text-xl" : "text-base"}>{t.match}</strong>
+      <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="text-lg font-extrabold text-orange">{t.label}</span>
+        {t.odds && <span className="text-sm text-muted">odds {formatOdds(t.odds)}</span>}
+      </span>
+      {t.reason && <p className="m-0 text-sm leading-relaxed text-body">{t.reason}</p>}
+      <span className="text-xs text-muted">Model&apos;s expected goals: {t.xg}</span>
+    </li>
+  );
+}
+
+export default async function TipsPage() {
+  await refresh();
+  const day = tipsDay();
+  const [tips, record] = await Promise.all([tipsFor(day), tipsRecord(30)]);
+  const [top, ...rest] = tips;
+  const acca = tips.filter((t, i, all) => t.result === "pending" && all.findIndex((x) => x.match === t.match) === i).slice(0, 3);
+  const accaChance = acca.length === 3 ? acca.reduce((p, t) => p * (t.chance / 1000), 1) : 0;
+  const share = [`⚽ Wealthora AI Tips, ${longDay(day)}`, ...tips.slice(0, 5).map((t) => `• ${t.match}: ${t.label} (${pct(t.chance)})`), `More tips and our honest record: ${site.url}/tips`, "18+ · predictions, not guarantees"].join("\n");
+
+  return (
+    <section className="bg-page px-[clamp(16px,4vw,80px)] py-[clamp(32px,6vw,72px)]">
+      <div className="mx-auto flex max-w-[960px] flex-col gap-8">
+        <div className="flex flex-col gap-3">
+          <span className="inline-flex w-fit items-center gap-2 rounded-full bg-orange-tint px-3 py-1 text-xs font-bold uppercase tracking-wide text-orange">
+            <FaWandMagicSparkles aria-hidden /> Wealthora AI Tips · free
+          </span>
+          <h1 className="m-0 text-[clamp(28px,4vw,42px)] font-extrabold leading-tight">Today&apos;s football tips</h1>
+          <p className="m-0 max-w-2xl leading-relaxed text-body">
+            {longDay(day)}. Our model reads every match&apos;s prices, works out the chance of each result and picks the most likely outcomes. Every tip shows its chance, and
+            we grade every one after full time. No tip is ever sure: bet only what you can afford to lose.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <a href={`https://wa.me/?text=${encodeURIComponent(share)}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg bg-success px-4 text-sm font-bold text-white no-underline">
+              <FaWhatsapp aria-hidden /> Share on WhatsApp
+            </a>
+            <a href={`https://t.me/share/url?url=${encodeURIComponent(`${site.url}/tips`)}&text=${encodeURIComponent(share)}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#229ED9] px-4 text-sm font-bold text-white no-underline">
+              <FaTelegram aria-hidden /> Telegram
+            </a>
+            <a href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(share.slice(0, 250))}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg bg-black px-4 text-sm font-bold text-white no-underline ring-1 ring-white/20">
+              <FaXTwitter aria-hidden /> Post
+            </a>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 sm:gap-3" aria-label="Our record">
+          <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-line bg-card p-3 sm:p-4">
+            <span className="text-xs text-muted">Hit rate (30 days)</span>
+            <span className="text-2xl font-extrabold tabular-nums sm:text-3xl">{record.rate === null ? "–" : `${record.rate}%`}</span>
+          </div>
+          <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-line bg-card p-3 sm:p-4">
+            <span className="text-xs text-muted">Won</span>
+            <span className="text-2xl font-extrabold tabular-nums sm:text-3xl text-success">{record.won}</span>
+          </div>
+          <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-line bg-card p-3 sm:p-4">
+            <span className="text-xs text-muted">Lost</span>
+            <span className="text-2xl font-extrabold tabular-nums sm:text-3xl text-danger">{record.lost}</span>
+          </div>
+        </div>
+
+        {tips.length === 0 ? (
+          <p className="m-0 rounded-xl border border-line bg-card p-6 text-body">Today&apos;s tips are being prepared. Check back soon, or see our latest results below.</p>
+        ) : (
+          <>
+            {top && (
+              <div className="flex flex-col gap-2">
+                <h2 className="m-0 text-xl font-extrabold">Top pick of the day</h2>
+                <ul className="m-0 list-none p-0">
+                  <TipCard t={top} big />
+                </ul>
+              </div>
+            )}
+            {acca.length === 3 && (
+              <div className="flex flex-col gap-2 rounded-xl border border-line bg-card p-4">
+                <h2 className="m-0 text-lg font-extrabold">Treble idea</h2>
+                <p className="m-0 text-sm text-body">{acca.map((t) => `${t.label} (${t.match})`).join(" + ")}</p>
+                <span className="text-xs text-muted">All three win together about {Math.round(accaChance * 100)}% of the time. Accumulators are riskier than single tips.</span>
+              </div>
+            )}
+            {rest.length > 0 && (
+              <div className="flex flex-col gap-2">
+                <h2 className="m-0 text-xl font-extrabold">More tips today</h2>
+                <ul className="m-0 grid list-none gap-3 p-0 md:grid-cols-2">
+                  {rest.map((t) => (
+                    <TipCard key={t.id} t={t} />
+                  ))}
+                </ul>
+              </div>
+            )}
+          </>
+        )}
+
+        {record.recent.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <h2 className="m-0 text-xl font-extrabold">Latest results</h2>
+            <ul className="m-0 flex list-none flex-col divide-y divide-line rounded-xl border border-line bg-card p-0">
+              {record.recent.map((t) => (
+                <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">
+                  <span className="min-w-0">
+                    <strong>{t.label}</strong> <span className="text-muted">· {t.match}</span>
+                  </span>
+                  <span className={`inline-flex items-center gap-1 font-bold ${t.result === "won" ? "text-success" : "text-danger"}`}>
+                    {t.result === "won" ? <FaCheck aria-hidden /> : <FaXmark aria-hidden />} {t.score}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div className="flex flex-col items-start gap-3 rounded-xl bg-[linear-gradient(135deg,#1e1b4b,#7c2d12)] p-6 text-white">
+          <strong className="text-xl">Get the tips first</strong>
+          <p className="m-0 text-sm text-white/85">Create a free {site.name} account to save your favourite teams, ask Wealthora AI about any match and be ready when betting opens.</p>
+          <ButtonLink href="/sign-up" shape="lg">
+            Create free account
+          </ButtonLink>
+        </div>
+
+        <p className="m-0 text-xs leading-relaxed text-muted">
+          How it works: tips come from a statistical model of each match&apos;s prices (expected goals for each side), not inside information. The short reasons are written by
+          AI from the model&apos;s numbers only. Past results don&apos;t promise future ones. 18+ only. If gambling stops being fun, see{" "}
+          <Link href="/legal/responsible-gambling">Bet responsibly</Link>.
+        </p>
+      </div>
+    </section>
+  );
+}

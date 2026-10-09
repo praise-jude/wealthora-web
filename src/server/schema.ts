@@ -329,6 +329,13 @@ export const tables: Record<string, TableDef> = {
       s("token", 200), s("customer", 100), s("note", 200), d("created_at", true), d("updated_at", true)],
     indexes: [k("user_id"), u("request_id"), k("status"), k("created_at")],
   },
+  // Wealthora AI Tips (free public predictions, see aitips.ts). Row id = tp + fixture id (one tip per match). chance = per mille.
+  // result: pending, won, lost, void. xg = model's expected goals "1.6–0.9".
+  ai_tips: {
+    columns: [s("day", 10, true), s("fixture_id", 40, true), s("match", 210, true), s("league", 100, true), d("starts_at", true), s("market", 20, true), s("outcome", 20, true),
+      s("label", 200, true), i("chance", true), i("odds"), s("xg", 20, true), s("reason", 300), s("result", 10, true), s("score", 20), d("created_at", true), d("settled_at")],
+    indexes: [k("day"), k("result"), k("starts_at")],
+  },
   // Naija Fantasy 5 entries (see fantasy.ts). Row id = fe + user id + YYYYMMDD (one per member per day). picks = JSON [{ fixture, side }];
   // captain = index of the captain pick. status: open, settled, refunded.
   fantasy_entries: {

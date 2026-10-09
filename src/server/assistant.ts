@@ -118,6 +118,15 @@ async function complete(p: Provider, system: string, messages: Turn[]): Promise<
   }
 }
 
+/** One question to whichever AI is connected (trying the next one if it fails), for site features such as AI Tips. Null if none answers. */
+export async function aiAnswer(system: string, prompt: string): Promise<string | null> {
+  for (const p of providers()) {
+    const r = await complete(p, system, [{ role: "user", content: prompt }]);
+    if ("text" in r && r.text.trim()) return r.text;
+  }
+  return null;
+}
+
 /** Which AI is connected (for Admin → System Health). */
 export const assistantStatus = () => {
   const p = provider();
