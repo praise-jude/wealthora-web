@@ -16,6 +16,7 @@ import { isLite } from "@/server/lite";
 import { getDict } from "@/server/lang";
 import { menuFor } from "@/lib/i18n/menu";
 import { LanguageSwitch } from "@/components/landing/LanguageSwitch";
+import { getGameControls } from "@/server/gamecontrols";
 
 export const metadata: Metadata = {
   title: { default: "Dashboard", template: "%s · Wealthora Bet" },
@@ -24,7 +25,9 @@ export const metadata: Metadata = {
 
 export default async function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
   const user = await requireUser();
-  const [unread, pairings, lite, { lang, t }] = await Promise.all([getHasUnread(user.id), pendingPairingsFor(user).catch(() => []), isLite(), getDict()]);
+  const [unread, pairings, lite, { lang, t }, controls] = await Promise.all([getHasUnread(user.id), pendingPairingsFor(user).catch(() => []), isLite(), getDict(), getGameControls().catch(() => ({}))]);
+  // Menu links for features switched off in Admin → Games → Game controls are hidden (their pages are closed too).
+  const hidden = Object.entries(controls).filter(([, c]) => (c as { off?: boolean }).off).map(([k]) => k);
   // The member's chosen language for the menus (the main pages read it too, through lib/i18n/member.ts).
   const labels = menuFor(lang);
 
@@ -33,7 +36,7 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
       <LivePulse every={lite ? 60_000 : 10_000} />
       <PairingPrompt pairings={pairings} />
       <SupportChat />
-      <DashboardSidebar labels={labels} />
+      <DashboardSidebar labels={labels} hidden={hidden} />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between gap-3 border-b border-line bg-card px-[clamp(16px,3vw,32px)] py-3.5">
           <div className="flex min-w-0 flex-col">
@@ -61,7 +64,7 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
               settingsHref="/dashboard/settings"
               adminHref={isAdminRole(user.role) ? "/admin" : undefined}
             />
-            <DashboardMobileNav labels={labels} />
+            <DashboardMobileNav labels={labels} hidden={hidden} />
           </div>
         </header>
         <main className="flex w-full max-w-[1280px] flex-col gap-6 p-[clamp(16px,3vw,32px)] pb-24 lg:pb-8">{children}</main>

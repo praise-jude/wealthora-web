@@ -16,13 +16,13 @@ const href = (slug: string) => (slug ? `${BASE}/${slug}` : BASE);
 type Labels = Record<string, string>;
 const say = (labels: Labels | undefined, slug: string, fallback: string) => labels?.[slug] ?? fallback;
 
-export function DashboardSidebar({ labels }: { labels?: Labels }) {
+export function DashboardSidebar({ labels, hidden = [] }: { labels?: Labels; hidden?: string[] }) {
   const active = activeSlug(usePathname(), BASE);
   return (
     <aside className="sticky top-0 hidden h-dvh w-[248px] flex-none flex-col gap-7 bg-black px-4 py-6 text-white lg:flex">
       <Logo size={32} className="px-2" />
       <nav aria-label="Dashboard" className="flex flex-col gap-0.5 overflow-y-auto">
-        {userNav.map((n) => {
+        {userNav.filter((n) => !hidden.includes(n.slug)).map((n) => {
           const on = n.slug === active;
           return (
             <Link
@@ -48,7 +48,7 @@ export function DashboardSidebar({ labels }: { labels?: Labels }) {
 }
 
 /** <1024px: fixed bottom tabs plus a "More" button that opens the secondary-items drawer. */
-export function DashboardMobileNav({ labels }: { labels?: Labels }) {
+export function DashboardMobileNav({ labels, hidden = [] }: { labels?: Labels; hidden?: string[] }) {
   const pathname = usePathname();
   const active = activeSlug(pathname, BASE);
   const [open, setOpen] = useState(false);
@@ -84,7 +84,7 @@ export function DashboardMobileNav({ labels }: { labels?: Labels }) {
               </button>
             </div>
             <nav aria-label="More" className="flex flex-col gap-0.5 overflow-y-auto">
-              {userDrawerNav.map((n) => {
+              {userDrawerNav.filter((n) => !hidden.includes(n.slug)).map((n) => {
                 const on = n.slug === active;
                 return (
                   <Link

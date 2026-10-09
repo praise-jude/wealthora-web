@@ -29,6 +29,7 @@ import { sweepSavings } from "@/server/savings";
 import { RoyalInventraAd } from "@/components/RoyalInventraAd";
 import { BillsPromo } from "@/components/BillsPromo";
 import { billsEnabled } from "@/server/bills";
+import { gameOff } from "@/server/gamecontrols";
 
 const txIcons: Record<TxKind, ReactNode> = {
   deposit: <FaArrowDown />,
@@ -88,7 +89,7 @@ export default async function DashboardPage() {
           ))}
         </section>
       )}
-      <BillsPromo live={billsEnabled()} signedIn compact />
+      {!(await gameOff("bills")) && <BillsPromo live={billsEnabled()} signedIn compact />}
       <RoyalInventraAd compact />
       {freeReady.length > 0 && !rg.excluded && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success/30 bg-success-tint px-5 py-4">
