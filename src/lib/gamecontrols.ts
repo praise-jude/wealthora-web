@@ -41,6 +41,7 @@ export const GAMES: { key: string; name: string; group: "Live and crash" | "Draw
   { key: "coins", name: "Wealth Coins shop", group: "Sports" },
   { key: "bills", name: "Airtime and bills", group: "Sports" },
   { key: "fantasy", name: "Naija Fantasy 5", group: "Sports" },
+  { key: "battle", name: "Tipster Battle (free weekly tipping contest)", group: "Sports" },
   { key: "ai", name: "ALL AI: master switch (off = Ask Wealthora and AI Tips both paused, no AI used anywhere)", group: "AI" },
   { key: "assistant", name: "Ask Wealthora (AI chat for members)", group: "AI" },
   { key: "tips", name: "AI Tips (free public predictions)", group: "AI" },

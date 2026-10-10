@@ -17,6 +17,7 @@ export async function SiteHeader() {
     { href: "/#rewards", label: t.nav.bonuses, main: false },
     { href: "/#agents", label: t.nav.agent, main: false },
     { href: "/legal/responsible-gambling", label: t.nav.responsibly, main: false },
+    { href: "/battle", label: t.nav.battle, main: false },
     { href: "/proof", label: t.nav.proof, main: false },
     { href: "/check", label: t.nav.check, main: true },
     { href: "/help", label: t.nav.help, main: true },

@@ -350,6 +350,12 @@ export const tables: Record<string, TableDef> = {
     columns: [s("user_id", 40, true), i("amount", true), s("reason", 120, true), s("status", 10, true), s("network", 20), s("phone", 20), s("request_id", 60), s("note", 200), d("created_at", true), d("claimed_at")],
     indexes: [k("user_id"), k("status"), k("claimed_at")],
   },
+  // Tipster Battle picks (free, see battle.ts). Row id = bp + user id + fixture id (one pick per match). week = Monday (Lagos) date.
+  battle_picks: {
+    columns: [s("user_id", 40, true), s("name", 40, true), s("week", 10, true), s("fixture_id", 40, true), s("match", 210, true), d("starts_at", true), s("market", 20, true), s("outcome", 20, true),
+      s("label", 200, true), i("odds", true), s("result", 10, true), i("points"), d("created_at", true), d("settled_at")],
+    indexes: [k("user_id"), k("week"), k("result"), k("created_at")],
+  },
   // Member reviews (see proof.ts). Row id = rv + user id (one per member). Shown only when status = "approved" by an admin.
   reviews: { columns: [s("user_id", 40, true), s("name", 40, true), s("city", 40), s("text", 400, true), i("rating", true), s("status", 10, true), d("created_at", true)], indexes: [k("status"), k("created_at")] },
   // Wealth Coins swapped in the shop (see coins.ts). The coin balance is earned (from stakes) less the sum of cost here.

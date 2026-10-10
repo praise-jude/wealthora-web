@@ -5,6 +5,7 @@ export const ha: Dict = {
   langName: "Hausa",
   nav: {
     tips: "AI Tips",
+    battle: "Tipster Battle",
     proof: "Tarihinmu",
     how: "Yadda yake aiki", matches: "Wasanni", bonuses: "Kyaututtuka", agent: "Zama wakili", responsibly: "Yi caca cikin hankali", check: "Duba Tikiti", help: "Taimako", signIn: "Shiga",
     createAccount: "Buɗe asusu", menu: "Menu", language: "Harshe",

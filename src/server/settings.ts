@@ -55,6 +55,7 @@ export function defaultSettings(): Settings {
     referralAirtime: 0,
     referralAirtimeEvery: 3,
     airtimeDaily: 50_000,
+    battlePrize: 0,
     tipsterShareBps: 100,
     aiDailyQuestions: 15,
     transferMax: 50_000,
