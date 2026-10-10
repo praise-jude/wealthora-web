@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { FeedControls } from "@/components/admin/FeedCard";
+import { FreeFeedSync } from "@/components/admin/FreeFeedSync";
+import { FREE_LEAGUES, freeFeedEnabled, freeFeedState } from "@/server/freefeed";
 import { FixtureControls, NewFixtureForm } from "@/components/admin/SportsbookAdmin";
 import { TipsAdmin } from "@/components/admin/TipsAdmin";
 import { listTipsAdmin } from "@/server/tips";
@@ -26,6 +28,8 @@ export default async function AdminSportsbookPage() {
   await requireAdmin("sportsbook.manage");
   const [rows, exposure, settings, feedCfg, feed, queued, tips] = await Promise.all([listFixturesAdmin(), realExposure(), getSettings(), getFeedConfig(), getFeedState(), feedQueueSize(), listTipsAdmin()]);
   const connected = feedEnabled();
+  const freeOn = freeFeedEnabled();
+  const free = freeOn ? await freeFeedState() : null;
   const today = dayOf();
   const waiting = rows.filter((r) => (r.status === "open" || r.status === "closed") && r.started && !r.liveOpen).length;
   const liveCount = rows.filter((r) => (r.status === "open" || r.status === "closed") && r.liveOpen).length;
@@ -44,10 +48,39 @@ export default async function AdminSportsbookPage() {
         </p>
       </Card>
 
+      {free && (
+        <Card className="flex flex-col gap-3 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle>Free football feed</CardTitle>
+            <StatusBadge tone={free.error ? "warning" : "success"}>{free.error ? "Running · last sync failed" : "Running"}</StatusBadge>
+          </div>
+          <p className="m-0 text-sm leading-relaxed text-body">
+            Fixtures and odds (average of UK bookmakers) from The Odds API, results from football-data.org, for: {FREE_LEAGUES.map((l) => l.name).join(", ")}. Each league is
+            fetched once a day when it plays; results come in after full time (no live scores). Good for AI Tips and match pages; use a paid feed for real-money betting.
+          </p>
+          <dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3 text-sm">
+            <div>
+              <dt className="text-xs text-muted">Last sync</dt>
+              <dd className="m-0 font-semibold">{free.lastRun ? formatDateTime(free.lastRun) : "Not yet"}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">Odds credits left this month</dt>
+              <dd className="m-0 font-semibold">{free.credits ?? "–"} of 500</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">Last result</dt>
+              <dd className="m-0 font-semibold">{free.summary || "–"}</dd>
+            </div>
+          </dl>
+          {free.error && <p className="m-0 rounded-md bg-danger-tint px-3 py-2 text-xs text-danger">{free.error}</p>}
+          <FreeFeedSync />
+        </Card>
+      )}
+
       <Card className="flex flex-col gap-3 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle>Sports data feed</CardTitle>
-          <StatusBadge tone={connected ? (feed.error ? "warning" : "success") : "neutral"}>{connected ? (feed.error ? "Connected · last sync failed" : "Connected") : "Not connected"}</StatusBadge>
+          <StatusBadge tone={connected ? (feed.error ? "warning" : "success") : "neutral"}>{connected ? (feed.error ? "Connected · last sync failed" : "Connected") : freeOn ? "Not in use (free feed running)" : "Not connected"}</StatusBadge>
         </div>
         {connected ? (
           <>

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { audit } from "@/server/audit";
 import { clientIp, requireAdmin } from "@/server/auth";
 import { cleanConfig, getFeedConfig, saveFeedConfig, syncFeed } from "@/server/feed";
+import { syncFreeFeed } from "@/server/freefeed";
 import { feedAudit } from "@/server/feedRunner";
 
 export type FeedFormState = { error?: string; success?: string } | undefined;
@@ -40,6 +41,17 @@ export async function saveFeedSettingsAction(_prev: FeedFormState, form: FormDat
   });
   revalidatePath("/admin/sportsbook");
   return { success: "Saved." };
+}
+
+/** Run the free feed (The Odds API + football-data.org) now. */
+export async function syncFreeFeedNowAction(): Promise<FeedFormState> {
+  await requireAdmin("sportsbook.manage");
+  const r = await syncFreeFeed({ force: true, audit: feedAudit });
+  revalidatePath("/admin/sportsbook");
+  revalidatePath("/tips");
+  revalidatePath("/matches");
+  if (!r.ran) return { error: r.summary };
+  return r.error ? { error: `${r.summary} Stopped with an error: ${r.error}` } : { success: r.summary };
 }
 
 /** Run a sync straight away (imports fixtures even if the last import was recent). */
