@@ -342,6 +342,12 @@ export const tables: Record<string, TableDef> = {
     columns: [s("user_id", 40, true), s("name", 40, true), s("day", 10, true), t("picks", true), i("captain", true), i("fee", true), i("points"), i("rank"), i("payout"), s("status", 10, true), d("created_at", true), d("updated_at", true)],
     indexes: [k("user_id"), k("day"), k("status")],
   },
+  // Airtime rewards paid by the house (see airtime.ts). Row id fixed per reward (arR<user>m<k> referral milestone, arA admin gift,
+  // arC coins). status: available, sending, sent.
+  airtime_rewards: {
+    columns: [s("user_id", 40, true), i("amount", true), s("reason", 120, true), s("status", 10, true), s("network", 20), s("phone", 20), s("request_id", 60), s("note", 200), d("created_at", true), d("claimed_at")],
+    indexes: [k("user_id"), k("status"), k("claimed_at")],
+  },
   // Wealth Coins swapped in the shop (see coins.ts). The coin balance is earned (from stakes) less the sum of cost here.
   coin_spends: { columns: [s("user_id", 40, true), s("item", 20, true), i("cost", true), d("created_at", true)], indexes: [k("user_id"), k("created_at")] },
   // Challenge a friend (P2P duels) on a real match. pick = home/draw/away (the challenger's side; the friend takes the rest).

@@ -12,6 +12,8 @@ import { StatusBadge, type Tone } from "@/components/ui/StatusBadge";
 import { getSettings } from "@/server/settings";
 import { GiftCard } from "@/components/dashboard/GiftCard";
 import { sentGifts } from "@/server/gifts";
+import { AirtimeRewards } from "@/components/dashboard/AirtimeRewards";
+import { AIRTIME_NETWORKS, myAirtime } from "@/server/airtime";
 
 export const metadata: Metadata = { title: "Rewards" };
 
@@ -20,11 +22,23 @@ const fbTone: Record<string, Tone> = { available: "success", used: "info", expir
 
 export default async function RewardsPage() {
   const user = await requireUser();
-  const [r, cfg, freeBets, gifts] = await Promise.all([myRewards(user.id), getSettings(), listFreeBets(user.id), sentGifts(user.id)]);
+  const [r, cfg, freeBets, gifts, airtime] = await Promise.all([myRewards(user.id), getSettings(), listFreeBets(user.id), sentGifts(user.id), myAirtime(user.id)]);
 
   return (
     <>
       <h1 className="m-0 text-2xl font-extrabold">Rewards</h1>
+      {(airtime.length > 0 || cfg.referralAirtime > 0) && (
+        <Card className="flex flex-col gap-3 p-5">
+          <CardTitle>Airtime rewards</CardTitle>
+          {cfg.referralAirtime > 0 && (
+            <p className="m-0 text-sm text-body">
+              Get {formatMoney(cfg.referralAirtime)} airtime for every {cfg.referralAirtimeEvery} friends you invite who verify their account.{" "}
+              <Link href="/dashboard/referrals">Invite friends →</Link>
+            </p>
+          )}
+          {airtime.length > 0 ? <AirtimeRewards rewards={airtime} networks={AIRTIME_NETWORKS} phone={user.phone ?? ""} /> : <p className="m-0 text-sm text-muted">Airtime you win shows here.</p>}
+        </Card>
+      )}
       <section aria-label="Reward wallet" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-3">
         <Card className="flex flex-col gap-1 p-4">
           <span className="text-xs text-muted">Reward wallet</span>

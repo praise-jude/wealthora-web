@@ -6,6 +6,7 @@ import { betLimits, getSettings } from "./settings";
 import { get, nowIso, op, transact } from "./appwrite";
 import { alertAdmins } from "./telegram";
 import { postTipsToTelegram } from "./tipsposter";
+import { sweepAirtime } from "./airtime";
 
 const EVERY_MS = 10 * 60_000;
 const ALERT_EVERY_MS = 6 * 3_600_000;
@@ -16,6 +17,8 @@ export async function autoRepairNow(): Promise<RepairRun> {
   const limits = betLimits(cfg);
   const run = await runAutoRepair({ limits, group: { limits, boost: cfg.accaBoost, boostTop: await effectiveBoostTop(cfg.accaBoostTop) } });
   // Daily AI Tips posts to the Telegram channel (each once a day; does nothing until TELEGRAM_TIPS_CHAT is set).
+  // Airtime rewards: settle claims whose answer was lost, and give referral airtime that is due.
+  await sweepAirtime(cfg).catch((e) => console.error("[airtime rewards]", e instanceof Error ? e.message : e));
   await postTipsToTelegram().catch((e) => console.error("[tips telegram]", e instanceof Error ? e.message : e));
   const problems = run.items.filter((i) => i.state === "warn" || i.state === "error");
   if (problems.length) {

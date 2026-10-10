@@ -17,6 +17,7 @@ import { settleFantasy } from "./fantasy";
 import { sendWeeklyReports } from "./betreport";
 import { ensureTips, gradeTips } from "./aitips";
 import { postTipsToTelegram } from "./tipsposter";
+import { sweepAirtime } from "./airtime";
 import { lotto90 } from "./keno80";
 import { danfo, jet, settleEnded as settleRocket } from "./crash";
 import { scanFraudDaily } from "./fraudrun";
@@ -80,6 +81,7 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
   await step("aiTips", () => ensureTips());
   await step("aiTipsGraded", () => gradeTips());
   await step("aiTipsTelegram", async () => (await postTipsToTelegram()).length);
+  await step("airtimeRewards", () => sweepAirtime(cfg));
   // Once a day: look for fraud patterns and raise alerts in Admin → Fraud.
   await step("fraudScan", () => scanFraudDaily());
   return out;

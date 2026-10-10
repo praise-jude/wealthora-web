@@ -41,6 +41,9 @@ export type NumberKey =
   | "accaBoostTop"
   | "giftMax"
   | "giftDaily"
+  | "referralAirtime"
+  | "referralAirtimeEvery"
+  | "airtimeDaily"
   | "tipsterShareBps"
   | "aiDailyQuestions"
   | "transferMax"
@@ -123,6 +126,9 @@ export const SETTING_DEFS: SettingDef[] = [
   { key: "aiDailyQuestions", group: "Promotions", label: "Ask Wealthora: questions per member per day", help: "How many questions each member can ask the AI betting assistant in 24 hours Needs an AI key in Vercel: GEMINI_API_KEY or GROQ_API_KEY (free tiers) or ANTHROPIC_API_KEY (Claude, paid). 0 switches the assistant off.", unit: "count", min: 0, max: 200 },
   { key: "giftMax", group: "Promotions", label: "Gift a free bet: most per gift", help: "Members can send a friend a free bet paid from their own wallet. This is the most one gift can be. 0 switches gifting off.", unit: "₦", min: 0, max: 1_000_000 },
   { key: "giftDaily", group: "Promotions", label: "Gift a free bet: most a member can send in 24 hours", help: "Caps how much one member can gift in a day.", unit: "₦", min: 0, max: 10_000_000 },
+  { key: "referralAirtime", group: "Promotions", label: "Airtime for referrals: amount", help: "Members earn this much airtime for every group of verified friends they invite (see the next setting). Paid from your VTpass wallet, claimed under Rewards. 0 switches it off.", unit: "₦", min: 0, max: 50_000 },
+  { key: "referralAirtimeEvery", group: "Promotions", label: "Airtime for referrals: friends needed", help: "How many invited friends must pass ID verification for each airtime reward.", unit: "count", min: 1, max: 100 },
+  { key: "airtimeDaily", group: "Promotions", label: "Airtime rewards: most sent in 24 hours (whole site)", help: "A safety cap on all airtime rewards going out in a day. Members over the cap can claim the next day. 0 = no cap.", unit: "₦", min: 0, max: 10_000_000 },
   { key: "insuranceCap", group: "Promotions", label: "Acca insurance: most paid back", help: "If exactly one pick loses, the stake comes back as a free bet, up to this amount.", unit: "₦", min: 0, max: 10_000_000 },
   { key: "agentMaxTransfer", group: "Agents", label: "Most an agent can send or pay out at once", help: "The limit on one transfer from an agent to a customer, and on one cash collection by a customer.", unit: "₦", min: 100, max: 100_000_000 },
   { key: "agentDailyTransfer", group: "Agents", label: "Most an agent can send to customers in 24 hours", help: "Caps how much one agent can move to customers' wallets in a day.", unit: "₦", min: 100, max: 1_000_000_000 },

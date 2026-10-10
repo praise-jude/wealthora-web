@@ -12,6 +12,7 @@ import { formatMoney, formatSigned } from "@/lib/format";
 import { requireAdmin } from "@/server/auth";
 import { freeBetsOverview, rewardsOverview } from "@/server/queries/adminMisc";
 import { getSettings } from "@/server/settings";
+import { AirtimeGrantForm } from "@/components/admin/AirtimeGrantForm";
 
 export const metadata: Metadata = { title: "Rewards" };
 
@@ -140,6 +141,14 @@ export default async function AdminRewardsPage() {
             ))}
           </ul>
         )}
+      </Card>
+      <Card className="flex flex-col gap-3 p-5">
+        <CardTitle>Give airtime</CardTitle>
+        <p className="m-0 text-sm text-body">
+          For contest winners and sponsor prizes. The member claims it under Rewards (picking the network) and it is paid from your VTpass wallet. Referral airtime is set in
+          Settings → Promotions.
+        </p>
+        <AirtimeGrantForm />
       </Card>
     </>
   );

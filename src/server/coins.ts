@@ -7,6 +7,7 @@
  */
 import { list, newId, nowIso, op, Q, tableName, transact, withLock } from "./appwrite.ts";
 import { freeBetOps } from "./promos.ts";
+import { grantAirtime } from "./airtime.ts";
 import { sql } from "./sql.ts";
 import { STAKE_KINDS } from "./turnover.ts";
 
@@ -16,8 +17,9 @@ export const COINS_START = "2026-10-08T00:00:00.000Z";
 export const KOBO_PER_COIN = 10_000;
 const MAX_PER_DAY = 5;
 
-export type ShopItem = { key: string; name: string; blurb: string; cost: number; freeBet: number; minOdds: number; days: number };
+export type ShopItem = { key: string; name: string; blurb: string; cost: number; freeBet: number; minOdds: number; days: number; airtime?: number };
 export const SHOP: ShopItem[] = [
+  { key: "air100", name: "₦100 airtime", blurb: "Any network, sent to your phone. Claim it under Rewards.", cost: 250, freeBet: 0, minOdds: 0, days: 0, airtime: 10_000 },
   { key: "fb100", name: "₦100 free bet", blurb: "Any bet at odds 1.50 or more. Valid 7 days.", cost: 200, freeBet: 10_000, minOdds: 150, days: 7 },
   { key: "fb500", name: "₦500 free bet", blurb: "Any bet at odds 1.50 or more. Valid 7 days.", cost: 900, freeBet: 50_000, minOdds: 150, days: 7 },
   { key: "fb1000", name: "₦1,000 free bet", blurb: "Any bet at odds 1.50 or more. Valid 14 days.", cost: 1_700, freeBet: 100_000, minOdds: 150, days: 14 },
@@ -53,6 +55,11 @@ export async function redeem(userId: string, key: string): Promise<RedeemResult>
     const st = await coinState(userId);
     if (st.balance < item.cost) return { ok: false, error: `You need ${item.cost.toLocaleString("en-US")} coins; you have ${st.balance.toLocaleString("en-US")}. Every ₦100 you stake earns 1 coin.` };
     const id = newId();
+    if (item.airtime) {
+      await transact([op.create("coin_spends", id, { user_id: userId, item: item.key, cost: item.cost, created_at: nowIso() })]);
+      await grantAirtime(`arC${id}`, userId, item.airtime, "Swapped from Wealth Coins");
+      return { ok: true, message: `Done! Claim your ${item.name} under Rewards: pick your network and number.`, balance: st.balance - item.cost };
+    }
     await transact([
       op.create("coin_spends", id, { user_id: userId, item: item.key, cost: item.cost, created_at: nowIso() }),
       ...freeBetOps({ userId, amount: item.freeBet, minOdds: item.minOdds, days: item.days, source: "coins", note: `Wealth Coins: ${item.name}` }, `fk${id}`),

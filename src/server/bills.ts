@@ -103,7 +103,7 @@ function readAnswer(r: Record<string, unknown>): { state: "delivered" | "failed"
   if (code === "000" && status === "delivered") return { state: "delivered", token: token ? String(token).replace(/^\s*(token|pin)\s*:\s*/i, "").slice(0, 200) : null, note };
   if (status === "failed" || status === "reversed" || code === "016") return { state: "failed", token: null, note };
   // Rejected before anything happened (bad number, low balance on our VTpass account, unknown service, unknown request id).
-  if (["011", "012", "013", "014", "015", "017", "018", "019", "021", "022", "023", "024", "025", "026", "027", "028", "030", "031", "032", "034", "035", "040", "083", "085"].includes(code))
+  if (["087", "011", "012", "013", "014", "015", "017", "018", "019", "021", "022", "023", "024", "025", "026", "027", "028", "030", "031", "032", "034", "035", "040", "083", "085"].includes(code))
     return { state: "failed", token: null, note };
   if (code === "000" || code === "099" || status === "pending" || status === "initiated") return { state: "pending", token: null, note };
   return { state: "unknown", token: null, note };
@@ -226,6 +226,26 @@ export async function sweepBills(now = Date.now()): Promise<number> {
     }
   }
   return n;
+}
+
+/**
+ * Send airtime paid by the house (rewards: no member wallet is touched). Returns the request id and what VTpass said; a lost answer
+ * comes back "unknown" and is settled later with airtimeStatus().
+ */
+export async function sendHouseAirtime(network: string, phone: string, amountKobo: number): Promise<{ requestId: string; state: "delivered" | "failed" | "pending" | "unknown"; note: string }> {
+  const rid = requestId();
+  if (!billsEnabled() || !SERVICES.airtime.some((x) => x.id === network) || !/^0[789][01]\d{8}$/.test(phone)) return { requestId: rid, state: "failed", note: "Not available" };
+  try {
+    const a = readAnswer(await vt("/pay", { request_id: rid, serviceID: network, amount: amountKobo / 100, phone }));
+    return { requestId: rid, state: a.state, note: a.note };
+  } catch {
+    return { requestId: rid, state: "unknown", note: "" };
+  }
+}
+/** What happened to an earlier request (requery). */
+export async function airtimeStatus(requestId: string): Promise<"delivered" | "failed" | "pending" | "unknown"> {
+  if (!billsEnabled()) return "unknown";
+  return readAnswer(await vt("/requery", { request_id: requestId }).catch(() => ({}))).state;
 }
 
 /** VTpass account check for Auto-repair: are the keys accepted, and how much is left in the VTpass wallet (kobo)? */
