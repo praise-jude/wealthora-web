@@ -40,6 +40,22 @@ export async function sendTelegram(chatId: string | number, text: string): Promi
   }
 }
 
+/** Post a picture (by its public address) with an HTML caption, e.g. today's tips to the tips channel. */
+export async function sendTelegramPhoto(chatId: string | number, photoUrl: string, caption: string): Promise<boolean> {
+  if (!telegramConfigured()) return false;
+  try {
+    const res = await fetch(api("sendPhoto"), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, photo: photoUrl, caption: caption.slice(0, 1000), parse_mode: "HTML" }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 /** Alert the admin chat. Safe to call anywhere; does nothing until Telegram is set up. Details are kept short and never include secrets. */
 export async function notifyAdmins(title: string, detail = ""): Promise<void> {
   const chat = process.env.TELEGRAM_ADMIN_CHAT_ID;
