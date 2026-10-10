@@ -44,6 +44,7 @@ import { paystackEnabled } from "@/server/paystack";
 import { SponsorsBanner } from "@/components/landing/SponsorsBanner";
 import { Stars } from "@/components/Reviews";
 import { TelegramJoin } from "@/components/TelegramJoin";
+import { clockNow } from "@/lib/virtual";
 import { liveStreams, matchPath } from "@/server/matchpages";
 import { approvedReviews } from "@/server/proof";
 import { RoyalInventraAd } from "@/components/RoyalInventraAd";
@@ -240,7 +241,7 @@ export default async function LandingPage() {
                     <strong className="text-lg">
                       {m.home} v {m.away}
                     </strong>
-                    <span className="text-sm text-muted">{m.live ? `${m.live.home}–${m.live.away} ${m.live.note ?? ""}` : "Starting soon"}</span>
+                    <span className="text-sm text-muted">{m.live ? `${m.live.home}–${m.live.away} ${m.live.note ?? ""}` : Date.parse(m.startsAt) <= clockNow() ? "Playing now" : "Starting soon"}</span>
                   </Link>
                 </li>
               ))}

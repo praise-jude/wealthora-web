@@ -24,7 +24,8 @@ export const matchPath = (m: { id: string; slug: string }) => `/matches/${m.id}-
 const shown = (f: FixtureRow) => f.sport.toLowerCase() === "football" && !isDemoFixture(f) && f.league !== "Engine Check";
 
 function view(f: Row<FixtureRow>): PublicMatch {
-  const live = f.in_play && f.live_home != null && f.live_away != null && f.status !== "settled" ? { home: f.live_home, away: f.live_away, note: f.live_note ?? null } : null;
+  // The live score shows whenever one has been entered, whether or not in-play betting is on.
+  const live = f.live_home != null && f.live_away != null && (f.status === "open" || f.status === "closed") ? { home: f.live_home, away: f.live_away, note: f.live_note ?? null } : null;
   return {
     id: f.$id, slug: matchSlug(f), league: f.league, home: f.home, away: f.away, startsAt: f.starts_at, status: f.status, live,
     score: f.status === "settled" && f.home_score != null ? `${f.home_score}–${f.away_score}` : null,
