@@ -17,7 +17,9 @@ import { createFixture, settleFixture, voidFixture, type AuditFn, type FixtureRo
 
 const ODDS_API = () => (process.env.ODDS_API_URL || "https://api.the-odds-api.com").replace(/\/$/, "");
 const FD_API = () => (process.env.FOOTBALL_DATA_URL || "https://api.football-data.org").replace(/\/$/, "");
-export const freeFeedEnabled = () => Boolean(process.env.ODDS_API_KEY && process.env.FOOTBALL_DATA_KEY);
+/** Keys as pasted into Vercel, without stray spaces, line breaks or quote marks. */
+const key = (name: "ODDS_API_KEY" | "FOOTBALL_DATA_KEY") => (process.env[name] ?? "").trim().replace(/^["']|["']$/g, "").trim();
+export const freeFeedEnabled = () => Boolean(key("ODDS_API_KEY") && key("FOOTBALL_DATA_KEY"));
 const EXT = "free:";
 const HOUR = 3_600_000;
 
@@ -77,7 +79,7 @@ type OddsEvent = { id: string; commence_time: string; home_team: string; away_te
 type FdMatch = { id: number; utcDate: string; status: string; homeTeam: { name: string; shortName?: string }; awayTeam: { name: string; shortName?: string }; score: { fullTime: { home: number | null; away: number | null }; halfTime?: { home: number | null; away: number | null } }; competition?: { code: string } };
 
 async function oddsFor(sport: string): Promise<{ events: OddsEvent[]; credits: number | null }> {
-  const url = `${ODDS_API()}/v4/sports/${sport}/odds?apiKey=${encodeURIComponent(process.env.ODDS_API_KEY ?? "")}&regions=uk&markets=h2h,totals&oddsFormat=decimal&dateFormat=iso`;
+  const url = `${ODDS_API()}/v4/sports/${sport}/odds?apiKey=${encodeURIComponent(key("ODDS_API_KEY"))}&regions=uk&markets=h2h,totals&oddsFormat=decimal&dateFormat=iso`;
   const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
   const credits = Number(res.headers.get("x-requests-remaining") ?? NaN);
   if (!res.ok) throw new Error(`The Odds API: ${res.status} ${(await res.text()).slice(0, 120)}`);
@@ -85,9 +87,13 @@ async function oddsFor(sport: string): Promise<{ events: OddsEvent[]; credits: n
 }
 async function fdMatches(from: string, to: string): Promise<FdMatch[]> {
   const res = await fetch(`${FD_API()}/v4/matches?dateFrom=${from}&dateTo=${to}&competitions=${FREE_LEAGUES.map((l) => l.fd).join(",")}`, {
-    headers: { "X-Auth-Token": process.env.FOOTBALL_DATA_KEY ?? "" }, signal: AbortSignal.timeout(30_000),
+    headers: { "X-Auth-Token": key("FOOTBALL_DATA_KEY") }, signal: AbortSignal.timeout(30_000),
   });
-  if (!res.ok) throw new Error(`football-data.org: ${res.status} ${(await res.text()).slice(0, 120)}`);
+  if (!res.ok) {
+    const k = key("FOOTBALL_DATA_KEY");
+    // Show just enough of the key to compare it with the one in Vercel (never the whole key).
+    throw new Error(`football-data.org: ${res.status} ${(await res.text()).slice(0, 100)} (key in use: ${k.length} characters, starts "${k.slice(0, 4)}", ends "${k.slice(-2)}")`);
+  }
   return ((await res.json()) as { matches?: FdMatch[] }).matches ?? [];
 }
 
