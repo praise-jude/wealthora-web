@@ -38,6 +38,7 @@ import { blackjackMove, hiloMove, penaltyMove, pokerDraw, whotCount } from "./ca
 import { sweepGroups, type GroupRules } from "./groups.ts";
 import { sql } from "./sql.ts";
 import { feedEnabled, getFeedState } from "./feed.ts";
+import { freeFeedEnabled, freeFeedState } from "./freefeed.ts";
 import { settlesAt } from "../lib/virtual.ts";
 import type { BetLimits } from "../lib/betting.ts";
 
@@ -223,6 +224,13 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
     }
     if (made && plain === made) return { state: "warn", detail: `${made} tips today, but the AI didn't write the reasons (plain text used). Check the AI key in Admin → System Health.` };
     return { state: "ok", detail: made ? `${made} tips published today.` : "Tips are made from 10:00 when matches are available." };
+  });
+  await step("Free football feed", async () => {
+    if (!freeFeedEnabled()) return { state: "ok", detail: "Not in use (ODDS_API_KEY and FOOTBALL_DATA_KEY not set)." };
+    const st = await freeFeedState();
+    if (st.error) return { state: "warn", detail: `Last sync failed: ${st.error.slice(0, 160)}` };
+    if (st.credits !== null && st.credits < 60) return { state: "warn", detail: `Only ${st.credits} free odds credits left this month: new matches stop when they run out (they reset monthly at the-odds-api.com).` };
+    return { state: "ok", detail: `${st.summary}${st.credits !== null ? ` · ${st.credits} odds credits left this month` : ""}${st.lastRun ? ` · last sync ${new Date(st.lastRun).toLocaleString("en-GB", { timeZone: "Africa/Lagos" })}` : ""}` };
   });
   await step("Sports data feed", async () => {
     if (!feedEnabled()) return { state: "ok", detail: "Feed not in use." };
