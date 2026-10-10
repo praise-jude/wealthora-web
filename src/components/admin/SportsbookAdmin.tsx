@@ -258,7 +258,7 @@ export function FixtureControls({ id, sport, status, started, openLegs, prices, 
         <form onSubmit={onStream} className="flex flex-col gap-2 rounded-lg bg-field p-4">
           <Feedback state={streamState} />
           <label className="flex flex-col gap-1 text-xs font-semibold">
-            Stream link (YouTube, Twitch, Vimeo or your licensed provider). Leave empty and save to remove it.
+            Stream link (YouTube, Facebook, Twitch, Vimeo, Dailymotion, Kick or your licensed provider). Leave empty and save to remove it.
             <input name="url" defaultValue={stream ?? ""} placeholder="https://www.youtube.com/live/…" className="h-10 rounded-lg border border-line bg-card px-3 text-sm font-normal text-ink focus:border-orange focus:outline-none" />
           </label>
           <span className="text-xs text-muted">Only show matches you have the broadcast rights to. Members who have made a deposit can watch it on the match page.</span>

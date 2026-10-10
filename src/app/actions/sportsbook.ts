@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { checkPrices, mainMarket, marketLabel, parseOdds, SPORTS } from "@/lib/betting";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireAdmin, type SessionUser } from "@/server/auth";
-import { toEmbed } from "@/lib/stream";
+import { parseHosts, toEmbed } from "@/lib/stream";
+import { getSettings } from "@/server/settings";
 import { createFixture, finishSettlement, setBetting, setStream, setInPlay, setLiveScore, settleFixture, updateOdds, voidFixture, type AdminResult, type AuditFn } from "@/server/betting";
 
 export type SportsbookState = { error?: string; success?: string } | undefined;
@@ -112,7 +113,7 @@ export async function streamAction(id: string, _prev: SportsbookState, form: For
   const raw = String(form.get("url") ?? "").trim();
   let url: string | null = null;
   if (raw) {
-    const e = toEmbed(raw);
+    const e = toEmbed(raw, parseHosts((await getSettings()).streamHosts));
     if ("error" in e) return { error: e.error };
     url = e.url;
   }

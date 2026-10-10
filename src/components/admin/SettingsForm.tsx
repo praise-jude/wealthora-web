@@ -129,6 +129,14 @@ export function SettingsForm({ values }: { values: Settings }) {
             </span>
           </span>
         </label>
+        <label className="flex flex-col gap-1.5 text-sm font-semibold">
+          Licensed video providers
+          <input name="streamHosts" defaultValue={values.streamHosts} maxLength={500} className={input} placeholder="e.g. player.myprovider.com" autoComplete="off" />
+          <span className="text-xs font-normal text-muted">
+            YouTube, Facebook, Twitch, Vimeo, Dailymotion and Kick links always work. Add the player address of a provider you have a streaming deal with (separate several
+            with commas) and its links will be accepted in the stream box too.
+          </span>
+        </label>
         <label className="flex items-start gap-3 text-sm">
           <input type="checkbox" name="apiSales" defaultChecked={values.apiSales} className="mt-1 size-4 accent-orange" />
           <span>

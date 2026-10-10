@@ -83,6 +83,8 @@ export type Settings = Record<NumberKey, number> & {
   maintenanceMessage: string;
   /** A notice bar shown across the site. Empty = no bar. */
   bannerText: string;
+  /** Licensed live video providers (player host names, comma-separated) whose links the stream box accepts. */
+  streamHosts: string;
   bannerLevel: "info" | "warning";
   /** Landing page pictures chosen in Admin → Content (addresses like /media/<id>). Empty = the built-in artwork. */
   heroImage: string;

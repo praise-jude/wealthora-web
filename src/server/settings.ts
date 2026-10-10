@@ -79,6 +79,7 @@ export function defaultSettings(): Settings {
     maintenanceMode: false,
     maintenanceMessage: "",
     bannerText: "",
+    streamHosts: "",
     bannerLevel: "info",
     heroImage: "",
     bannerImages: [],
@@ -115,6 +116,7 @@ async function load(): Promise<Settings> {
   s.liveVideoMembersOnly = flag("liveVideoMembersOnly");
   s.maintenanceMessage = byKey.get("maintenanceMessage") ?? "";
   s.bannerText = byKey.get("bannerText") ?? "";
+  s.streamHosts = byKey.get("streamHosts") ?? "";
   s.bannerLevel = byKey.get("bannerLevel") === "warning" ? "warning" : "info";
   const photo = (v: string | undefined) => (v && /^\/media\/[a-f0-9]{20}$/.test(v) ? v : "");
   s.heroImage = photo(byKey.get("landingHero"));

@@ -69,13 +69,15 @@ export async function saveSettings(_prev: SettingsState, form: FormData): Promis
     return { error: "Set up two-step login on your own account first (Dashboard → Settings), or you would lock yourself out of the Admin Centre." };
   }
   flagChange("adminTwoStep", "Two-step login required for admins", "required", "optional");
-  const textChange = (key: "maintenanceMessage" | "bannerText", label: string) => {
+  const textChange = (key: "maintenanceMessage" | "bannerText" | "streamHosts", label: string) => {
     const next = String(form.get(key) ?? "").trim().replace(/\s+/g, " ");
     if (next !== current[key]) changes.push({ key, label, from: current[key] ? "“" + current[key].slice(0, 60) + "”" : "none", to: next ? "“" + next.slice(0, 60) + "”" : "none", value: next });
     return next;
   };
   const maint = textChange("maintenanceMessage", "Maintenance message");
   const banner = textChange("bannerText", "Site notice");
+  const hosts = textChange("streamHosts", "Licensed video providers");
+  if (hosts.length > 500) return { error: "Licensed video providers can be up to 500 characters." };
   if (maint.length > 300 || banner.length > 300) return { error: "Notices can be up to 300 characters." };
   const level = form.get("bannerLevel") === "warning" ? "warning" : "info";
   if (level !== current.bannerLevel) changes.push({ key: "bannerLevel", label: "Site notice style", from: current.bannerLevel, to: level, value: level });
