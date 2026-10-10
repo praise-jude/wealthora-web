@@ -30,6 +30,7 @@ import { RoyalInventraAd } from "@/components/RoyalInventraAd";
 import { BillsPromo } from "@/components/BillsPromo";
 import { ReviewForm } from "@/components/Reviews";
 import { TelegramJoin } from "@/components/TelegramJoin";
+import { StartTour } from "@/components/dashboard/StartTour";
 import { myReview } from "@/server/proof";
 import { billsEnabled } from "@/server/bills";
 import { aiOff, gameOff } from "@/server/gamecontrols";
@@ -78,6 +79,7 @@ export default async function DashboardPage() {
       <h1 className="sr-only">Dashboard</h1>
       <KycBanner status={d.user.kycStatus} reason={d.user.kycReason} />
       <RgNotice until={rg.excludeUntil} kind={rg.excludeKind} />
+      <StartTour name={user.name.split(" ")[0] || "friend"} />
       <InstallApp />
       {cal && !rg.excluded && <LoginCalendarCard cal={cal} />}
       {real && (

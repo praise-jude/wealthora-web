@@ -45,6 +45,9 @@ export type NumberKey =
   | "referralAirtimeEvery"
   | "airtimeDaily"
   | "battlePrize"
+  | "ambassadorPrize1"
+  | "ambassadorPrize2"
+  | "ambassadorPrize3"
   | "tipsterShareBps"
   | "aiDailyQuestions"
   | "transferMax"
@@ -133,6 +136,9 @@ export const SETTING_DEFS: SettingDef[] = [
   { key: "giftDaily", group: "Promotions", label: "Gift a free bet: most a member can send in 24 hours", help: "Caps how much one member can gift in a day.", unit: "₦", min: 0, max: 10_000_000 },
   { key: "referralAirtime", group: "Promotions", label: "Airtime for referrals: amount", help: "Members earn this much airtime for every group of verified friends they invite (see the next setting). Paid from your VTpass wallet, claimed under Rewards. 0 switches it off.", unit: "₦", min: 0, max: 50_000 },
   { key: "referralAirtimeEvery", group: "Promotions", label: "Airtime for referrals: friends needed", help: "How many invited friends must pass ID verification for each airtime reward.", unit: "count", min: 1, max: 100 },
+  { key: "ambassadorPrize1", group: "Promotions", label: "Ambassador of the month: 1st prize (airtime)", help: "Airtime for the month's top ambassador (10+ points: 10 per invited friend verified that month, 5 per verified friend active on 3+ days). Given automatically after the month ends. 0 = no prize.", unit: "₦", min: 0, max: 200_000 },
+  { key: "ambassadorPrize2", group: "Promotions", label: "Ambassador of the month: 2nd prize (airtime)", help: "0 = no prize.", unit: "₦", min: 0, max: 200_000 },
+  { key: "ambassadorPrize3", group: "Promotions", label: "Ambassador of the month: 3rd prize (airtime)", help: "0 = no prize.", unit: "₦", min: 0, max: 200_000 },
   { key: "battlePrize", group: "Promotions", label: "Tipster Battle: weekly airtime prize", help: "The free weekly tipping contest's top tipster (5+ graded picks, 3+ players) gets this much airtime, given automatically on Monday. 0 = no prize.", unit: "₦", min: 0, max: 100_000 },
   { key: "airtimeDaily", group: "Promotions", label: "Airtime rewards: most sent in 24 hours (whole site)", help: "A safety cap on all airtime rewards going out in a day. Members over the cap can claim the next day. 0 = no cap.", unit: "₦", min: 0, max: 10_000_000 },
   { key: "insuranceCap", group: "Promotions", label: "Acca insurance: most paid back", help: "If exactly one pick loses, the stake comes back as a free bet, up to this amount.", unit: "₦", min: 0, max: 10_000_000 },

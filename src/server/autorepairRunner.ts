@@ -8,6 +8,7 @@ import { alertAdmins } from "./telegram";
 import { postTipsToTelegram, sendTipsDigest } from "./tipsposter";
 import { sweepAirtime } from "./airtime";
 import { gradeBattle, payBattlePrize } from "./battle";
+import { payAmbassadorPrizes } from "./ambassador";
 
 const EVERY_MS = 10 * 60_000;
 const ALERT_EVERY_MS = 6 * 3_600_000;
@@ -20,6 +21,7 @@ export async function autoRepairNow(): Promise<RepairRun> {
   // Daily AI Tips posts to the Telegram channel (each once a day; does nothing until TELEGRAM_TIPS_CHAT is set).
   // Airtime rewards: settle claims whose answer was lost, and give referral airtime that is due.
   // Tipster Battle: grade finished picks and give last week's airtime prize (once).
+  await payAmbassadorPrizes([cfg.ambassadorPrize1, cfg.ambassadorPrize2, cfg.ambassadorPrize3]).catch((e) => console.error("[ambassador prizes]", e instanceof Error ? e.message : e));
   await gradeBattle().then(() => payBattlePrize(cfg.battlePrize)).catch((e) => console.error("[battle]", e instanceof Error ? e.message : e));
   await sweepAirtime(cfg).catch((e) => console.error("[airtime rewards]", e instanceof Error ? e.message : e));
   // Morning AI Tips to members who asked for them (in batches).

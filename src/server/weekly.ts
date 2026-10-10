@@ -19,6 +19,7 @@ import { ensureTips, gradeTips } from "./aitips";
 import { postTipsToTelegram, sendTipsDigest } from "./tipsposter";
 import { sweepAirtime } from "./airtime";
 import { gradeBattle, payBattlePrize } from "./battle";
+import { payAmbassadorPrizes } from "./ambassador";
 import { lotto90 } from "./keno80";
 import { danfo, jet, settleEnded as settleRocket } from "./crash";
 import { scanFraudDaily } from "./fraudrun";
@@ -86,6 +87,7 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
   await step("airtimeRewards", () => sweepAirtime(cfg));
   await step("battleGraded", () => gradeBattle());
   await step("battlePrize", () => payBattlePrize(cfg.battlePrize));
+  await step("ambassadorPrizes", () => payAmbassadorPrizes([cfg.ambassadorPrize1, cfg.ambassadorPrize2, cfg.ambassadorPrize3]));
   // Once a day: look for fraud patterns and raise alerts in Admin → Fraud.
   await step("fraudScan", () => scanFraudDaily());
   return out;

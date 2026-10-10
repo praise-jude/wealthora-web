@@ -30,6 +30,8 @@ export const tables: Record<string, TableDef> = {
       b("notify_email"), b("notify_sms"), b("notify_whatsapp"),
       // Daily AI Tips each morning (by push to their devices and by email).
       b("notify_tips"),
+      // Joined the Ambassador programme (shown on the monthly ambassador table; see ambassador.ts).
+      b("ambassador"),
       // Public tipster: others can see this member's bets (never stakes), follow and copy them.
       b("tipster"),
       // USSD betting PIN (hashed like a password).
