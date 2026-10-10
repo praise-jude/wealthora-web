@@ -112,12 +112,24 @@ export default async function AdminSportsbookPage() {
             {feed.error && <p className="m-0 rounded-md bg-danger-tint px-3 py-2 text-xs text-danger">{feed.error}</p>}
             <FeedControls cfg={feedCfg} known={KNOWN_LEAGUES} canSync />
           </>
+        ) : freeOn ? (
+          <>
+            <p className="m-0 text-sm leading-relaxed text-body">The free football feed (card above) brings in fixtures, odds and results. Press Sync now to run it straight away.</p>
+            <FreeFeedSync />
+          </>
         ) : (
-          <p className="m-0 text-sm leading-relaxed text-body">
-            Connect API-Football (api-football.com, free plan: 100 calls a day) to import football fixtures and odds and settle results automatically. Put your key in
-            <code className="mx-1 rounded bg-field px-1.5 py-0.5 text-xs">SPORTS_FEED_KEY</code> in your host&apos;s environment variables (Vercel → Settings → Environment Variables) and
-            redeploy. Until then, add fixtures by hand below.
-          </p>
+          <>
+            <p className="m-0 text-sm leading-relaxed text-body">
+              No football feed is connected on this deployment, so fixtures must be added by hand below. For the free feed, put <code className="mx-1 rounded bg-field px-1.5 py-0.5 text-xs">ODDS_API_KEY</code>
+              and <code className="mx-1 rounded bg-field px-1.5 py-0.5 text-xs">FOOTBALL_DATA_KEY</code> in Vercel → Settings → Environment Variables (tick Production) and redeploy. For the
+              paid feed, put your API-Football key in <code className="mx-1 rounded bg-field px-1.5 py-0.5 text-xs">SPORTS_FEED_KEY</code>.
+            </p>
+            <p className="m-0 rounded-md bg-field px-3 py-2 text-xs text-muted">
+              Keys seen by the site: ODDS_API_KEY {process.env.ODDS_API_KEY ? "set" : "missing"} · FOOTBALL_DATA_KEY {process.env.FOOTBALL_DATA_KEY ? "set" : "missing"} · SPORTS_FEED_KEY{" "}
+              {process.env.SPORTS_FEED_KEY ? "set" : "missing"}
+            </p>
+            <FreeFeedSync />
+          </>
         )}
       </Card>
 
