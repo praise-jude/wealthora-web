@@ -1,16 +1,25 @@
 import type { MetadataRoute } from "next";
 import { site } from "@/lib/site";
+import { matchPath, publicMatches } from "@/server/matchpages";
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export const revalidate = 3600;
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
   const pages = [
     { path: "", priority: 1, changeFrequency: "weekly" as const },
     { path: "/tips", priority: 0.9, changeFrequency: "daily" as const },
+    { path: "/matches", priority: 0.9, changeFrequency: "hourly" as const },
     { path: "/sign-up", priority: 0.8, changeFrequency: "monthly" as const },
     { path: "/help", priority: 0.6, changeFrequency: "monthly" as const },
     { path: "/sign-in", priority: 0.5, changeFrequency: "monthly" as const },
     { path: "/forgot-password", priority: 0.2, changeFrequency: "yearly" as const },
     ...["terms", "privacy", "responsible-gambling", "risk-disclosure", "kyc-policy"].map((s) => ({ path: `/legal/${s}`, priority: 0.3, changeFrequency: "yearly" as const })),
   ];
-  return pages.map((p) => ({ url: `${site.url}${p.path}`, lastModified: now, changeFrequency: p.changeFrequency, priority: p.priority }));
+  // Every match page from yesterday to three days ahead, so search engines find "Team A vs Team B prediction" pages.
+  const matches = await publicMatches(Date.now(), 1, 3).catch(() => []);
+  return [
+    ...pages.map((p) => ({ url: `${site.url}${p.path}`, lastModified: now, changeFrequency: p.changeFrequency, priority: p.priority })),
+    ...matches.slice(0, 1000).map((m) => ({ url: `${site.url}${matchPath(m)}`, lastModified: now, changeFrequency: "hourly" as const, priority: 0.6 })),
+  ];
 }
