@@ -119,8 +119,8 @@ function PushSwitch({ pushKey }: { pushKey: string | null }) {
 }
 
 /** Settings → Alerts: email and SMS choices saved on the account, push switched on per device. */
-export function AlertsCard({ email, sms, whatsapp = false, emailReady, smsReady, whatsappReady = false, hasPhone, pushKey }: {
-  email: boolean; sms: boolean; whatsapp?: boolean; emailReady: boolean; smsReady: boolean; whatsappReady?: boolean; hasPhone: boolean; pushKey: string | null;
+export function AlertsCard({ email, sms, whatsapp = false, tips = false, emailReady, smsReady, whatsappReady = false, hasPhone, pushKey }: {
+  email: boolean; sms: boolean; whatsapp?: boolean; tips?: boolean; emailReady: boolean; smsReady: boolean; whatsappReady?: boolean; hasPhone: boolean; pushKey: string | null;
 }) {
   const [state, onSubmit, pending] = useFormAction<AlertsState>(saveAlertPrefs);
   return (
@@ -136,6 +136,13 @@ export function AlertsCard({ email, sms, whatsapp = false, emailReady, smsReady,
             {state.success}
           </p>
         )}
+        <label className="flex items-start gap-3 rounded-lg bg-orange-tint p-3 text-sm">
+          <input type="checkbox" name="tips" defaultChecked={tips} className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong>Daily AI Tips</strong>
+            <span className="block text-xs text-muted">Today&apos;s free tips every morning, as a phone alert (switch push alerts on below) and by email. Free; untick any time.</span>
+          </span>
+        </label>
         <label className="flex items-start gap-3 text-sm">
           <input type="checkbox" name="email" defaultChecked={email} className="mt-1 size-4 accent-orange" />
           <span>

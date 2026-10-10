@@ -13,7 +13,7 @@ export async function saveAlertPrefs(_prev: AlertsState, form: FormData): Promis
   const sms = form.get("sms") === "on";
   const whatsapp = form.get("whatsapp") === "on";
   if ((sms || whatsapp) && !user.phone) return { error: "Add your phone number on your Profile page first." };
-  await update("users", user.id, { notify_email: form.get("email") === "on", notify_sms: sms, notify_whatsapp: whatsapp });
+  await update("users", user.id, { notify_email: form.get("email") === "on", notify_sms: sms, notify_whatsapp: whatsapp, notify_tips: form.get("tips") === "on" });
   revalidatePath("/dashboard/settings");
   return { success: "Saved." };
 }

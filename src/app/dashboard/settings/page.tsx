@@ -23,7 +23,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/dashboa
   const { twostep } = await searchParams;
   const [two, prefs, keys] = await Promise.all([
     twoStepStatus(user.id),
-    get<{ notify_email: boolean | null; notify_sms: boolean | null; notify_whatsapp: boolean | null; ussd_pin: string | null }>("users", user.id),
+    get<{ notify_email: boolean | null; notify_sms: boolean | null; notify_whatsapp: boolean | null; notify_tips: boolean | null; ussd_pin: string | null }>("users", user.id),
     vapidKeys().catch(() => null),
   ]);
   const lite = await isLite();
@@ -89,6 +89,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/dashboa
           email={Boolean(prefs?.notify_email)}
           sms={Boolean(prefs?.notify_sms)}
           whatsapp={Boolean(prefs?.notify_whatsapp)}
+          tips={Boolean(prefs?.notify_tips)}
           whatsappReady={whatsappConfigured()}
           emailReady={mailConfigured()}
           smsReady={smsConfigured()}

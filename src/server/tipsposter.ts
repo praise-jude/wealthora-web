@@ -1,5 +1,8 @@
 import "server-only";
-import { create, get, remove } from "./appwrite";
+import { create, get, remove, tableName, update } from "./appwrite";
+import { mailConfigured, sendMail } from "./mail";
+import { pushToUser } from "./push";
+import { sql } from "./sql";
 import { tipsDay, tipsFor, tipsRecord } from "./aitips";
 import { aiOff } from "./gamecontrols";
 import { site } from "@/lib/site";
@@ -72,4 +75,63 @@ export async function tipsChannelStatus() {
   const chat = process.env.TELEGRAM_TIPS_CHAT?.trim() || null;
   if (!chat) return { chat: null, found: false, title: null, canPost: false, error: "TELEGRAM_TIPS_CHAT is not set." };
   return { chat, ...(await telegramChannelCheck(chat)) };
+}
+
+/**
+ * Daily AI Tips for members who ticked "Daily AI Tips" in Settings → Alerts: a phone alert (on devices with push on) and an email
+ * (when email is set up), every morning from 08:00 once today's tips are ready. Sent in batches of 150 per run so a long list
+ * never times out; where it got to is kept in the settings row "tipsDigest<day>", so nobody gets it twice.
+ */
+export async function sendTipsDigest(now = Date.now()): Promise<number> {
+  if (lagosHour(now) < 8 || (await aiOff("tips"))) return 0;
+  const day = tipsDay(now);
+  const tips = (await tipsFor(day)).filter((t) => t.result === "pending");
+  if (tips.length < 3) return 0;
+  const key = `tipsDigest${day.replace(/-/g, "")}`;
+  const row = await get<{ value: string }>("settings", key);
+  const state = row ? (JSON.parse(row.value) as { after: string; done: boolean }) : { after: "", done: false };
+  if (state.done) return 0;
+  const users = await sql<{ id: string; name: string; email: string; disabled: boolean | null }>(
+    `SELECT id, name, email, disabled FROM ${tableName("users")} WHERE notify_tips IS TRUE AND id > $1 ORDER BY id LIMIT 150`,
+    [state.after],
+  );
+  const top = tips.slice(0, 6);
+  const date = new Date(`${day}T12:00:00+01:00`).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" });
+  const link = `${site.url}/tips`;
+  let sent = 0;
+  for (const u of users.rows) {
+    if (u.disabled || u.email.endsWith("@wealthora.test")) continue;
+    await pushToUser(u.id, { title: `Today's AI tips are ready ⚽`, body: top.slice(0, 3).map((t) => `${t.match}: ${t.label} (${Math.round(t.chance / 10)}%)`).join(" · "), url: "/tips" }).catch(() => 0);
+    if (mailConfigured()) {
+      const first = u.name.split(" ")[0] || "there";
+      const rows = top.map((t) => `<tr><td style="padding:8px 0;border-bottom:1px solid #eee"><div style="font-size:12px;color:#6b7280">${esc(t.league)}</div><div style="font-weight:700">${esc(t.match)}</div><div style="color:#ff9300;font-weight:700">${esc(t.label)}</div></td><td style="padding:8px 0;border-bottom:1px solid #eee;text-align:right;font-weight:800">${Math.round(t.chance / 10)}%</td></tr>`).join("");
+      await sendMail({
+        to: u.email,
+        subject: `Today's AI football tips · ${date}`,
+        text: `Hi ${first},
+
+Today's free AI tips:
+${top.map((t) => `- ${t.match}: ${t.label} (${Math.round(t.chance / 10)}%)`).join("\n")}
+
+All tips, reasons and our record: ${link}
+
+You get this because Daily AI Tips is ticked in Settings → Alerts (${site.url}/dashboard/settings#alerts). 18+ · predictions, not guarantees.
+`,
+        html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1f2937;line-height:1.5">
+  <div style="background:#000;padding:16px 22px;border-radius:8px 8px 0 0;color:#fff;font-weight:800;letter-spacing:.12em">WEALTHORA <span style="color:#ff9300">BET</span> · AI TIPS</div>
+  <div style="border:1px solid #e5e7eb;border-top:none;border-radius:0 0 8px 8px;padding:22px">
+    <p>Hi ${esc(first)}, here are today's free AI tips (${esc(date)}):</p>
+    <table style="width:100%;border-collapse:collapse">${rows}</table>
+    <p style="margin:22px 0"><a href="${esc(link)}" style="background:#ff9300;color:#fff;text-decoration:none;font-weight:700;border-radius:999px;padding:11px 22px;display:inline-block">See all tips and our record</a></p>
+    <p style="font-size:12px;color:#6b7280">Each tip shows its chance; none is ever sure. 18+ · bet only what you can afford to lose. You get this because Daily AI Tips is ticked in <a href="${esc(site.url)}/dashboard/settings#alerts">Settings → Alerts</a>; untick it to stop.</p>
+  </div></div>`,
+      }).catch(() => false);
+    }
+    sent++;
+  }
+  const last = users.rows.at(-1)?.id ?? state.after;
+  const value = JSON.stringify({ after: last, done: users.rows.length < 150 });
+  if (row) await update("settings", key, { value, updated_at: new Date().toISOString() });
+  else await create("settings", key, { value, updated_by: null, updated_at: new Date().toISOString() }).catch(() => {});
+  return sent;
 }

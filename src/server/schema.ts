@@ -28,6 +28,8 @@ export const tables: Record<string, TableDef> = {
       b("agent"), i("agent_bps"), i("agent_sales_bps"), s("registered_by", 40),
       // Which alerts the member asked for besides the in-app ones.
       b("notify_email"), b("notify_sms"), b("notify_whatsapp"),
+      // Daily AI Tips each morning (by push to their devices and by email).
+      b("notify_tips"),
       // Public tipster: others can see this member's bets (never stakes), follow and copy them.
       b("tipster"),
       // USSD betting PIN (hashed like a password).

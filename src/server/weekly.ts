@@ -16,7 +16,7 @@ import { sweepBills } from "./bills";
 import { settleFantasy } from "./fantasy";
 import { sendWeeklyReports } from "./betreport";
 import { ensureTips, gradeTips } from "./aitips";
-import { postTipsToTelegram } from "./tipsposter";
+import { postTipsToTelegram, sendTipsDigest } from "./tipsposter";
 import { sweepAirtime } from "./airtime";
 import { gradeBattle, payBattlePrize } from "./battle";
 import { lotto90 } from "./keno80";
@@ -82,6 +82,7 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
   await step("aiTips", () => ensureTips());
   await step("aiTipsGraded", () => gradeTips());
   await step("aiTipsTelegram", async () => (await postTipsToTelegram()).length);
+  await step("aiTipsDigest", () => sendTipsDigest());
   await step("airtimeRewards", () => sweepAirtime(cfg));
   await step("battleGraded", () => gradeBattle());
   await step("battlePrize", () => payBattlePrize(cfg.battlePrize));

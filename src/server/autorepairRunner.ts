@@ -5,7 +5,7 @@ import { effectiveBoostTop } from "./promotions";
 import { betLimits, getSettings } from "./settings";
 import { get, nowIso, op, transact } from "./appwrite";
 import { alertAdmins } from "./telegram";
-import { postTipsToTelegram } from "./tipsposter";
+import { postTipsToTelegram, sendTipsDigest } from "./tipsposter";
 import { sweepAirtime } from "./airtime";
 import { gradeBattle, payBattlePrize } from "./battle";
 
@@ -22,6 +22,8 @@ export async function autoRepairNow(): Promise<RepairRun> {
   // Tipster Battle: grade finished picks and give last week's airtime prize (once).
   await gradeBattle().then(() => payBattlePrize(cfg.battlePrize)).catch((e) => console.error("[battle]", e instanceof Error ? e.message : e));
   await sweepAirtime(cfg).catch((e) => console.error("[airtime rewards]", e instanceof Error ? e.message : e));
+  // Morning AI Tips to members who asked for them (in batches).
+  await sendTipsDigest().catch((e) => console.error("[tips digest]", e instanceof Error ? e.message : e));
   await postTipsToTelegram().catch((e) => console.error("[tips telegram]", e instanceof Error ? e.message : e));
   const problems = run.items.filter((i) => i.state === "warn" || i.state === "error");
   if (problems.length) {
