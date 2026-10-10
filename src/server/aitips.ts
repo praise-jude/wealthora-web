@@ -30,14 +30,14 @@ type TipRow = {
   odds: number | null; xg: string; reason: string | null; result: string; score: string | null; created_at: string; settled_at: string | null;
 };
 export type Tip = {
-  id: string; day: string; match: string; league: string; startsAt: string; label: string; chance: number; odds: number | null; xg: string;
+  id: string; fixtureId: string; day: string; match: string; league: string; startsAt: string; label: string; chance: number; odds: number | null; xg: string;
   reason: string | null; result: string; score: string | null;
 };
 
 export const tipsDay = (now = Date.now()) => new Date(now + 3_600_000).toISOString().slice(0, 10);
 const dayEnd = (day: string) => Date.parse(`${day}T00:00:00+01:00`) + 86_400_000;
 const view = (r: { $id: string } & TipRow): Tip => ({
-  id: r.$id, day: r.day, match: r.match, league: r.league, startsAt: r.starts_at, label: r.label, chance: r.chance, odds: r.odds, xg: r.xg, reason: r.reason, result: r.result, score: r.score,
+  id: r.$id, fixtureId: r.fixture_id, day: r.day, match: r.match, league: r.league, startsAt: r.starts_at, label: r.label, chance: r.chance, odds: r.odds, xg: r.xg, reason: r.reason, result: r.result, score: r.score,
 });
 
 /** The model's tip for one match, or null if it has no clear one. */

@@ -120,6 +120,16 @@ export function SettingsForm({ values }: { values: Settings }) {
           </span>
         </label>
         <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="liveVideoMembersOnly" defaultChecked={values.liveVideoMembersOnly} className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong>Live video for depositing members only.</strong>
+            <span className="block text-xs text-muted">
+              Off: anyone can watch a match&apos;s live stream on its public page (good for bringing visitors). On: only members who have made a deposit can watch, like the big
+              bookmakers. Only add streams you have the rights to show (Admin → Sportsbook → the match&apos;s stream link).
+            </span>
+          </span>
+        </label>
+        <label className="flex items-start gap-3 text-sm">
           <input type="checkbox" name="apiSales" defaultChecked={values.apiSales} className="mt-1 size-4 accent-orange" />
           <span>
             <strong>Sell developer API plans.</strong>

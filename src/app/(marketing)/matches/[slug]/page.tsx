@@ -6,6 +6,9 @@ import { formatOdds } from "@/lib/betting";
 import { site } from "@/lib/site";
 import { matchPath, publicMatch } from "@/server/matchpages";
 import { MatchAsk } from "@/components/landing/MatchAsk";
+import { LivePlayer } from "@/components/landing/LivePlayer";
+import { getSettings } from "@/server/settings";
+import { clockNow } from "@/lib/virtual";
 import { aiOff } from "@/server/gamecontrols";
 
 export const dynamic = "force-dynamic";
@@ -73,9 +76,15 @@ export default async function MatchPage({ params }: PageProps<"/matches/[slug]">
           ) : m.score ? (
             <span className="text-4xl font-extrabold tabular-nums">{m.score} <span className="text-base text-muted">Full time</span></span>
           ) : (
-            <span className="text-sm text-muted">Not started yet</span>
+            <span className="text-sm text-muted">{Date.parse(m.startsAt) <= clockNow() ? "Playing now · the result comes in at full time" : "Not started yet"}</span>
           )}
         </div>
+
+        {m.stream ? (
+          <LivePlayer stream={m.stream} title={`${m.home} v ${m.away} live`} membersOnly={(await getSettings()).liveVideoMembersOnly} memberHref={`/dashboard/match/${m.id}`} />
+        ) : m.hasVideo ? (
+          <p className="m-0 rounded-2xl border border-orange bg-card p-4 text-center text-sm font-semibold">📺 Live video of this match starts here 30 minutes before kick-off.</p>
+        ) : null}
 
         {c ? (
           <div className="flex flex-col gap-4 rounded-2xl border border-line bg-card p-6">

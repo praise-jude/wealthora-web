@@ -57,7 +57,7 @@ export default async function MatchPage({ params }: PageProps<"/dashboard/match/
   const limits = betLimits(cfg);
   // Live video: members who have made a deposit can watch (like the big bookmakers, to keep the stream for real customers).
   const canWatch = f.stream_url
-    ? Number((await sql<{ n: number }>(`SELECT COUNT(*)::bigint AS n FROM ${tableName("ledger_entries")} WHERE user_id = $1 AND kind IN ('deposit', 'crypto_deposit', 'agent_deposit') AND status = 'completed'`, [user.id])).rows[0]?.n ?? 0) > 0
+    ? !cfg.liveVideoMembersOnly || Number((await sql<{ n: number }>(`SELECT COUNT(*)::bigint AS n FROM ${tableName("ledger_entries")} WHERE user_id = $1 AND kind IN ('deposit', 'crypto_deposit', 'agent_deposit') AND status = 'completed'`, [user.id])).rows[0]?.n ?? 0) > 0
     : false;
   const chat = await chatMessages(f.$id, user.id).catch(() => []);
   const possession = info?.stats.find((x) => x.label === "Ball Possession");

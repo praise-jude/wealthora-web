@@ -4,7 +4,8 @@ import { FaCheck, FaTelegram, FaWandMagicSparkles, FaWhatsapp, FaXmark, FaXTwitt
 import { ButtonLink } from "@/components/ui/Button";
 import { formatOdds } from "@/lib/betting";
 import { site } from "@/lib/site";
-import { ttl } from "@/server/appwrite";
+import { getMany, ttl } from "@/server/appwrite";
+import { matchPath, matchSlug } from "@/server/matchpages";
 import { ensureTips, gradeTips, tipsDay, tipsFor, tipsRecord, type Tip } from "@/server/aitips";
 import { BillsPromo } from "@/components/BillsPromo";
 import { ShareStatus } from "@/components/landing/ShareStatus";
@@ -39,7 +40,7 @@ const refresh = () => ttl("aitips:refresh", 10 * 60_000, async () => {
   return true;
 });
 
-function TipCard({ t, big, canBet }: { t: Tip; big?: boolean; canBet?: boolean }) {
+function TipCard({ t, big, canBet, video }: { t: Tip; big?: boolean; canBet?: boolean; video?: string | null }) {
   const done = t.result !== "pending";
   return (
     <li className={`flex flex-col gap-2 rounded-xl border bg-card p-4 shadow-card ${big ? "border-orange" : "border-line"}`}>
@@ -58,6 +59,11 @@ function TipCard({ t, big, canBet }: { t: Tip; big?: boolean; canBet?: boolean }
         )}
       </div>
       <strong className={big ? "text-xl" : "text-base"}>{t.match}</strong>
+      {video && t.result === "pending" && (
+        <a href={video} className="w-fit rounded bg-danger px-2 py-0.5 text-xs font-extrabold text-white no-underline">
+          📺 Watch this match live
+        </a>
+      )}
       <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="text-lg font-extrabold text-orange">{t.label}</span>
         {t.odds && <span className="text-sm text-muted">odds {formatOdds(t.odds)}</span>}
@@ -94,6 +100,10 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
   await refresh();
   const day = tipsDay();
   const [tips, record, viewer, round] = await Promise.all([tipsFor(day), tipsRecord(30), getCurrentUser().catch(() => null), currentRound().catch(() => null)]);
+  // Tips whose match has live video link to its match page (where the player is).
+  const fx = tips.length ? await getMany<{ home: string; away: string; stream_url: string | null; status: string }>("fixtures", tips.map((t) => t.fixtureId)).catch(() => new Map()) : new Map();
+  const videos = new Map<string, string>();
+  for (const [id, f] of fx) if (f.stream_url && f.status !== "settled" && f.status !== "void") videos.set(id, matchPath({ id, slug: matchSlug(f) }));
   const [top, ...rest] = tips;
   const acca = tips.filter((t, i, all) => t.result === "pending" && all.findIndex((x) => x.match === t.match) === i).slice(0, 3);
   const accaChance = acca.length === 3 ? acca.reduce((p, t) => p * (t.chance / 1000), 1) : 0;
@@ -151,7 +161,7 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
               <div className="flex flex-col gap-2">
                 <h2 className="m-0 text-xl font-extrabold">Top pick of the day</h2>
                 <ul className="m-0 list-none p-0">
-                  <TipCard t={top} big canBet={canBet} />
+                  <TipCard t={top} big canBet={canBet} video={videos.get(top.fixtureId)} />
                 </ul>
               </div>
             )}
@@ -172,7 +182,7 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
                 <h2 className="m-0 text-xl font-extrabold">More tips today</h2>
                 <ul className="m-0 grid list-none gap-3 p-0 md:grid-cols-2">
                   {rest.map((t) => (
-                    <TipCard key={t.id} t={t} canBet={canBet} />
+                    <TipCard key={t.id} t={t} canBet={canBet} video={videos.get(t.fixtureId)} />
                   ))}
                 </ul>
               </div>

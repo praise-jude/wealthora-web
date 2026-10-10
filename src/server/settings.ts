@@ -69,6 +69,7 @@ export function defaultSettings(): Settings {
     cashOut: true,
     transfersWhilePaused: false,
     apiSales: false,
+    liveVideoMembersOnly: false,
     accaBoost: true,
     accaInsurance: true,
     missions: true,
@@ -111,6 +112,7 @@ async function load(): Promise<Settings> {
   s.instantPayouts = flag("instantPayouts");
   s.transfersWhilePaused = flag("transfersWhilePaused");
   s.apiSales = flag("apiSales");
+  s.liveVideoMembersOnly = flag("liveVideoMembersOnly");
   s.maintenanceMessage = byKey.get("maintenanceMessage") ?? "";
   s.bannerText = byKey.get("bannerText") ?? "";
   s.bannerLevel = byKey.get("bannerLevel") === "warning" ? "warning" : "info";

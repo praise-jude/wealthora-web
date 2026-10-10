@@ -1,5 +1,5 @@
 import "server-only";
-import { create, get, remove, tableName, update } from "./appwrite";
+import { create, get, getMany, remove, tableName, update } from "./appwrite";
 import { mailConfigured, sendMail } from "./mail";
 import { pushToUser } from "./push";
 import { sql } from "./sql";
@@ -43,7 +43,14 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
     else if (force && (await get("settings", `tgTips${day.replace(/-/g, "")}`))) done.push("today's tips were already posted");
     if (tips.length >= 3 && (await claim(`tgTips${day.replace(/-/g, "")}`))) {
       const date = new Date(`${day}T12:00:00+01:00`).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" });
-      const caption = [`⚽ <b>Wealthora AI Tips · ${esc(date)}</b>`, "", ...tips.slice(0, 8).map((t) => `• ${esc(t.match)}: <b>${esc(t.label)}</b> (${Math.round(t.chance / 10)}%)`), "", `All tips, reasons and our record: ${link}`, "18+ · predictions, not guarantees"].join("\n");
+      // 📺 marks matches with live video on the site.
+      const fx = await getMany<{ stream_url: string | null }>("fixtures", tips.map((t) => t.fixtureId)).catch(() => new Map<string, { stream_url: string | null }>());
+      const anyVideo = tips.slice(0, 8).some((t) => fx.get(t.fixtureId)?.stream_url);
+      const caption = [
+        `⚽ <b>Wealthora AI Tips · ${esc(date)}</b>`, "",
+        ...tips.slice(0, 8).map((t) => `• ${esc(t.match)}: <b>${esc(t.label)}</b> (${Math.round(t.chance / 10)}%)${fx.get(t.fixtureId)?.stream_url ? " 📺" : ""}`),
+        "", ...(anyVideo ? ["📺 = watch the match live on our site", ""] : []), `All tips, reasons and our record: ${link}`, "18+ · predictions, not guarantees",
+      ].join("\n");
       if (await sendTelegramPhoto(chat, `${site.url}/tips/image?d=${day}`, caption)) done.push("tips");
       else {
         // Telegram refused: free the marker so the next run tries again.

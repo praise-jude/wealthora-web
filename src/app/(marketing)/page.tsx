@@ -44,6 +44,7 @@ import { paystackEnabled } from "@/server/paystack";
 import { SponsorsBanner } from "@/components/landing/SponsorsBanner";
 import { Stars } from "@/components/Reviews";
 import { TelegramJoin } from "@/components/TelegramJoin";
+import { liveStreams, matchPath } from "@/server/matchpages";
 import { approvedReviews } from "@/server/proof";
 import { RoyalInventraAd } from "@/components/RoyalInventraAd";
 import { BillsPromo } from "@/components/BillsPromo";
@@ -83,6 +84,7 @@ export default async function LandingPage() {
     bigWins(20).catch(() => []),
   ]);
   const reviews = await approvedReviews(6).catch(() => []);
+  const streams = await liveStreams().catch(() => []);
   const fixtures = open.slice(0, 6);
   const openBySport = (sport: string) => open.filter((f) => f.sport === sport).length;
   const lead = fixtures[0];
@@ -219,6 +221,30 @@ export default async function LandingPage() {
               {t.tipsTitle}
             </h2>
             <TipsStrip tips={tips} signedIn={Boolean(viewer)} />
+          </div>
+        </section>
+      )}
+
+      {streams.length > 0 && (
+        <section aria-labelledby="live-now" className="px-[clamp(20px,4vw,80px)] pt-[clamp(32px,5vw,56px)]">
+          <div className="mx-auto flex max-w-[1200px] flex-col gap-4">
+            <h2 id="live-now" className={h2}>
+              <span className="mr-2 inline-block size-3 animate-pulse rounded-full bg-danger align-middle" aria-hidden />
+              Live now
+            </h2>
+            <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-3 p-0">
+              {streams.map((m) => (
+                <li key={m.id}>
+                  <Link href={matchPath(m)} prefetch={false} className="flex flex-col gap-1 rounded-xl border border-danger bg-card p-4 text-ink no-underline hover:bg-field">
+                    <span className="text-xs font-bold uppercase tracking-wide text-danger">📺 Watch live · {m.league}</span>
+                    <strong className="text-lg">
+                      {m.home} v {m.away}
+                    </strong>
+                    <span className="text-sm text-muted">{m.live ? `${m.live.home}–${m.live.away} ${m.live.note ?? ""}` : "Starting soon"}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
       )}

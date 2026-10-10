@@ -65,6 +65,8 @@ export type Settings = Record<NumberKey, number> & {
   transfersWhilePaused: boolean;
   /** Paid developer API plans can be bought (off until the data licences allow reselling predictions). */
   apiSales: boolean;
+  /** Live match video only for members who have deposited (off: anyone can watch on the public match pages). */
+  liveVideoMembersOnly: boolean;
   /** Approved bank withdrawals up to instantPayoutMax are sent through Paystack automatically. */
   instantPayouts: boolean;
   /** Daily missions and streaks are offered (rewards are small free bets, or play money in demo). */

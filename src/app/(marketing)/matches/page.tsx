@@ -24,6 +24,7 @@ function Row({ m }: { m: PublicMatch }) {
       <Link href={matchPath(m)} prefetch={false} className="grid grid-cols-[52px_1fr_auto] items-center gap-3 px-4 py-2.5 text-sm text-ink no-underline hover:bg-field">
         <span className={m.live ? "font-bold text-danger" : "text-muted"}>{m.live ? (m.live.note ?? "LIVE") : m.score ? "FT" : time(m.startsAt)}</span>
         <span className="flex min-w-0 flex-col">
+          {m.hasVideo && <span className="w-fit rounded bg-danger px-1.5 text-[10px] font-extrabold text-white">{m.stream ? "📺 WATCH LIVE" : "📺 LIVE VIDEO"}</span>}
           <span className="truncate">{m.home}</span>
           <span className="truncate">{m.away}</span>
         </span>

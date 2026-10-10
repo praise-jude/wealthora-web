@@ -12,6 +12,10 @@ import { fitGoals, jointChance } from "../lib/builder.ts";
 export type PublicMatch = {
   id: string; slug: string; league: string; home: string; away: string; startsAt: string; status: string;
   live: { home: number; away: number; note: string | null } | null; score: string | null;
+  /** The live video player address, while it can be watched (from 30 minutes before kick-off until the result is in). */
+  stream: string | null;
+  /** The match has live video (shown from 30 minutes before kick-off). */
+  hasVideo: boolean;
 };
 
 const slugify = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/[\s_]+/g, "-").replace(/-+/g, "-").slice(0, 60);
@@ -24,7 +28,17 @@ function view(f: Row<FixtureRow>): PublicMatch {
   return {
     id: f.$id, slug: matchSlug(f), league: f.league, home: f.home, away: f.away, startsAt: f.starts_at, status: f.status, live,
     score: f.status === "settled" && f.home_score != null ? `${f.home_score}–${f.away_score}` : null,
+    stream: f.stream_url && (f.status === "open" || f.status === "closed") && Date.parse(f.starts_at) - 30 * 60_000 <= Date.now() && Date.now() - Date.parse(f.starts_at) < 4 * 3_600_000 ? f.stream_url : null,
+    hasVideo: Boolean(f.stream_url) && f.status !== "settled" && f.status !== "void",
   };
+}
+
+/** Matches being streamed right now (or about to start), for the home page "Live now" section. */
+export async function liveStreams(now = Date.now()): Promise<PublicMatch[]> {
+  const rows = await listAll<FixtureRow>("fixtures", [
+    Q.equal("status", ["open", "closed"]), Q.isNotNull("stream_url"), Q.gt("starts_at", new Date(now - 4 * 3_600_000).toISOString()), Q.lt("starts_at", new Date(now + 30 * 60_000).toISOString()), Q.limit(20),
+  ]);
+  return rows.filter((f) => !isDemoFixture(f) && f.league !== "Engine Check").map(view).filter((m) => m.stream);
 }
 
 /** Football from `days` ago to `ahead` days ahead, soonest first. */
