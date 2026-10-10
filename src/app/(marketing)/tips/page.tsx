@@ -11,6 +11,7 @@ import { ShareStatus } from "@/components/landing/ShareStatus";
 import { PredictPromo } from "@/components/landing/PredictPromo";
 import { currentRound } from "@/server/predict";
 import { getCurrentUser } from "@/server/auth";
+import { getSettings } from "@/server/settings";
 import { billsEnabled } from "@/server/bills";
 import { aiOff, gameOff } from "@/server/gamecontrols";
 
@@ -37,7 +38,7 @@ const refresh = () => ttl("aitips:refresh", 10 * 60_000, async () => {
   return true;
 });
 
-function TipCard({ t, big }: { t: Tip; big?: boolean }) {
+function TipCard({ t, big, canBet }: { t: Tip; big?: boolean; canBet?: boolean }) {
   const done = t.result !== "pending";
   return (
     <li className={`flex flex-col gap-2 rounded-xl border bg-card p-4 shadow-card ${big ? "border-orange" : "border-line"}`}>
@@ -62,13 +63,19 @@ function TipCard({ t, big }: { t: Tip; big?: boolean }) {
       </span>
       {t.reason && <p className="m-0 text-sm leading-relaxed text-body">{t.reason}</p>}
       <span className="text-xs text-muted">Model&apos;s expected goals: {t.xg}</span>
+      {canBet && t.result === "pending" && (
+        <a href={`/dashboard/tip-bet?t=${t.id}`} className="mt-1 inline-flex h-9 w-fit items-center rounded-lg bg-orange px-4 text-sm font-bold text-white no-underline hover:bg-blue">
+          Bet this tip
+        </a>
+      )}
     </li>
   );
 }
 
 export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
   // A friend's shared link (?ref=CODE) carries their referral code into sign-up.
-  const { ref } = await searchParams;
+  const { ref, bet } = await searchParams;
+  const canBet = (await getSettings()).realBetting;
   const signUp = typeof ref === "string" && /^[A-Za-z0-9-]{3,24}$/.test(ref) ? `/sign-up?ref=${encodeURIComponent(ref)}` : "/sign-up";
   if (await aiOff("tips"))
     return (
@@ -117,6 +124,8 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
           </div>
         </div>
 
+        {bet === "gone" && <p className="m-0 rounded-lg bg-danger-tint px-4 py-3 text-sm text-danger">That tip can&apos;t be bet on any more: its match has started or its price changed.</p>}
+        {bet === "off" && <p className="m-0 rounded-lg bg-field px-4 py-3 text-sm text-body">Betting is paused for now. The tips stay free to follow.</p>}
         <div className="grid grid-cols-3 gap-2 sm:gap-3" aria-label="Our record">
           <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-line bg-card p-3 sm:p-4">
             <span className="text-xs text-muted">Hit rate (30 days)</span>
@@ -140,7 +149,7 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
               <div className="flex flex-col gap-2">
                 <h2 className="m-0 text-xl font-extrabold">Top pick of the day</h2>
                 <ul className="m-0 list-none p-0">
-                  <TipCard t={top} big />
+                  <TipCard t={top} big canBet={canBet} />
                 </ul>
               </div>
             )}
@@ -149,6 +158,11 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
                 <h2 className="m-0 text-lg font-extrabold">Treble idea</h2>
                 <p className="m-0 text-sm text-body">{acca.map((t) => `${t.label} (${t.match})`).join(" + ")}</p>
                 <span className="text-xs text-muted">All three win together about {Math.round(accaChance * 100)}% of the time. Accumulators are riskier than single tips.</span>
+                {canBet && (
+                  <a href={`/dashboard/tip-bet?t=${acca.map((t) => t.id).join(",")}`} className="inline-flex h-9 w-fit items-center rounded-lg bg-orange px-4 text-sm font-bold text-white no-underline hover:bg-blue">
+                    Bet the treble
+                  </a>
+                )}
               </div>
             )}
             {rest.length > 0 && (
@@ -156,7 +170,7 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
                 <h2 className="m-0 text-xl font-extrabold">More tips today</h2>
                 <ul className="m-0 grid list-none gap-3 p-0 md:grid-cols-2">
                   {rest.map((t) => (
-                    <TipCard key={t.id} t={t} />
+                    <TipCard key={t.id} t={t} canBet={canBet} />
                   ))}
                 </ul>
               </div>

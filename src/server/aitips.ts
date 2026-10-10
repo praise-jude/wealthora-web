@@ -16,7 +16,7 @@ import { getMany, isConflict, list, listAll, nowIso, op, Q, transact, update, wi
 import { aiAnswer } from "./assistant.ts";
 import { aiOff } from "./gamecontrols.ts";
 import { isDemoFixture, type FixtureRow, type SelectionRow } from "./betting.ts";
-import { pickLabel, resolveOutcome } from "../lib/betting.ts";
+import { pickLabel, resolveOutcome, selectionId } from "../lib/betting.ts";
 import { fitGoals, jointChance } from "../lib/builder.ts";
 
 export const TIPS_PER_DAY = 10;
@@ -150,6 +150,15 @@ export async function gradeTips(now = Date.now()): Promise<number> {
     n++;
   }
   return n;
+}
+
+/** The bet-slip selections for some tips (for "Bet this tip"), in the order given. */
+export async function tipSelections(ids: string[]): Promise<string[]> {
+  const rows = await getMany<TipRow>("ai_tips", ids);
+  return ids.flatMap((id) => {
+    const t = rows.get(id);
+    return t && t.result === "pending" ? [selectionId(t.fixture_id, t.market, t.outcome)] : [];
+  });
 }
 
 export async function tipsFor(day: string): Promise<Tip[]> {
