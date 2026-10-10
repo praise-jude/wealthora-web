@@ -6,6 +6,8 @@ import { systemHealth } from "@/server/queries/admin";
 import { can } from "@/server/rbac";
 import { telegramConfigured, telegramWebhookInfo } from "@/server/telegram";
 import { TelegramCard } from "@/components/admin/TelegramCard";
+import { TipsChannelCard } from "@/components/admin/TipsChannelCard";
+import { tipsChannelStatus } from "@/server/tipsposter";
 import { SmsTestCard } from "@/components/admin/SmsTestCard";
 import { smsConfigured } from "@/server/sms";
 import { AssistantTestCard } from "@/components/admin/AssistantTestCard";
@@ -17,7 +19,7 @@ export const metadata: Metadata = { title: "System Health" };
 
 export default async function SystemHealthPage() {
   const admin = await requireAdmin("health.read");
-  const [items, hook, repairs] = await Promise.all([systemHealth(), telegramWebhookInfo(), repairHistory(12).catch(() => [])]);
+  const [items, hook, repairs, tipsChannel] = await Promise.all([systemHealth(), telegramWebhookInfo(), repairHistory(12).catch(() => []), tipsChannelStatus().catch(() => null)]);
 
   return (
     <Card className="flex flex-col gap-4 p-5">
@@ -28,6 +30,7 @@ export default async function SystemHealthPage() {
       </p>
       <AutoRepairCard runs={repairs} />
       <AssistantTestCard status={assistantStatus()} />
+      {tipsChannel && <TipsChannelCard status={tipsChannel} />}
       <TelegramCard
         status={{
           tokenSet: telegramConfigured(),

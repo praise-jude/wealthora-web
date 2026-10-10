@@ -7,6 +7,7 @@ import { clientIp, requireAdmin } from "@/server/auth";
 import { normalizePhone } from "@/lib/phone";
 import { sendSmsDetailed } from "@/server/sms";
 import { setTelegramWebhook } from "@/server/telegram";
+import { postTipsToTelegram } from "@/server/tipsposter";
 
 export type TelegramState = { error?: string; success?: string } | undefined;
 
@@ -24,6 +25,14 @@ export async function activateTelegramWebhook(): Promise<TelegramState> {
 }
 
 /** Send one test text message so the owner can see SMS alerts work (it uses a little SMS credit). Super admin only. */
+export async function postTipsNowAction(): Promise<TelegramState> {
+  const admin = await requireAdmin("settings.manage");
+  const r = await postTipsToTelegram(Date.now(), true);
+  await audit({ actor: admin, action: `posted AI tips to the Telegram channel: ${r.join(", ") || "nothing"}`.slice(0, 300), ip: await clientIp() }).catch(() => {});
+  if (r.includes("tips")) return { success: "Today's tips are posted in your channel. Open Telegram to see them." };
+  return { error: r.length ? r.filter((x) => x !== "results").join(". ") : "Nothing posted: check that TELEGRAM_TIPS_CHAT is set and AI Tips are switched on." };
+}
+
 export async function sendTestSms(_prev: TelegramState, form: FormData): Promise<TelegramState> {
   const admin = await requireAdmin("settings.manage");
   const phone = normalizePhone(String(form.get("phone") ?? ""));

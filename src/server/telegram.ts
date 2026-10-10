@@ -56,6 +56,21 @@ export async function sendTelegramPhoto(chatId: string | number, photoUrl: strin
   }
 }
 
+/** Can the bot post in this channel? (For the admin check of TELEGRAM_TIPS_CHAT.) */
+export async function telegramChannelCheck(chat: string): Promise<{ found: boolean; title: string | null; canPost: boolean; error: string | null }> {
+  if (!telegramConfigured()) return { found: false, title: null, canPost: false, error: "TELEGRAM_BOT_TOKEN is not set." };
+  try {
+    const c = (await (await fetch(api(`getChat?chat_id=${encodeURIComponent(chat)}`), { signal: AbortSignal.timeout(8_000) })).json()) as { ok: boolean; result?: { title?: string }; description?: string };
+    if (!c.ok) return { found: false, title: null, canPost: false, error: c.description ?? "Channel not found" };
+    const me = (await (await fetch(api("getMe"), { signal: AbortSignal.timeout(8_000) })).json()) as { result?: { id: number } };
+    const m = (await (await fetch(api(`getChatMember?chat_id=${encodeURIComponent(chat)}&user_id=${me.result?.id ?? 0}`), { signal: AbortSignal.timeout(8_000) })).json()) as { result?: { status?: string; can_post_messages?: boolean } };
+    const canPost = m.result?.status === "creator" || (m.result?.status === "administrator" && m.result.can_post_messages !== false);
+    return { found: true, title: c.result?.title ?? null, canPost, error: canPost ? null : "The bot isn't an admin with permission to post in this channel." };
+  } catch (e) {
+    return { found: false, title: null, canPost: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
 /** Alert the admin chat. Safe to call anywhere; does nothing until Telegram is set up. Details are kept short and never include secrets. */
 export async function notifyAdmins(title: string, detail = ""): Promise<void> {
   const chat = process.env.TELEGRAM_ADMIN_CHAT_ID;

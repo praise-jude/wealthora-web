@@ -1,9 +1,9 @@
 import "server-only";
-import { create, get } from "./appwrite";
+import { create, get, remove } from "./appwrite";
 import { tipsDay, tipsFor, tipsRecord } from "./aitips";
 import { aiOff } from "./gamecontrols";
 import { site } from "@/lib/site";
-import { sendTelegram, sendTelegramPhoto, telegramConfigured } from "./telegram";
+import { sendTelegram, sendTelegramPhoto, telegramChannelCheck, telegramConfigured } from "./telegram";
 
 /**
  * Posts AI Tips to a Telegram channel by itself, so the channel grows without anyone posting:
@@ -25,7 +25,8 @@ async function claim(key: string): Promise<boolean> {
   }
 }
 
-export async function postTipsToTelegram(now = Date.now()): Promise<string[]> {
+/** `force` (admin "Post now"): post today's tips even before 08:00; still only once a day. Returns what was posted, or why not. */
+export async function postTipsToTelegram(now = Date.now(), force = false): Promise<string[]> {
   const chat = process.env.TELEGRAM_TIPS_CHAT?.trim();
   if (!chat || !telegramConfigured() || (await aiOff("tips"))) return [];
   const done: string[] = [];
@@ -33,12 +34,19 @@ export async function postTipsToTelegram(now = Date.now()): Promise<string[]> {
 
   // Morning tips.
   const day = tipsDay(now);
-  if (lagosHour(now) >= 8) {
+  if (force || lagosHour(now) >= 8) {
     const tips = (await tipsFor(day)).filter((t) => t.result === "pending");
+    if (force && tips.length < 3) done.push(`not posted: only ${tips.length} tip${tips.length === 1 ? "" : "s"} still to play today (3 needed)`);
+    else if (force && (await get("settings", `tgTips${day.replace(/-/g, "")}`))) done.push("today's tips were already posted");
     if (tips.length >= 3 && (await claim(`tgTips${day.replace(/-/g, "")}`))) {
       const date = new Date(`${day}T12:00:00+01:00`).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" });
       const caption = [`⚽ <b>Wealthora AI Tips · ${esc(date)}</b>`, "", ...tips.slice(0, 8).map((t) => `• ${esc(t.match)}: <b>${esc(t.label)}</b> (${Math.round(t.chance / 10)}%)`), "", `All tips, reasons and our record: ${link}`, "18+ · predictions, not guarantees"].join("\n");
       if (await sendTelegramPhoto(chat, `${site.url}/tips/image?d=${day}`, caption)) done.push("tips");
+      else {
+        // Telegram refused: free the marker so the next run tries again.
+        await remove("settings", `tgTips${day.replace(/-/g, "")}`).catch(() => {});
+        done.push("Telegram refused the post (check the channel and the bot's admin rights)");
+      }
     }
   }
 
@@ -57,4 +65,11 @@ export async function postTipsToTelegram(now = Date.now()): Promise<string[]> {
     if (await sendTelegram(chat, text)) done.push("results");
   }
   return done;
+}
+
+/** For Admin → System Health: the tips channel set in TELEGRAM_TIPS_CHAT and whether the bot can post there. */
+export async function tipsChannelStatus() {
+  const chat = process.env.TELEGRAM_TIPS_CHAT?.trim() || null;
+  if (!chat) return { chat: null, found: false, title: null, canPost: false, error: "TELEGRAM_TIPS_CHAT is not set." };
+  return { chat, ...(await telegramChannelCheck(chat)) };
 }
