@@ -18,7 +18,11 @@ import { createFixture, settleFixture, voidFixture, type AuditFn, type FixtureRo
 const ODDS_API = () => (process.env.ODDS_API_URL || "https://api.the-odds-api.com").replace(/\/$/, "");
 const FD_API = () => (process.env.FOOTBALL_DATA_URL || "https://api.football-data.org").replace(/\/$/, "");
 /** Keys as pasted into Vercel, without stray spaces, line breaks or quote marks. */
-const key = (name: "ODDS_API_KEY" | "FOOTBALL_DATA_KEY") => (process.env[name] ?? "").trim().replace(/^["']|["']$/g, "").trim();
+const key = (name: "ODDS_API_KEY" | "FOOTBALL_DATA_KEY") => {
+  const raw = (process.env[name] ?? "").trim().replace(/^["']|["']$/g, "").trim();
+  // Both services' keys are 32 letters/digits. If a label came along in the paste ("API Token: 4786…"), keep just the key.
+  return raw.match(/[A-Za-z0-9]{32}/)?.[0] ?? raw;
+};
 export const freeFeedEnabled = () => Boolean(key("ODDS_API_KEY") && key("FOOTBALL_DATA_KEY"));
 const EXT = "free:";
 const HOUR = 3_600_000;
@@ -35,6 +39,8 @@ export const FREE_LEAGUES: { odds: string; fd: string; name: string }[] = [
   { odds: "soccer_netherlands_eredivisie", fd: "DED", name: "Eredivisie" },
   { odds: "soccer_portugal_primeira_liga", fd: "PPL", name: "Primeira Liga" },
 ];
+/** League names the paid feed (API-Football) used, for matching its old fixtures. */
+const PAID_NAMES: Record<string, string[]> = { CL: ["UEFA Champions League", "Champions League"], ELC: ["Championship"], PD: ["La Liga", "LaLiga"], DED: ["Eredivisie"], PPL: ["Primeira Liga", "Liga Portugal"] };
 /** Stop fetching odds when fewer credits than this are left this month. */
 const KEEP_CREDITS = 20;
 
@@ -142,13 +148,14 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
   try {
     // 1. Results and call-offs for our free-feed fixtures that have kicked off.
     const mine = (await listAll<FixtureRow & { ext_id: string | null }>("fixtures", [Q.equal("status", ["open", "closed"]), Q.lt("starts_at", new Date(now).toISOString()), Q.limit(500)]))
-      .filter((f) => f.ext_id?.startsWith(EXT));
+      // Ours, and (while the paid feed is off) matches the paid feed imported before it stopped, so their bets still settle.
+      .filter((f) => f.ext_id?.startsWith(EXT) || (!process.env.SPORTS_FEED_KEY && f.ext_id?.startsWith("apif:")));
     const fd = await fdMatches(day(now - 3 * 86_400_000), day(now + 2 * 86_400_000));
     let settled = 0, voided = 0;
     for (const f of mine) {
       const ko = Date.parse(f.starts_at);
       // Same league, kick-off within 3 hours, both teams' names agree, and one clear best match (else leave it for an admin).
-      const code = FREE_LEAGUES.find((l) => l.name === f.league)?.fd;
+      const code = FREE_LEAGUES.find((l) => l.name === f.league || PAID_NAMES[l.fd]?.includes(f.league))?.fd;
       const cands = fd
         .filter((x) => (!code || x.competition?.code === code) && Math.abs(Date.parse(x.utcDate) - ko) < 3 * HOUR)
         .map((x) => {
