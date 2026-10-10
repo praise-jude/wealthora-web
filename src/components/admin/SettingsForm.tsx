@@ -120,6 +120,17 @@ export function SettingsForm({ values }: { values: Settings }) {
           </span>
         </label>
         <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="transfersWhilePaused" defaultChecked={values.transfersWhilePaused} className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong>Send money between members while betting is paused.</strong>
+            <span className="block text-xs text-muted">
+              Wallet-to-wallet transfers are always on while real-money betting is on. Tick this to allow them while betting is off too. Moving money between people can count
+              as a payment service, so check with your lawyer or payment provider first. The transfer limits below, two-step codes and the rule that deposits must be played
+              through still apply.
+            </span>
+          </span>
+        </label>
+        <label className="flex items-start gap-3 text-sm">
           <input type="checkbox" name="accaBoost" defaultChecked={values.accaBoost} className="mt-1 size-4 accent-orange" />
           <span>
             <strong>Accumulator boost.</strong>

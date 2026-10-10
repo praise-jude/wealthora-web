@@ -58,6 +58,8 @@ export type Settings = Record<NumberKey, number> & {
   virtualReal: boolean;
   /** Members can settle an open bet early for the amount offered. */
   cashOut: boolean;
+  /** Send money between members also while real-money betting is off (it is always on while betting is on). */
+  transfersWhilePaused: boolean;
   /** Approved bank withdrawals up to instantPayoutMax are sent through Paystack automatically. */
   instantPayouts: boolean;
   /** Daily missions and streaks are offered (rewards are small free bets, or play money in demo). */

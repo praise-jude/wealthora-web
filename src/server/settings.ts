@@ -64,6 +64,7 @@ export function defaultSettings(): Settings {
     realBetting: false,
     virtualReal: false,
     cashOut: true,
+    transfersWhilePaused: false,
     accaBoost: true,
     accaInsurance: true,
     missions: true,
@@ -104,6 +105,7 @@ async function load(): Promise<Settings> {
   s.accaInsurance = byKey.get("accaInsurance") !== "false";
   s.missions = byKey.get("missions") !== "false";
   s.instantPayouts = flag("instantPayouts");
+  s.transfersWhilePaused = flag("transfersWhilePaused");
   s.maintenanceMessage = byKey.get("maintenanceMessage") ?? "";
   s.bannerText = byKey.get("bannerText") ?? "";
   s.bannerLevel = byKey.get("bannerLevel") === "warning" ? "warning" : "info";

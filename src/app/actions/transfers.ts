@@ -15,7 +15,7 @@ export type SendState = { error?: string; success?: string; confirm?: { code: st
 export async function sendMoneyAction(_prev: SendState, form: FormData): Promise<SendState> {
   const user = await requireUser();
   const cfg = await getSettings();
-  if (!cfg.realBetting) return { error: "Sending money isn't available right now." };
+  if (!cfg.realBetting && !cfg.transfersWhilePaused) return { error: "Sending money isn't available right now." };
   const code = String(form.get("code") ?? "").slice(0, 20);
   const amountText = String(form.get("amount") ?? "").replace(/[,\s₦]/g, "");
   const note = String(form.get("note") ?? "").slice(0, 100);

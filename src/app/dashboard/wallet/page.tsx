@@ -64,7 +64,7 @@ export default async function WalletPage({ searchParams }: PageProps<"/dashboard
         <MetricCard label="Reward wallet" icon={<FaGift className="text-success" aria-hidden />} value={formatMoney(d.balances.reward)} note={`${formatMoney(d.balances.rewardPending)} pending`} />
       </section>
 
-      {cfgT.realBetting && (
+      {(cfgT.realBetting || cfgT.transfersWhilePaused) && (
         <Card id="send" className="flex flex-col gap-4 p-[22px]">
           <CardTitle>Send and receive money</CardTitle>
           <SendMoney myId={myWalletId} history={transfers} limits={{ max: cfgT.transferMax * 100, daily: cfgT.transferDaily * 100, admin: user.role !== "user" }} twoStep={Boolean(user.twoStep)} />
