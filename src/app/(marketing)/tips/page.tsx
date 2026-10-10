@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FaCheck, FaTelegram, FaWandMagicSparkles, FaWhatsapp, FaXmark, FaXTwitter } from "react-icons/fa6";
+import { FaCheck, FaGem, FaLock, FaTelegram, FaWandMagicSparkles, FaWhatsapp, FaXmark, FaXTwitter } from "react-icons/fa6";
 import { ButtonLink } from "@/components/ui/Button";
 import { formatOdds } from "@/lib/betting";
 import { site } from "@/lib/site";
 import { getMany, ttl } from "@/server/appwrite";
 import { matchPath, matchSlug } from "@/server/matchpages";
-import { ensureTips, gradeTips, tipsDay, tipsFor, tipsRecord, type Tip } from "@/server/aitips";
+import { ensureTips, gradeTips, proAcca, proTipCount, tipsDay, tipsFor, tipsRecord, type Tip } from "@/server/aitips";
+import { proUntil } from "@/server/tipspro";
+import { AdSlot } from "@/components/AdSlot";
 import { BillsPromo } from "@/components/BillsPromo";
 import { ShareStatus } from "@/components/landing/ShareStatus";
 import { TelegramJoin } from "@/components/TelegramJoin";
@@ -101,7 +103,14 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
   const day = tipsDay();
   const [tips, record, viewer, round] = await Promise.all([tipsFor(day), tipsRecord(30), getCurrentUser().catch(() => null), currentRound().catch(() => null)]);
   // Tips whose match has live video link to its match page (where the player is).
-  const fx = tips.length ? await getMany<{ home: string; away: string; stream_url: string | null; status: string }>("fixtures", tips.map((t) => t.fixtureId)).catch(() => new Map()) : new Map();
+  // AI Tips Pro: members with Pro see the extra tips and the Pro accumulator; others see how many are waiting.
+  // (Switching Pro sales off doesn't take the extras away from members who already paid.)
+  const pro = viewer ? Boolean(await proUntil(viewer.id).catch(() => null)) : false;
+  const allTips = pro ? await tipsFor(day, true) : tips;
+  const proTips = allTips.filter((t) => t.pro);
+  const lockedPro = pro ? 0 : await proTipCount(day).catch(() => 0);
+  const bigAcca = pro ? proAcca(allTips) : null;
+  const fx = allTips.length ? await getMany<{ home: string; away: string; stream_url: string | null; status: string }>("fixtures", allTips.map((t) => t.fixtureId)).catch(() => new Map()) : new Map();
   const videos = new Map<string, string>();
   for (const [id, f] of fx) if (f.stream_url && f.status !== "settled" && f.status !== "void") videos.set(id, matchPath({ id, slug: matchSlug(f) }));
   const [top, ...rest] = tips;
@@ -177,6 +186,51 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
                 )}
               </div>
             )}
+            {pro && (
+              <div id="pro" className="flex scroll-mt-24 flex-col gap-3 rounded-2xl border border-orange bg-card p-4">
+                <h2 className="m-0 flex items-center gap-2 text-xl font-extrabold">
+                  <FaGem aria-hidden className="text-orange" /> Your Pro tips today
+                </h2>
+                {bigAcca && (
+                  <div className="flex flex-col gap-1.5 rounded-xl bg-field p-3">
+                    <strong>Pro accumulator (4 picks)</strong>
+                    <span className="text-sm text-body">{bigAcca.legs.map((t) => `${t.label} (${t.match})`).join(" + ")}</span>
+                    <span className="text-xs text-muted">
+                      All four win together about {Math.round(bigAcca.chance * 100)}% of the time{bigAcca.odds ? `, at total odds of about ${formatOdds(bigAcca.odds)}` : ""}. Accumulators are riskier than single tips.
+                    </span>
+                    {canBet && (
+                      <a href={`/dashboard/tip-bet?t=${bigAcca.legs.map((t) => t.id).join(",")}`} className="inline-flex h-9 w-fit items-center rounded-lg bg-orange px-4 text-sm font-bold text-white no-underline hover:bg-blue">
+                        Bet the accumulator
+                      </a>
+                    )}
+                  </div>
+                )}
+                {proTips.length === 0 ? (
+                  <p className="m-0 text-sm text-muted">Today&apos;s Pro tips are being prepared. Check back soon.</p>
+                ) : (
+                  <ul className="m-0 grid list-none gap-3 p-0 md:grid-cols-2">
+                    {proTips.map((t) => (
+                      <TipCard key={t.id} t={t} canBet={canBet} video={videos.get(t.fixtureId)} />
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+            {!pro && lockedPro > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange bg-orange-tint p-4">
+                <span className="flex items-start gap-3">
+                  <FaLock aria-hidden className="mt-1 shrink-0 text-xl text-orange" />
+                  <span className="flex flex-col">
+                    <strong className="text-lg">{lockedPro} more tips today with AI Tips Pro</strong>
+                    <span className="text-sm text-body">Double the tips, the Pro accumulator and our private Telegram channel. Same model, same honest record.</span>
+                  </span>
+                </span>
+                <a href={viewer ? "/dashboard/tips-pro" : "/sign-up?next=%2Fdashboard%2Ftips-pro"} className="inline-flex h-10 items-center gap-2 rounded-lg bg-orange px-4 text-sm font-bold text-white no-underline hover:bg-blue">
+                  <FaGem aria-hidden /> Get Pro
+                </a>
+              </div>
+            )}
+            <AdSlot slot="tips" />
             {rest.length > 0 && (
               <div className="flex flex-col gap-2">
                 <h2 className="m-0 text-xl font-extrabold">More tips today</h2>

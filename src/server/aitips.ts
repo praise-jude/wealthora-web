@@ -10,6 +10,9 @@
  * Every tip is graded on the final score, and the record (hits and misses) is shown honestly. Tips are never "sure": the page
  * shows each tip's chance.
  *
+ * AI Tips Pro (tipspro.ts): up to PRO_TIPS_PER_DAY more tips a day that only Pro members see. Free and Pro tips are dealt in turn
+ * from the same ranked list (1st free, 2nd Pro, 3rd free...), so the free page keeps strong tips and Pro members get as many again.
+ *
  * Plain TypeScript with explicit .ts imports so it also runs from Node scripts and tests.
  */
 import { getMany, isConflict, list, listAll, nowIso, op, Q, transact, update, withLock, type Row } from "./appwrite.ts";
@@ -20,6 +23,7 @@ import { pickLabel, resolveOutcome, selectionId } from "../lib/betting.ts";
 import { fitGoals, jointChance } from "../lib/builder.ts";
 
 export const TIPS_PER_DAY = 10;
+export const PRO_TIPS_PER_DAY = 10;
 const MIN_CHANCE = 0.55, MAX_CHANCE = 0.85;
 const CANDIDATES: [string, string][] = [
   ["1x2", "home"], ["1x2", "away"], ["dc", "1x"], ["dc", "x2"], ["ou25", "over"], ["ou25", "under"], ["ou15", "over"], ["ou35", "under"], ["btts", "yes"], ["btts", "no"],
@@ -27,17 +31,17 @@ const CANDIDATES: [string, string][] = [
 
 type TipRow = {
   day: string; fixture_id: string; match: string; league: string; starts_at: string; market: string; outcome: string; label: string; chance: number;
-  odds: number | null; xg: string; reason: string | null; result: string; score: string | null; created_at: string; settled_at: string | null;
+  odds: number | null; xg: string; reason: string | null; result: string; score: string | null; created_at: string; settled_at: string | null; pro?: boolean | null;
 };
 export type Tip = {
   id: string; fixtureId: string; day: string; match: string; league: string; startsAt: string; label: string; chance: number; odds: number | null; xg: string;
-  reason: string | null; result: string; score: string | null;
+  reason: string | null; result: string; score: string | null; pro: boolean;
 };
 
 export const tipsDay = (now = Date.now()) => new Date(now + 3_600_000).toISOString().slice(0, 10);
 const dayEnd = (day: string) => Date.parse(`${day}T00:00:00+01:00`) + 86_400_000;
 const view = (r: { $id: string } & TipRow): Tip => ({
-  id: r.$id, fixtureId: r.fixture_id, day: r.day, match: r.match, league: r.league, startsAt: r.starts_at, label: r.label, chance: r.chance, odds: r.odds, xg: r.xg, reason: r.reason, result: r.result, score: r.score,
+  id: r.$id, fixtureId: r.fixture_id, day: r.day, match: r.match, league: r.league, startsAt: r.starts_at, label: r.label, chance: r.chance, odds: r.odds, xg: r.xg, reason: r.reason, result: r.result, score: r.score, pro: Boolean(r.pro),
 });
 
 /** The model's tip for one match, or null if it has no clear one. */
@@ -70,7 +74,7 @@ export async function ensureTips(now = Date.now()): Promise<number> {
   const day = tipsDay(now);
   return withLock(`tips:${day}`, async () => {
     const have = await listAll<TipRow>("ai_tips", [Q.equal("day", day), Q.limit(200)]);
-    if (have.length >= TIPS_PER_DAY) return 0;
+    if (have.length >= TIPS_PER_DAY + PRO_TIPS_PER_DAY) return 0;
     const fixtures = (await listAll<FixtureRow>("fixtures", [
       Q.equal("status", "open"), Q.gt("starts_at", new Date(now + 10 * 60_000).toISOString()), Q.lt("starts_at", new Date(dayEnd(day)).toISOString()), Q.limit(400),
     ])).filter((f) => f.sport.toLowerCase() === "football" && !isDemoFixture(f) && f.league !== "Engine Check" && !have.some((t) => t.fixture_id === f.$id));
@@ -91,26 +95,31 @@ export async function ensureTips(now = Date.now()): Promise<number> {
       .filter((x) => x.opts.length > 0)
       .filter((x, i, all) => !have.some((t) => t.match === `${x.f.home} v ${x.f.away}`) && all.findIndex((y) => y.f.home === x.f.home && y.f.away === x.f.away) === i)
       .sort((a, b) => b.opts[0]!.chance - a.opts[0]!.chance);
-    let safeUsed = have.filter((t) => SAFE.has(t.market)).length;
-    const picks: Pick[] = [];
+    // Free and Pro each get at most MAX_SAFE safe tips. Tips are dealt in turn: free when free is behind (or Pro is full), else Pro.
+    const safeUsed = { free: have.filter((t) => !t.pro && SAFE.has(t.market)).length, pro: have.filter((t) => t.pro && SAFE.has(t.market)).length };
+    const count = { free: have.filter((t) => !t.pro).length, pro: have.filter((t) => t.pro).length };
+    const picks: (Pick & { pro: boolean })[] = [];
     for (const { f, opts } of options) {
-      if (picks.length >= TIPS_PER_DAY - have.length) break;
-      const t = opts.find((o) => !o.safe || safeUsed < MAX_SAFE);
+      const freeOpen = count.free < TIPS_PER_DAY, proOpen = count.pro < PRO_TIPS_PER_DAY;
+      if (!freeOpen && !proOpen) break;
+      const tier: "free" | "pro" = freeOpen && (count.free <= count.pro || !proOpen) ? "free" : "pro";
+      const t = opts.find((o) => !o.safe || safeUsed[tier] < MAX_SAFE);
       if (!t) continue;
-      if (t.safe) safeUsed++;
-      picks.push({ f, t });
+      if (t.safe) safeUsed[tier]++;
+      count[tier]++;
+      picks.push({ f, t, pro: tier === "pro" });
     }
     if (!picks.length) return 0;
     const reasons = await writeReasons(picks.map(({ f, t }) => ({ match: `${f.home} v ${f.away}`, tip: t.label, chance: Math.round(t.chance * 100), xg: `${t.goals.lh.toFixed(1)}-${t.goals.la.toFixed(1)}` })));
     const at = nowIso();
     let added = 0;
-    for (const [i, { f, t }] of picks.entries()) {
+    for (const [i, { f, t, pro }] of picks.entries()) {
       try {
         await transact([
           op.create("ai_tips", `tp${f.$id}`.slice(0, 80), {
             day, fixture_id: f.$id, match: `${f.home} v ${f.away}`, league: f.league, starts_at: f.starts_at, market: t.market, outcome: t.outcome, label: t.label,
             chance: Math.round(t.chance * 1000), odds: t.odds, xg: `${t.goals.lh.toFixed(1)}–${t.goals.la.toFixed(1)}`, reason: reasons[i] ?? null, result: "pending", score: null,
-            created_at: at, settled_at: null,
+            created_at: at, settled_at: null, pro,
           }),
         ]);
         added++;
@@ -176,9 +185,30 @@ export async function tipSelections(ids: string[]): Promise<string[]> {
   });
 }
 
-export async function tipsFor(day: string): Promise<Tip[]> {
+/** A day's tips, likeliest first. Pro tips only with `withPro` (for Pro members and the Pro channel). */
+export async function tipsFor(day: string, withPro = false): Promise<Tip[]> {
   const rows = await listAll<TipRow>("ai_tips", [Q.equal("day", day), Q.limit(100)]);
-  return rows.map(view).sort((a, b) => b.chance - a.chance);
+  return rows.map(view).filter((t) => withPro || !t.pro).sort((a, b) => b.chance - a.chance);
+}
+
+/** How many Pro tips a day has (shown, locked, to members without Pro). */
+export const proTipCount = async (day: string) => (await listAll<TipRow>("ai_tips", [Q.equal("day", day), Q.limit(100)])).filter((t) => t.pro).length;
+
+/**
+ * The Pro accumulator: the 4 likeliest tips still to play (free and Pro, one per match, kicking off at least 10 minutes from now),
+ * with the chance all four win together and the combined odds where every pick has a price.
+ */
+export function proAcca(tips: Tip[], now = Date.now()) {
+  const legs = tips
+    .filter((t, i, all) => t.result === "pending" && Date.parse(t.startsAt) > now + 10 * 60_000 && all.findIndex((x) => x.match === t.match) === i)
+    .sort((a, b) => b.chance - a.chance)
+    .slice(0, 4);
+  if (legs.length < 4) return null;
+  return {
+    legs,
+    chance: legs.reduce((p, t) => p * (t.chance / 1000), 1),
+    odds: legs.every((t) => t.odds) ? Math.round(legs.reduce((p, t) => p * (t.odds! / 100), 1) * 100) : null,
+  };
 }
 
 /** Hits and misses over the last `days` days (void tips left out), and the latest graded tips. */

@@ -63,6 +63,10 @@ export function defaultSettings(): Settings {
     aiDailyQuestions: 15,
     transferMax: 50_000,
     transferDaily: 200_000,
+    proWeekPrice: 500,
+    proMonthPrice: 1_500,
+    adHomeWeek: 15_000,
+    adPageWeek: 7_500,
     signupsOpen: true,
     realBetting: false,
     virtualReal: false,
@@ -80,6 +84,7 @@ export function defaultSettings(): Settings {
     maintenanceMessage: "",
     bannerText: "",
     streamHosts: "",
+    proTelegramLink: "",
     bannerLevel: "info",
     heroImage: "",
     bannerImages: [],
@@ -117,6 +122,7 @@ async function load(): Promise<Settings> {
   s.maintenanceMessage = byKey.get("maintenanceMessage") ?? "";
   s.bannerText = byKey.get("bannerText") ?? "";
   s.streamHosts = byKey.get("streamHosts") ?? "";
+  s.proTelegramLink = byKey.get("proTelegramLink") ?? "";
   s.bannerLevel = byKey.get("bannerLevel") === "warning" ? "warning" : "info";
   const photo = (v: string | undefined) => (v && /^\/media\/[a-f0-9]{20}$/.test(v) ? v : "");
   s.heroImage = photo(byKey.get("landingHero"));

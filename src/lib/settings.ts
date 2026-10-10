@@ -51,6 +51,10 @@ export type NumberKey =
   | "tipsterShareBps"
   | "aiDailyQuestions"
   | "transferMax"
+  | "proWeekPrice"
+  | "proMonthPrice"
+  | "adHomeWeek"
+  | "adPageWeek"
   | "transferDaily";
 
 export type Settings = Record<NumberKey, number> & {
@@ -83,6 +87,8 @@ export type Settings = Record<NumberKey, number> & {
   maintenanceMessage: string;
   /** A notice bar shown across the site. Empty = no bar. */
   bannerText: string;
+  /** Invite link to the private AI Tips Pro Telegram channel, shown only to Pro members. */
+  proTelegramLink: string;
   /** Licensed live video providers (player host names, comma-separated) whose links the stream box accepts. */
   streamHosts: string;
   bannerLevel: "info" | "warning";
@@ -93,7 +99,7 @@ export type Settings = Record<NumberKey, number> & {
 
 export type SettingDef = {
   key: NumberKey;
-  group: "Money rules" | "Betting limits" | "Promotions" | "Games" | "Agents" | "Rewards" | "Read & Earn";
+  group: "Money rules" | "Betting limits" | "Promotions" | "Games" | "Agents" | "Rewards" | "Read & Earn" | "Business";
   label: string;
   help: string;
   unit: "₦" | "points" | "count" | "%" | "days" | "odds ×100";
@@ -146,6 +152,10 @@ export const SETTING_DEFS: SettingDef[] = [
   { key: "battlePrize", group: "Promotions", label: "Tipster Battle: weekly airtime prize", help: "The free weekly tipping contest's top tipster (5+ graded picks, 3+ players) gets this much airtime, given automatically on Monday. 0 = no prize.", unit: "₦", min: 0, max: 100_000 },
   { key: "airtimeDaily", group: "Promotions", label: "Airtime rewards: most sent in 24 hours (whole site)", help: "A safety cap on all airtime rewards going out in a day. Members over the cap can claim the next day. 0 = no cap.", unit: "₦", min: 0, max: 10_000_000 },
   { key: "insuranceCap", group: "Promotions", label: "Acca insurance: most paid back", help: "If exactly one pick loses, the stake comes back as a free bet, up to this amount.", unit: "₦", min: 0, max: 10_000_000 },
+  { key: "proWeekPrice", group: "Business", label: "AI Tips Pro: price for 7 days", help: "Members pay this from their wallet for 7 days of Pro: 10 extra tips a day, the Pro accumulator and the private Pro Telegram channel. 0 = the weekly plan isn't sold.", unit: "₦", min: 0, max: 1_000_000 },
+  { key: "proMonthPrice", group: "Business", label: "AI Tips Pro: price for 30 days", help: "The same for 30 days. 0 = the monthly plan isn't sold. With both at 0, Pro can't be bought.", unit: "₦", min: 0, max: 1_000_000 },
+  { key: "adHomeWeek", group: "Business", label: "Adverts: home page, price per week", help: "What a business pays (from its wallet) for one week of its banner on the home page. You approve every advert before it shows; rejected ones are refunded. 0 = this spot isn't sold.", unit: "₦", min: 0, max: 10_000_000 },
+  { key: "adPageWeek", group: "Business", label: "Adverts: match pages or AI Tips page, price per week", help: "One week of a banner on the match pages, or on the AI Tips page. 0 = these spots aren't sold.", unit: "₦", min: 0, max: 10_000_000 },
   { key: "agentMaxTransfer", group: "Agents", label: "Most an agent can send or pay out at once", help: "The limit on one transfer from an agent to a customer, and on one cash collection by a customer.", unit: "₦", min: 100, max: 100_000_000 },
   { key: "agentDailyTransfer", group: "Agents", label: "Most an agent can send to customers in 24 hours", help: "Caps how much one agent can move to customers' wallets in a day.", unit: "₦", min: 100, max: 1_000_000_000 },
   { key: "agentRate", group: "Agents", label: "Agent commission for new agents", help: "Share of net revenue (stakes less payouts) from the members an agent referred. You can set a different rate for each agent.", unit: "%", min: 0, max: 50 },

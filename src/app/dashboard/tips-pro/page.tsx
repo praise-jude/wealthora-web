@@ -1,0 +1,81 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { FaCheck, FaGem, FaTelegram } from "react-icons/fa6";
+import { TipsProPanel } from "@/components/dashboard/TipsProPanel";
+import { Card, CardTitle } from "@/components/ui/Card";
+import { requireUser } from "@/server/auth";
+import { PRO_TIPS_PER_DAY, tipsRecord } from "@/server/aitips";
+import { realBalance } from "@/server/betting";
+import { aiOff, gameOff } from "@/server/gamecontrols";
+import { getSettings } from "@/server/settings";
+import { proUntil } from "@/server/tipspro";
+
+export const metadata: Metadata = { title: "AI Tips Pro" };
+export const dynamic = "force-dynamic";
+
+export default async function TipsProPage() {
+  const user = await requireUser();
+  if (await aiOff("tips")) redirect("/dashboard");
+  const [until, cfg, balance, record, salesOff] = await Promise.all([proUntil(user.id), getSettings(), realBalance(user.id), tipsRecord(30), gameOff("tips-pro")]);
+  const perks = [
+    `${PRO_TIPS_PER_DAY} extra AI tips every day, on top of the free ones`,
+    "The Pro accumulator: the day's 4 likeliest picks in one slip, with its chance",
+    "Our private Pro Telegram channel: every tip posted there each morning",
+    "The same honest record: every tip is graded, wins and losses",
+  ];
+  return (
+    <>
+      <div className="flex flex-col gap-1">
+        <h1 className="m-0 flex items-center gap-2 text-2xl font-extrabold">
+          <FaGem aria-hidden className="text-orange" /> AI Tips Pro
+        </h1>
+        <p className="m-0 max-w-2xl text-sm leading-relaxed text-body">
+          Double the daily tips from the Wealthora AI model. Our free tips hit {record.rate === null ? "–" : `${record.rate}%`} over the last 30 days ({record.won} won,{" "}
+          {record.lost} lost). Pro tips come from the same model and are graded the same way.
+        </p>
+      </div>
+
+      {until && (
+        <Card className="flex flex-col gap-2 border-orange p-5">
+          <strong className="text-lg">
+            You&apos;re Pro until {new Date(until).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" })}.
+          </strong>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/tips#pro" className="inline-flex h-10 items-center rounded-lg bg-orange px-4 text-sm font-bold text-white no-underline hover:bg-blue">
+              See today&apos;s Pro tips
+            </Link>
+            {cfg.proTelegramLink && (
+              <a href={cfg.proTelegramLink} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#229ED9] px-4 text-sm font-bold text-white no-underline">
+                <FaTelegram aria-hidden /> Join the Pro Telegram channel
+              </a>
+            )}
+          </div>
+          {cfg.proTelegramLink && <span className="text-xs text-muted">Please don&apos;t share the channel link: it&apos;s for Pro members only.</span>}
+        </Card>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
+        <Card className="flex flex-col gap-3 p-5">
+          <CardTitle>{until ? "Add more Pro days" : "Get Pro"}</CardTitle>
+          {salesOff ? (
+            <p className="m-0 text-sm text-muted">Pro isn&apos;t on sale right now. Check back soon.</p>
+          ) : (
+            <TipsProPanel prices={{ week: cfg.proWeekPrice * 100, month: cfg.proMonthPrice * 100 }} balance={balance} isPro={Boolean(until)} />
+          )}
+        </Card>
+        <Card className="flex flex-col gap-3 self-start p-5">
+          <CardTitle>What you get</CardTitle>
+          <ul className="m-0 flex list-none flex-col gap-2 p-0 text-sm">
+            {perks.map((p) => (
+              <li key={p} className="flex gap-2">
+                <FaCheck aria-hidden className="mt-1 shrink-0 text-success" /> {p}
+              </li>
+            ))}
+          </ul>
+          <p className="m-0 text-xs text-muted">18+. No tip is ever sure, Pro or free. Bet only what you can afford to lose.</p>
+        </Card>
+      </div>
+    </>
+  );
+}

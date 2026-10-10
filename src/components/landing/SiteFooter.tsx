@@ -13,6 +13,7 @@ const links = [
   { href: "/legal/risk-disclosure", label: "Betting risk" },
   { href: "/legal/kyc-policy", label: "KYC policy" },
   { href: "/ambassador", label: "Become an Ambassador" },
+  { href: "/advertise", label: "Advertise with us" },
   { href: "/developers", label: "Developers" },
   { href: "/partners", label: "Partners" },
 ];

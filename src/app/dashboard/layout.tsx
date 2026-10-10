@@ -30,6 +30,7 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
   const hidden = Object.entries(controls).filter(([, c]) => (c as { off?: boolean }).off).map(([k]) => k);
   // The "ALL AI" master switch hides every AI feature.
   if (hidden.includes("ai")) hidden.push("assistant", "tips");
+  if (hidden.includes("ai") || hidden.includes("tips")) hidden.push("tips-pro");
   // The member's chosen language for the menus (the main pages read it too, through lib/i18n/member.ts).
   const labels = menuFor(lang);
 

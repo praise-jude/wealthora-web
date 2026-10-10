@@ -6,6 +6,7 @@ import { formatOdds } from "@/lib/betting";
 import { site } from "@/lib/site";
 import { matchPath, publicMatch } from "@/server/matchpages";
 import { MatchAsk } from "@/components/landing/MatchAsk";
+import { AdSlot } from "@/components/AdSlot";
 import { LivePlayer } from "@/components/landing/LivePlayer";
 import { getSettings } from "@/server/settings";
 import { clockNow } from "@/lib/virtual";
@@ -123,6 +124,8 @@ export default async function MatchPage({ params }: PageProps<"/matches/[slug]">
         )}
 
         {c && !(await aiOff("assistant")) && <MatchAsk fixtureId={m.id} home={m.home} away={m.away} />}
+
+        <AdSlot slot="matches" />
 
         <div className="flex flex-col items-start gap-3 rounded-2xl bg-[linear-gradient(135deg,#1e1b4b,#7c2d12)] p-6 text-white">
           <strong className="text-xl">Free AI tips every day</strong>

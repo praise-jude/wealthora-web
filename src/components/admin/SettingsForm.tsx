@@ -7,7 +7,7 @@ import { SETTING_DEFS, type Settings } from "@/lib/settings";
 import { useFormAction } from "@/lib/useFormAction";
 
 const input = "h-10 w-full rounded-lg border border-line bg-field px-3 text-sm text-ink focus:border-orange focus:outline-none";
-const groups = ["Money rules", "Betting limits", "Promotions", "Games", "Agents", "Rewards", "Read & Earn"] as const;
+const groups = ["Money rules", "Betting limits", "Promotions", "Games", "Agents", "Rewards", "Read & Earn", "Business"] as const;
 
 /** Edit the platform rules. Only a super admin reaches this screen; the server re-checks everything on save. */
 export function SettingsForm({ values }: { values: Settings }) {
@@ -127,6 +127,14 @@ export function SettingsForm({ values }: { values: Settings }) {
               Off: anyone can watch a match&apos;s live stream on its public page (good for bringing visitors). On: only members who have made a deposit can watch, like the big
               bookmakers. Only add streams you have the rights to show (Admin → Sportsbook → the match&apos;s stream link).
             </span>
+          </span>
+        </label>
+        <label className="flex flex-col gap-1.5 text-sm font-semibold">
+          AI Tips Pro: private Telegram channel invite link
+          <input name="proTelegramLink" defaultValue={values.proTelegramLink} maxLength={140} className={input} placeholder="https://t.me/+AbCdEf123" autoComplete="off" />
+          <span className="text-xs font-normal text-muted">
+            Shown only to Pro members. Make a private channel, add your bot as an admin, put its id in TELEGRAM_PRO_CHAT in Vercel (the bot posts the Pro tips there each
+            morning) and paste the channel&apos;s invite link here.
           </span>
         </label>
         <label className="flex flex-col gap-1.5 text-sm font-semibold">

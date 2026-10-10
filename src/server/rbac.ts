@@ -73,6 +73,7 @@ export const sectionPermission: Record<string, Permission> = {
   agents: "rewards.manage",
   "read-and-earn": "rewards.manage",
   content: "content.manage",
+  ads: "content.manage",
   notifications: "content.manage",
   support: "support.manage",
   fraud: "fraud.review",

@@ -50,6 +50,8 @@ export const GAMES: { key: string; name: string; group: "Live and crash" | "Draw
   { key: "widget", name: "Free AI Tips widget on other websites", group: "Platform" },
   { key: "telegram", name: "Telegram tips channel posts", group: "Platform" },
   { key: "tipsalerts", name: "Daily AI Tips alerts to members (push and email)", group: "Platform" },
+  { key: "tips-pro", name: "AI Tips Pro (paid plan: no new sales; Pro members keep their extra tips)", group: "Platform" },
+  { key: "advertise", name: "Adverts (no new bookings and no adverts shown)", group: "Platform" },
   { key: "basketball", name: "Virtual Basketball", group: "Virtual sports" },
 ];
 export const GAME_KEYS = new Set(GAMES.map((g) => g.key));

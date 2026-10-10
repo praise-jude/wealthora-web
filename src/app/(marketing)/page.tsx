@@ -44,6 +44,7 @@ import { paystackEnabled } from "@/server/paystack";
 import { SponsorsBanner } from "@/components/landing/SponsorsBanner";
 import { Stars } from "@/components/Reviews";
 import { TelegramJoin } from "@/components/TelegramJoin";
+import { AdSlot } from "@/components/AdSlot";
 import { clockNow } from "@/lib/virtual";
 import { liveStreams, matchPath } from "@/server/matchpages";
 import { approvedReviews } from "@/server/proof";
@@ -262,6 +263,7 @@ export default async function LandingPage() {
       <div className="px-[clamp(16px,4vw,80px)] pt-[clamp(32px,5vw,56px)]">
         <div className="mx-auto flex max-w-[1200px] flex-col gap-3">
           <TelegramJoin />
+          <AdSlot slot="home" />
           <a href="/app" className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-card p-4 text-ink no-underline hover:border-orange">
             <span className="flex flex-col">
               <strong>Get the Wealthora Bet app</strong>

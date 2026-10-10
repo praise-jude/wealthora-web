@@ -339,8 +339,19 @@ export const tables: Record<string, TableDef> = {
   // result: pending, won, lost, void. xg = model's expected goals "1.6–0.9".
   ai_tips: {
     columns: [s("day", 10, true), s("fixture_id", 40, true), s("match", 210, true), s("league", 100, true), d("starts_at", true), s("market", 20, true), s("outcome", 20, true),
-      s("label", 200, true), i("chance", true), i("odds"), s("xg", 20, true), s("reason", 300), s("result", 10, true), s("score", 20), d("created_at", true), d("settled_at")],
+      s("label", 200, true), i("chance", true), i("odds"), s("xg", 20, true), s("reason", 300), s("result", 10, true), s("score", 20), d("created_at", true), d("settled_at"),
+      // pro: an extra tip only AI Tips Pro members see (see tipspro.ts).
+      b("pro")],
     indexes: [k("day"), k("result"), k("starts_at")],
+  },
+  // AI Tips Pro subscriptions (see tipspro.ts). Row id = user id. until = when Pro ends; plan = the last plan bought (week | month).
+  tips_pro: { columns: [d("until", true), s("plan", 10, true), d("updated_at", true)], indexes: [k("until")] },
+  // Adverts booked by businesses (see ads.ts). slot: home | matches | tips. status: pending (paid, waiting for an admin), live (approved;
+  // shown until ends_at), rejected (refunded), ended (taken down early; unused days refunded). price = kobo paid.
+  ads: {
+    columns: [s("user_id", 40, true), s("business", 80, true), s("headline", 120), s("image", 80, true), s("link", 300, true), s("slot", 10, true), i("weeks", true), i("price", true),
+      s("status", 10, true), d("starts_at"), d("ends_at"), s("note", 300), i("clicks"), s("decided_by", 40), d("created_at", true)],
+    indexes: [k("user_id"), k("status"), k("slot"), k("ends_at")],
   },
   // Naija Fantasy 5 entries (see fantasy.ts). Row id = fe + user id + YYYYMMDD (one per member per day). picks = JSON [{ fixture, side }];
   // captain = index of the captain pick. status: open, settled, refunded.

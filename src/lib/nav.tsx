@@ -34,7 +34,7 @@ import {
   FaUserPlus,
   FaUserShield,
   FaUsers,
-  FaWallet, FaPeopleGroup, FaPiggyBank, FaRobot, FaFire, FaStar, FaHandshakeAngle, FaCoins, FaMobileScreen, FaShirt, FaWandMagicSparkles, FaRankingStar, FaCode, FaBullhorn } from "react-icons/fa6";
+  FaWallet, FaPeopleGroup, FaPiggyBank, FaRobot, FaFire, FaStar, FaHandshakeAngle, FaCoins, FaMobileScreen, FaShirt, FaWandMagicSparkles, FaRankingStar, FaCode, FaBullhorn, FaGem, FaRectangleAd } from "react-icons/fa6";
 
 /** Navigation shared by sidebars, bottom nav, drawers and catch-all section pages. */
 
@@ -54,6 +54,7 @@ export const userNav: NavItem[] = [
   { slug: "predict", label: "Predict & Win", icon: <FaBullseye /> },
   { slug: "fantasy", label: "Fantasy 5", icon: <FaShirt /> },
   { slug: "tips", label: "AI Tips", icon: <FaWandMagicSparkles /> },
+  { slug: "tips-pro", label: "AI Tips Pro", icon: <FaGem /> },
   { slug: "battle", label: "Tipster Battle", icon: <FaRankingStar /> },
   { slug: "missions", label: "Missions", icon: <FaListCheck /> },
   { slug: "vip", label: "VIP Club", icon: <FaCrown /> },
@@ -68,6 +69,7 @@ export const userNav: NavItem[] = [
   { slug: "ambassador", label: "Ambassador", icon: <FaBullhorn /> },
   { slug: "agent", label: "Agent Portal", icon: <FaHandshake /> },
   { slug: "developer", label: "Developer API", icon: <FaCode /> },
+  { slug: "advertise", label: "Advertise", icon: <FaRectangleAd /> },
   { slug: "read-and-earn", label: "Read & Earn", icon: <FaBookOpen /> },
   { slug: "transactions", label: "Transactions", icon: <FaReceipt /> },
   { slug: "notifications", label: "Notifications", icon: <FaBell /> },
@@ -109,6 +111,7 @@ export const adminNav: NavItem[] = [
   { slug: "agents", label: "Agents", icon: <FaHandshake /> },
   { slug: "read-and-earn", label: "Read & Earn", icon: <FaBookOpen /> },
   { slug: "content", label: "Content", icon: <FaNewspaper /> },
+  { slug: "ads", label: "Adverts", icon: <FaRectangleAd /> },
   { slug: "notifications", label: "Notifications", icon: <FaBell /> },
   { slug: "support", label: "Support", icon: <FaLifeRing />, badge: 8 },
   { slug: "ai-chats", label: "AI chats", icon: <FaRobot /> },
