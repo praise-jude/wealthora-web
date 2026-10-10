@@ -9,6 +9,8 @@ import { TelegramCard } from "@/components/admin/TelegramCard";
 import { TipsChannelCard } from "@/components/admin/TipsChannelCard";
 import { tipsChannelStatus } from "@/server/tipsposter";
 import { SmsTestCard } from "@/components/admin/SmsTestCard";
+import { EmailTestCard } from "@/components/admin/EmailTestCard";
+import { mailConfigured } from "@/server/mail";
 import { smsConfigured } from "@/server/sms";
 import { AssistantTestCard } from "@/components/admin/AssistantTestCard";
 import { AutoRepairCard } from "@/components/admin/AutoRepairCard";
@@ -42,6 +44,7 @@ export default async function SystemHealthPage() {
           canActivate: can(admin.role, "settings.manage"),
         }}
       />
+      <EmailTestCard ready={mailConfigured()} from={(process.env.MAIL_FROM || process.env.SMTP_USER || "").replace(/^.*<|>$/g, "")} canSend={can(admin.role, "settings.manage")} defaultTo={admin.email} />
       <SmsTestCard ready={smsConfigured()} sender={process.env.TERMII_SENDER_ID ?? ""} canSend={can(admin.role, "settings.manage")} defaultPhone={admin.phone ?? ""} />
     </Card>
   );

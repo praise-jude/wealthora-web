@@ -29,6 +29,21 @@ function getTransporter(): Transporter {
 
 export type Mail = { to: string; subject: string; text: string; html: string };
 
+/** For Admin → System Health: send one email and return exactly what the mail server said (sent, or why not). */
+export async function sendMailDetailed(mail: Mail): Promise<{ ok: boolean; detail: string }> {
+  if (!mailConfigured()) return { ok: false, detail: "Email isn't set up: SMTP_HOST, SMTP_USER and SMTP_PASS are needed in Vercel." };
+  try {
+    const r = await getTransporter().sendMail({ from: process.env.MAIL_FROM || `Wealthora Bet <${process.env.SMTP_USER}>`, ...mail });
+    return { ok: true, detail: String(r.response ?? "accepted").slice(0, 200) };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    const hint = /535|Username and Password not accepted|BadCredentials/i.test(msg)
+      ? " → Gmail refused the login: SMTP_USER must be the full Gmail address and SMTP_PASS a 16-letter App Password with no spaces (not your normal password). Make a new App Password if unsure, then redeploy."
+      : /ETIMEDOUT|ECONNREFUSED|ENOTFOUND/i.test(msg) ? " → Can't reach the mail server: check SMTP_HOST (smtp.gmail.com) and SMTP_PORT (465)." : "";
+    return { ok: false, detail: `${msg}${hint}`.slice(0, 500) };
+  }
+}
+
 /** Returns true if the provider accepted the message. Never throws (callers must not leak failures to the visitor). */
 export async function sendMail(mail: Mail): Promise<boolean> {
   if (!mailConfigured()) return false;
