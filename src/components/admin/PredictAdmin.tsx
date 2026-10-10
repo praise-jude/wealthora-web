@@ -49,6 +49,17 @@ export function NewRoundForm({ matches }: { matches: { id: string; label: string
           Amount to pay winners, ₦ (optional)
           <input name="prizeAmount" inputMode="numeric" placeholder="50000" className={input} autoComplete="off" />
         </label>
+        <label className={label}>
+          Pay the prize as
+          <select name="prizeType" defaultValue="reward" className={input}>
+            <option value="reward">Reward wallet money</option>
+            <option value="airtime">Airtime (winners claim it under Rewards; paid from VTpass)</option>
+          </select>
+        </label>
+        <label className={label}>
+          Sponsor (optional, shown on the round)
+          <input name="sponsor" maxLength={60} placeholder="e.g. Royal Inventra" className={input} autoComplete="off" />
+        </label>
       </div>
       <fieldset className="m-0 flex flex-col gap-3 rounded-lg border border-line p-3">
         <legend className="px-1 text-xs font-semibold">Jackpot pool (optional, real money)</legend>

@@ -46,6 +46,8 @@ export async function createRoundAction(_prev: PredictState, form: FormData): Pr
       housePct: house,
       guarantee: guarantee * 100,
       realMoney: (await getSettings()).realBetting,
+      airtime: form.get("prizeType") === "airtime",
+      sponsor: String(form.get("sponsor") ?? ""),
     },
     admin.id,
     auditAs(admin, await clientIp()),

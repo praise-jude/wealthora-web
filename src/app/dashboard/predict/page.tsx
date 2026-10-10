@@ -50,7 +50,8 @@ export default async function PredictPage() {
           <span className="text-lg font-extrabold">{round.title}</span>
           <StatusBadge tone={tone}>{label}</StatusBadge>
         </div>
-        <span className="text-2xl font-extrabold text-orange">{jackpot ? `Jackpot ${formatMoney(round.pool / 100)}` : round.prize}</span>
+        <span className="text-2xl font-extrabold text-orange">{jackpot ? `Jackpot ${formatMoney(round.pool / 100)}` : round.prize}{round.airtime ? " (airtime)" : ""}</span>
+        {round.sponsor && <span className="text-sm text-muted">Sponsored by {round.sponsor}</span>}
         {jackpot && (
           <span className="text-sm text-gray-300">
             {round.guarantee > 0 && `Guaranteed at least ${formatMoney(round.guarantee / 100)}. `}The pool grows with every entry{round.housePct ? ` (${100 - round.housePct}% of each fee goes in)` : ""}.

@@ -19,6 +19,7 @@ export function PredictPromo({ round, signedIn }: { round: RoundView; signedIn: 
         </span>
         <h2 id="predict-title" className="m-0 max-w-[560px] text-[clamp(28px,3.5vw,40px)] font-extrabold leading-tight text-balance">
           Predict &amp; Win: {jackpot ? `${formatMoney(round.pool / 100)} jackpot` : round.prize}
+          {round.sponsor ? ` · sponsored by ${round.sponsor}` : ""}
         </h2>
         <p className="m-0 max-w-[520px] leading-relaxed text-gray-200">
           Call the result of {round.matches.length} big matches: pick 1, X or 2 for each.{" "}

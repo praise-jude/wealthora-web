@@ -13,6 +13,7 @@
 import { create, get, getMany, isConflict, list, listAll, newId, nowIso, op, Q, tableName, transact, update, withLock, type Op, type Row } from "./appwrite.ts";
 import { betBalance, isDemoFixture, type AuditFn, type FixtureRow } from "./betting.ts";
 import { rgBetBlock } from "./rg.ts";
+import { grantAirtime } from "./airtime.ts";
 import { sql } from "./sql.ts";
 
 export const MIN_MATCHES = 5;
@@ -21,7 +22,7 @@ export type Pick = "home" | "draw" | "away";
 const PICKS: Pick[] = ["home", "draw", "away"];
 
 type RoundRow = {
-  title: string; prize: string; prize_amount: number | null; fixtures: string; closes_at: string; status: string;
+  title: string; prize: string; prize_amount: number | null; fixtures: string; closes_at: string; status: string; prize_type?: string | null; sponsor?: string | null;
   created_by: string | null; created_at: string; paid_at: string | null;
   entry_fee: number | null; house_pct: number | null; guarantee: number | null; wallet: string | null;
 };
@@ -69,6 +70,9 @@ export type RoundView = {
   pool: number;
   guarantee: number;
   housePct: number;
+  /** Free round paid as airtime, and its sponsor. */
+  airtime: boolean;
+  sponsor: string | null;
 };
 export type LeaderRow = { userId: string; name: string; score: number; correct: number; decided: number };
 
@@ -87,7 +91,7 @@ async function view(r: Row<RoundRow>, now = Date.now()): Promise<RoundView> {
   const fees = r.entry_fee ? await feesIn(r.$id) : 0;
   return {
     id: r.$id, title: r.title, prize: r.prize, prizeAmount: r.prize_amount, closesAt: r.closes_at, status, editable, matches, entries,
-    entryFee: r.entry_fee ?? 0, pool: poolOf(r, fees), guarantee: r.guarantee ?? 0, housePct: r.house_pct ?? 0,
+    entryFee: r.entry_fee ?? 0, pool: poolOf(r, fees), guarantee: r.guarantee ?? 0, housePct: r.house_pct ?? 0, airtime: r.prize_type === "airtime", sponsor: r.sponsor ?? null,
   };
 }
 
@@ -191,7 +195,7 @@ export async function savePicks(roundId: string, userId: string, picks: Record<s
 
 /** Admin: start a round. Matches must be football, open and not yet started. Closes at the first kick-off. */
 export async function createRound(
-  input: { title: string; prize: string; prizeAmount: number | null; fixtureIds: string[]; entryFee?: number; housePct?: number; guarantee?: number; realMoney?: boolean },
+  input: { title: string; prize: string; prizeAmount: number | null; fixtureIds: string[]; entryFee?: number; housePct?: number; guarantee?: number; realMoney?: boolean; airtime?: boolean; sponsor?: string },
   adminId: string,
   audit?: AuditFn,
 ): Promise<PredictResult> {
@@ -205,6 +209,9 @@ export async function createRound(
   if (title.length < 3 || title.length > 80) return { ok: false, error: "Give the round a title of 3 to 80 characters." };
   if (prize.length < 2 || prize.length > 120) return { ok: false, error: "Describe the prize (2 to 120 characters), for example ₦50,000 to the top scorer." };
   if (input.prizeAmount !== null && (!Number.isInteger(input.prizeAmount) || input.prizeAmount < 0 || input.prizeAmount > 100_000_000_00)) return { ok: false, error: "The prize amount must be a whole naira amount." };
+  const sponsor = (input.sponsor ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
+  if (input.airtime && entryFee > 0) return { ok: false, error: "Airtime prizes are for free rounds only." };
+  if (input.airtime && (!input.prizeAmount || input.prizeAmount < 5_000)) return { ok: false, error: "Give the airtime amount to pay the winners (₦50 or more)." };
   const ids = [...new Set(input.fixtureIds)];
   if (ids.length < MIN_MATCHES || ids.length > MAX_MATCHES) return { ok: false, error: `Choose ${MIN_MATCHES} to ${MAX_MATCHES} matches.` };
   const fx = await getMany<FixtureRow>("fixtures", ids);
@@ -226,7 +233,7 @@ export async function createRound(
   await transact([
     op.create("predict_rounds", id, {
       title, prize, prize_amount: entryFee > 0 ? null : input.prizeAmount, fixtures: JSON.stringify(ids), closes_at: closes, status: "open", created_by: adminId, created_at: nowIso(), paid_at: null,
-      entry_fee: entryFee, house_pct: housePct, guarantee, wallet: entryFee > 0 ? "real" : null,
+      entry_fee: entryFee, house_pct: housePct, guarantee, wallet: entryFee > 0 ? "real" : null, prize_type: input.airtime ? "airtime" : null, sponsor: sponsor || null,
     }),
     ...(a ? [a] : []),
   ]);
@@ -281,6 +288,15 @@ export async function payPrize(id: string, audit?: AuditFn): Promise<PredictResu
     const winners = board.filter((b) => b.score === best);
     const each = Math.floor(pool / winners.length);
     const at = nowIso();
+    if (r.prize_type === "airtime") {
+      // Airtime prize: each winner gets an airtime reward to claim (fixed ids, so a retry never gives twice), then the round is marked paid.
+      if (each < 5_000) return { ok: false, error: `${winners.length} winners share it, so each would get under ₦50 of airtime. Raise the prize or pay it by hand.` };
+      const share = Math.min(each, 5_000_000);
+      for (const w of winners) await grantAirtime(`arP${id}${w.userId}`, w.userId, share, `Predict & Win: you won "${r.title}"${r.sponsor ? ` (sponsored by ${r.sponsor})` : ""}`);
+      const a = audit?.(`paid Predict & Win "${r.title}" as airtime: ${naira(share)} each to ${winners.length} winner${winners.length === 1 ? "" : "s"} (score ${best})`, id);
+      await transact([op.update("predict_rounds", id, { paid_at: at, status: "paid" }), ...(a ? [a] : [])]);
+      return { ok: true, message: `${naira(share)} airtime given to ${winners.length} winner${winners.length === 1 ? "" : "s"}. They claim it under Rewards.` };
+    }
     const where = jackpot ? "wallet" : "Reward wallet";
     const ops: Op[] = [op.update("predict_rounds", id, { paid_at: at, status: "paid" })];
     for (const w of winners) {

@@ -8,6 +8,8 @@ import { ttl } from "@/server/appwrite";
 import { ensureTips, gradeTips, tipsDay, tipsFor, tipsRecord, type Tip } from "@/server/aitips";
 import { BillsPromo } from "@/components/BillsPromo";
 import { ShareStatus } from "@/components/landing/ShareStatus";
+import { PredictPromo } from "@/components/landing/PredictPromo";
+import { currentRound } from "@/server/predict";
 import { getCurrentUser } from "@/server/auth";
 import { billsEnabled } from "@/server/bills";
 import { aiOff, gameOff } from "@/server/gamecontrols";
@@ -83,7 +85,7 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
     );
   await refresh();
   const day = tipsDay();
-  const [tips, record, viewer] = await Promise.all([tipsFor(day), tipsRecord(30), getCurrentUser().catch(() => null)]);
+  const [tips, record, viewer, round] = await Promise.all([tipsFor(day), tipsRecord(30), getCurrentUser().catch(() => null), currentRound().catch(() => null)]);
   const [top, ...rest] = tips;
   const acca = tips.filter((t, i, all) => t.result === "pending" && all.findIndex((x) => x.match === t.match) === i).slice(0, 3);
   const accaChance = acca.length === 3 ? acca.reduce((p, t) => p * (t.chance / 1000), 1) : 0;
@@ -180,6 +182,7 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
           </div>
         )}
 
+        {round?.editable && <PredictPromo round={round} signedIn={Boolean(viewer)} />}
         {!(await gameOff("bills")) && <BillsPromo live={billsEnabled()} signedIn={false} compact />}
 
         <div className="flex flex-col items-start gap-3 rounded-xl bg-[linear-gradient(135deg,#1e1b4b,#7c2d12)] p-6 text-white">

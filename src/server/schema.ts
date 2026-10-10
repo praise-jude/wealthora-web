@@ -200,7 +200,9 @@ export const tables: Record<string, TableDef> = {
   predict_rounds: {
     columns: [s("title", 80, true), s("prize", 120, true), i("prize_amount"), t("fixtures", true), d("closes_at", true), s("status", 10, true), s("created_by", 40), d("created_at", true), d("paid_at"),
       // Jackpot rounds: entry fee (kobo, 0/null = free), house share of the fees (%), guaranteed minimum pool (kobo), and the money used.
-      i("entry_fee"), i("house_pct"), i("guarantee"), s("wallet", 10)],
+      i("entry_fee"), i("house_pct"), i("guarantee"), s("wallet", 10),
+      // Free rounds: pay the prize as airtime instead of Reward wallet money ("airtime"), and the sponsor shown on the round.
+      s("prize_type", 10), s("sponsor", 60)],
     indexes: [k("status"), k("created_at")],
   },
   predict_entries: { columns: [s("round_id", 40, true), s("user_id", 40, true), t("picks", true), d("created_at", true), d("updated_at", true), i("paid")], indexes: [k("round_id"), k("user_id")] },
