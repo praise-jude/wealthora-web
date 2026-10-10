@@ -7,7 +7,7 @@
  */
 import { get, listAll, Q, type Row } from "./appwrite.ts";
 import { isDemoFixture, type FixtureRow, type SelectionRow } from "./betting.ts";
-import { modelGoals, predict, type EnginePrediction } from "./engine.ts";
+import { engineTuning, modelGoals, predict, type EnginePrediction } from "./engine.ts";
 
 export type PublicMatch = {
   id: string; slug: string; league: string; home: string; away: string; startsAt: string; status: string;
@@ -62,7 +62,7 @@ export async function publicMatch(id: string): Promise<{ match: PublicMatch; cha
   for (const s of sels) if (s.odds > 100) odds[`${s.market}:${s.outcome}`] = s.odds;
   // The prediction engine: the bookmakers' view blended with our own team-strength model (where it covers the league).
   const mg = await modelGoals(f.league, f.home, f.away).catch(() => null);
-  const p = predict(odds, mg);
+  const p = predict(odds, mg, await engineTuning().catch(() => undefined));
   let chances: MatchChances | null = null, engine: MatchEngine | null = null;
   if (p) {
     chances = {

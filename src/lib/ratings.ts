@@ -22,9 +22,9 @@ const RHO = -0.07;
 const DAY = 86_400_000;
 
 /** Fit a league's ratings from matches played before `asOf`. Null with too little data. */
-export type FitOptions = { halfLifeDays?: number; priorGames?: number };
+export type FitOptions = { halfLifeDays?: number; priorGames?: number; newcomer?: { att: number; def: number } };
 export function fitLeague(all: PastMatch[], asOf: number, opt: FitOptions = {}): LeagueModel | null {
-  const HALF = opt.halfLifeDays ?? HALF_LIFE_DAYS, PRIOR = opt.priorGames ?? PRIOR_GAMES;
+  const HALF = opt.halfLifeDays ?? HALF_LIFE_DAYS, PRIOR = opt.priorGames ?? PRIOR_GAMES, NEW = opt.newcomer ?? NEWCOMER;
   const ms = all.filter((m) => m.at < asOf && Number.isFinite(m.hg) && Number.isFinite(m.ag));
   if (ms.length < 40) return null;
   const w = ms.map((m) => Math.pow(0.5, (asOf - m.at) / (HALF * DAY)));
@@ -33,7 +33,7 @@ export function fitLeague(all: PastMatch[], asOf: number, opt: FitOptions = {}):
   for (const m of ms) for (const t of [m.home, m.away]) first.set(t, Math.min(first.get(t) ?? Infinity, m.at));
   const latest = Math.max(...ms.map((m) => m.at));
   // Teams first seen in the last 150 days (promoted, or new to the data) are shrunk towards a weaker start.
-  const target = new Map(names.map((t) => [t, latest - first.get(t)! < 150 * DAY ? NEWCOMER : { att: 1, def: 1 }]));
+  const target = new Map(names.map((t) => [t, latest - first.get(t)! < 150 * DAY ? NEW : { att: 1, def: 1 }]));
   const att = new Map(names.map((t) => [t, 1])), def = new Map(names.map((t) => [t, 1]));
   let sw = 0, sh = 0, sa = 0;
   ms.forEach((m, i) => { sw += w[i]!; sh += w[i]! * m.hg; sa += w[i]! * m.ag; });
@@ -77,15 +77,15 @@ export function expectedGoals(model: LeagueModel, home: string, away: string): {
 const pois = (k: number, l: number) => { let p = Math.exp(-l); for (let i = 1; i <= k; i++) p *= l / i; return p; };
 
 /** Chances of the main markets from expected goals (Dixon-Coles corrected score grid, 0–10 goals each). */
-export function marketChances(g: { lh: number; la: number }) {
+export function marketChances(g: { lh: number; la: number }, rho = RHO) {
   let home = 0, draw = 0, away = 0, over25 = 0, btts = 0, total = 0;
   const scores: [string, number][] = [];
   for (let i = 0; i <= 10; i++) for (let j = 0; j <= 10; j++) {
     let p = pois(i, g.lh) * pois(j, g.la);
-    if (i === 0 && j === 0) p *= 1 - g.lh * g.la * RHO;
-    else if (i === 0 && j === 1) p *= 1 + g.lh * RHO;
-    else if (i === 1 && j === 0) p *= 1 + g.la * RHO;
-    else if (i === 1 && j === 1) p *= 1 - RHO;
+    if (i === 0 && j === 0) p *= 1 - g.lh * g.la * rho;
+    else if (i === 0 && j === 1) p *= 1 + g.lh * rho;
+    else if (i === 1 && j === 0) p *= 1 + g.la * rho;
+    else if (i === 1 && j === 1) p *= 1 - rho;
     total += p;
     if (i > j) home += p; else if (i === j) draw += p; else away += p;
     if (i + j > 2) over25 += p;

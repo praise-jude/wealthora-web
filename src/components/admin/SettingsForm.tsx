@@ -79,15 +79,13 @@ export function SettingsForm({ values }: { values: Settings }) {
             </span>
           </span>
         </label>
-        {!values.realBetting && (
-          <label className="flex items-start gap-3 text-sm">
-            <input type="checkbox" name="realBettingConfirm" className="mt-1 size-4 accent-orange" />
-            <span>
-              <strong>I hold the betting licence needed to take real-money bets from members.</strong>
-              <span className="block text-xs text-muted">Needed only when switching real-money betting on. Any demo fixtures still open are cancelled automatically.</span>
-            </span>
-          </label>
-        )}
+        <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="realBettingConfirm" defaultChecked={values.realBetting} className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong>I hold the betting licence needed to take real-money bets from members.</strong>
+            <span className="block text-xs text-muted">Must be ticked to switch real-money betting on. Any demo fixtures still open are cancelled automatically.</span>
+          </span>
+        </label>
         <label className="flex items-start gap-3 text-sm">
           <input type="checkbox" name="virtualReal" defaultChecked={values.virtualReal} className="mt-1 size-4 accent-orange" />
           <span>
@@ -99,15 +97,13 @@ export function SettingsForm({ values }: { values: Settings }) {
             </span>
           </span>
         </label>
-        {!values.virtualReal && (
-          <label className="flex items-start gap-3 text-sm">
-            <input type="checkbox" name="virtualRealConfirm" className="mt-1 size-4 accent-orange" />
-            <span>
-              <strong>My licence covers virtual games with real money.</strong>
-              <span className="block text-xs text-muted">Needed only when switching real-money virtual games on.</span>
-            </span>
-          </label>
-        )}
+        <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="virtualRealConfirm" defaultChecked={values.virtualReal} className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong>My licence covers virtual games with real money.</strong>
+            <span className="block text-xs text-muted">Must be ticked to switch real-money virtual games on.</span>
+          </span>
+        </label>
       </fieldset>
 
       <fieldset className="m-0 flex min-w-0 flex-col gap-3 rounded-lg border border-line p-5">

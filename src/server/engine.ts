@@ -1,11 +1,15 @@
 /**
  * Wealthora prediction engine: our own team-strength model (lib/ratings.ts) blended with the bookmakers' prices.
  *
- *  - History: 3 seasons of results per league from football-data.org (free key), stored in match_history. Filled a few seasons
+ *  - History: 4 seasons of results per league from football-data.org (free key), stored in match_history. Filled a few seasons
  *    per run (their limit is 10 calls a minute), then each league's current season is refreshed once a day.
- *  - Prediction: for a fixture with prices, the market's expected goals (margin removed) and the model's are blended
- *    (ENGINE_WEIGHT = the model's share), and every market's chances come from the blend. Where the blend's chance times the
- *    price is at least VALUE_EDGE above 1 and the model rates the outcome higher than the market, it is a "value" pick.
+ *  - Prediction: for a fixture with prices, the market's expected goals (margin removed by Shin's method) and the model's are
+ *    blended, and every market's chances come from the blend. The model's share and whether value picks are published are SET
+ *    BY THE EVIDENCE (tuneEngine): tested on 3,353 matches with real odds (Oct 2026), the results-only model was less accurate
+ *    than the bookmakers and its value picks lost money in every league, so both start at zero / off. Each week the tuner
+ *    re-checks on the live record and only gives the model weight, or switches value picks on, when it has earned it.
+ *  - Value candidates: where the model's chance times the price is at least VALUE_EDGE above 1. Always recorded and graded
+ *    (so the tuner can judge them); shown to members and API customers only while the tuner says they pay.
  *  - Record: each upcoming fixture's prediction is stored (engine_preds) until kick-off and graded on the result, so the
  *    accuracy of the market, the model and the blend, and the profit of value picks, are measured on real matches.
  *
@@ -18,8 +22,19 @@ import { sql } from "./sql.ts";
 import { fitGoals } from "../lib/builder.ts";
 import { backtest, blendGoals, fitLeague, marketChances, score1x2, expectedGoals, type LeagueModel, type PastMatch } from "../lib/ratings.ts";
 
-export const ENGINE_WEIGHT = Number(process.env.ENGINE_WEIGHT) > 0 && Number(process.env.ENGINE_WEIGHT) < 1 ? Number(process.env.ENGINE_WEIGHT) : 0.3;
 export const VALUE_EDGE = 0.05;
+/** What the evidence allows: the model's share of the blend, and whether value picks are published. */
+export type Tuning = { weight: number; value: boolean; matches: number; picks: number; roi: number | null; at: string | null; note: string };
+const NO_TUNING: Tuning = { weight: 0, value: false, matches: 0, picks: 0, roi: null, at: null, note: "Not enough graded matches yet: published chances follow the bookmakers." };
+export const engineTuning = (): Promise<Tuning> =>
+  ttl("engine:tuning", 10 * 60_000, async () => {
+    const r = await get<{ value: string }>("settings", "engineTune").catch(() => null);
+    try {
+      return r ? { ...NO_TUNING, ...(JSON.parse(r.value) as Partial<Tuning>) } : NO_TUNING;
+    } catch {
+      return NO_TUNING;
+    }
+  });
 /** Leagues the model covers (cups like the Champions League mix leagues, so they use the market alone). */
 export const MODEL_LEAGUES = FREE_LEAGUES.filter((l) => l.fd !== "CL");
 const DAY = 86_400_000;
@@ -67,7 +82,7 @@ export async function syncHistory(now = Date.now(), maxCalls = 3): Promise<strin
   const cur = seasonOf(now);
   const today = new Date(now).toISOString().slice(0, 10);
   const jobs: [string, number][] = [];
-  for (const l of MODEL_LEAGUES) for (const s of [cur - 2, cur - 1]) if (!st.done.includes(`${l.fd}:${s}`)) jobs.push([l.fd, s]);
+  for (const l of MODEL_LEAGUES) for (const s of [cur - 3, cur - 2, cur - 1]) if (!st.done.includes(`${l.fd}:${s}`)) jobs.push([l.fd, s]);
   for (const l of MODEL_LEAGUES) if (st.refreshed[l.fd] !== today) jobs.push([l.fd, cur]);
   let calls = 0, stored = 0;
   st.error = null;
@@ -121,33 +136,36 @@ export async function modelGoals(league: string, home: string, away: string): Pr
 
 export type EnginePrediction = {
   market: ReturnType<typeof marketChances> | null; model: ReturnType<typeof marketChances> | null; blend: ReturnType<typeof marketChances>;
-  goals: { lh: number; la: number }; value: { pick: "home" | "draw" | "away" | "over" | "under"; odds: number; edge: number } | null;
+  goals: { lh: number; la: number };
+  /** The value pick to show (only while the tuner has switched value picks on). */
+  value: { pick: "home" | "draw" | "away" | "over" | "under"; odds: number; edge: number } | null;
+  /** The model's value candidate, always (recorded and graded so the tuner can judge them). */
+  candidate: { pick: "home" | "draw" | "away" | "over" | "under"; odds: number; edge: number } | null;
 };
 
 /** The full prediction from a fixture's prices (x100) and the model. Null without a result-market price. */
-export function predict(prices: Record<string, number>, model: { lh: number; la: number } | null): EnginePrediction | null {
+export function predict(prices: Record<string, number>, model: { lh: number; la: number } | null, tuning: Pick<Tuning, "weight" | "value"> = NO_TUNING): EnginePrediction | null {
   const h = prices["1x2:home"], d = prices["1x2:draw"], a = prices["1x2:away"];
   if (!h || !d || !a) return null;
   const ou = prices["ou25:over"] && prices["ou25:under"] ? { over: prices["ou25:over"]!, under: prices["ou25:under"]! } : null;
   const mg = fitGoals({ home: h, draw: d, away: a }, ou);
   const market = marketChances({ lh: mg.lh, la: mg.la });
-  const goals = model ? blendGoals({ lh: mg.lh, la: mg.la }, model, ENGINE_WEIGHT) : { lh: mg.lh, la: mg.la };
+  const goals = model && tuning.weight > 0 ? blendGoals({ lh: mg.lh, la: mg.la }, model, tuning.weight) : { lh: mg.lh, la: mg.la };
   const blend = marketChances(goals);
   const mo = model ? marketChances(model) : null;
-  let value: EnginePrediction["value"] = null;
+  // The model's value candidate: its own chance times the price at least VALUE_EDGE above 1 (the best one if several).
+  let candidate: EnginePrediction["candidate"] = null;
   if (mo) {
-    const cands: [EnginePrediction["value"] & object, number, number][] = [
-      [{ pick: "home", odds: h, edge: 0 }, blend.home, mo.home - market.home],
-      [{ pick: "draw", odds: d, edge: 0 }, blend.draw, mo.draw - market.draw],
-      [{ pick: "away", odds: a, edge: 0 }, blend.away, mo.away - market.away],
-      ...(ou ? ([[{ pick: "over", odds: ou.over, edge: 0 }, blend.over25, mo.over25 - market.over25], [{ pick: "under", odds: ou.under, edge: 0 }, 1 - blend.over25, market.over25 - mo.over25]] as [EnginePrediction["value"] & object, number, number][]) : []),
+    const cands: [NonNullable<EnginePrediction["candidate"]>, number][] = [
+      [{ pick: "home", odds: h, edge: 0 }, mo.home], [{ pick: "draw", odds: d, edge: 0 }, mo.draw], [{ pick: "away", odds: a, edge: 0 }, mo.away],
+      ...(ou ? ([[{ pick: "over", odds: ou.over, edge: 0 }, mo.over25], [{ pick: "under", odds: ou.under, edge: 0 }, 1 - mo.over25]] as [NonNullable<EnginePrediction["candidate"]>, number][]) : []),
     ];
-    for (const [v, p, lean] of cands) {
+    for (const [v, p] of cands) {
       const edge = (p * v.odds) / 100 - 1;
-      if (lean > 0 && edge >= VALUE_EDGE && (!value || edge > value.edge)) value = { ...v, edge };
+      if (edge >= VALUE_EDGE && (!candidate || edge > candidate.edge)) candidate = { ...v, edge };
     }
   }
-  return { market, model: mo, blend, goals, value };
+  return { market, model: mo, blend, goals, value: tuning.value ? candidate : null, candidate };
 }
 
 /** Prediction for one fixture from the database (prices + model). */
@@ -155,7 +173,7 @@ export async function predictFixture(f: { $id: string; league: string; home: str
   const sels = await listAll<SelectionRow>("selections", [Q.equal("fixture_id", f.$id), Q.limit(500)]);
   const prices: Record<string, number> = {};
   for (const s of sels) if (s.status === "open" && s.odds > 100) prices[`${s.market}:${s.outcome}`] = s.odds;
-  return predict(prices, await modelGoals(f.league, f.home, f.away));
+  return predict(prices, await modelGoals(f.league, f.home, f.away), await engineTuning());
 }
 
 // ---------- record ----------
@@ -170,10 +188,11 @@ export async function logPredictions(now = Date.now()): Promise<number> {
   const prices = new Map<string, Record<string, number>>();
   for (const s of sels) if (s.status === "open" && s.odds > 100) (prices.get(s.fixture_id) ?? prices.set(s.fixture_id, {}).get(s.fixture_id)!)[`${s.market}:${s.outcome}`] = s.odds;
   const have = await getMany<{ updated_at: string }>("engine_preds", fx.map((f) => f.$id));
+  const tuning = await engineTuning();
   let n = 0;
   for (const f of fx) {
     const pr = prices.get(f.$id) ?? {};
-    const p = predict(pr, await modelGoals(f.league, f.home, f.away));
+    const p = predict(pr, await modelGoals(f.league, f.home, f.away), tuning);
     if (!p) continue;
     const row = {
       league: f.league, home: f.home, away: f.away, starts_at: f.starts_at,
@@ -181,7 +200,7 @@ export async function logPredictions(now = Date.now()): Promise<number> {
       mo_home: p.model ? pm(p.model.home) : null, mo_draw: p.model ? pm(p.model.draw) : null, mo_away: p.model ? pm(p.model.away) : null, mo_over: p.model ? pm(p.model.over25) : null,
       b_home: pm(p.blend.home), b_draw: pm(p.blend.draw), b_away: pm(p.blend.away), b_over: pm(p.blend.over25),
       odds_home: pr["1x2:home"] ?? null, odds_draw: pr["1x2:draw"] ?? null, odds_away: pr["1x2:away"] ?? null, odds_over: pr["ou25:over"] ?? null, odds_under: pr["ou25:under"] ?? null,
-      value: p.value?.pick ?? null, value_odds: p.value?.odds ?? null, value_edge: p.value ? pm(p.value.edge) : null, updated_at: nowIso(),
+      value: p.candidate?.pick ?? null, value_odds: p.candidate?.odds ?? null, value_edge: p.candidate ? pm(p.candidate.edge) : null, updated_at: nowIso(),
     };
     if (have.has(f.$id)) await update("engine_preds", f.$id, row);
     else await create("engine_preds", f.$id, { ...row, result: null, hg: null, ag: null, graded_at: null }).catch(() => {});
@@ -237,6 +256,43 @@ export async function engineRecord(days = 90, now = Date.now()) {
   }
   const out = (a: ReturnType<typeof acc>) => (a.n ? { matches: a.n, logLoss: a.logLoss / a.n, brier: a.brier / a.n, hitRate: a.hits / a.n } : null);
   return { days, matches: rows.length, market: out(market), model: out(model), blend: out(blend), value: { picks: vPicks, won: vWon, profitUnits: vProfit, roi: vPicks ? vProfit / vPicks : null } };
+}
+
+/**
+ * Weekly check of what the evidence allows (needs 300+ graded matches): the model's share of the blend is the one with the lowest
+ * log loss on the live record (0 unless it beats the bookmakers alone by a clear margin), and value picks are published only
+ * while 200+ graded candidates have returned over +3% at the prices we recorded.
+ */
+export async function tuneEngine(now = Date.now(), force = false): Promise<Tuning> {
+  const cur = await engineTuning();
+  if (!force && cur.at && now - Date.parse(cur.at) < 7 * DAY) return cur;
+  const rows = (await listAll<PredRow>("engine_preds", [Q.gt("starts_at", new Date(now - 180 * DAY).toISOString()), Q.limit(20_000)])).filter((r) => r.result && r.result !== "void");
+  const withModel = rows.filter((r) => r.mo_home != null && r.mo_draw != null && r.mo_away != null);
+  let weight = 0, best = Infinity, base = Infinity;
+  if (withModel.length >= 300) {
+    for (const w of [0, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4]) {
+      let ll = 0;
+      for (const r of withModel) {
+        const q = { home: r.m_home ** (1 - w) * r.mo_home! ** w, draw: r.m_draw ** (1 - w) * r.mo_draw! ** w, away: r.m_away ** (1 - w) * r.mo_away! ** w };
+        const s = q.home + q.draw + q.away;
+        ll += -Math.log(Math.max(1e-6, q[r.result as "home" | "draw" | "away"] / s));
+      }
+      ll /= withModel.length;
+      if (w === 0) base = ll;
+      if (ll < best) { best = ll; weight = w; }
+    }
+    if (base - best < 0.002) weight = 0;
+  }
+  const rec = await engineRecord(180, now);
+  const value = rec.value.picks >= 200 && (rec.value.roi ?? -1) > 0.03;
+  const t: Tuning = {
+    weight, value, matches: withModel.length, picks: rec.value.picks, roi: rec.value.roi, at: new Date(now).toISOString(),
+    note: withModel.length < 300 ? `${withModel.length} of 300 graded matches needed before the model can earn weight.` : weight ? `The model improves on the bookmakers: given ${Math.round(weight * 100)}%.` : "The bookmakers alone are still more accurate: model weight 0%.",
+  };
+  const v = JSON.stringify(t);
+  if (await get("settings", "engineTune")) await update("settings", "engineTune", { value: v.slice(0, 500), updated_at: nowIso() });
+  else await create("settings", "engineTune", { value: v.slice(0, 500), updated_by: null, updated_at: nowIso() });
+  return t;
 }
 
 /** Upcoming stored predictions (for the API), soonest first. */

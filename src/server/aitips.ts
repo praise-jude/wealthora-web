@@ -22,7 +22,7 @@ import { isDemoFixture, type FixtureRow, type SelectionRow } from "./betting.ts"
 import { pickLabel, resolveOutcome, selectionId } from "../lib/betting.ts";
 import { fitGoals, jointChance } from "../lib/builder.ts";
 import { blendGoals } from "../lib/ratings.ts";
-import { ENGINE_WEIGHT, modelGoals } from "./engine.ts";
+import { engineTuning, modelGoals } from "./engine.ts";
 
 export const TIPS_PER_DAY = 10;
 export const PRO_TIPS_PER_DAY = 10;
@@ -55,13 +55,13 @@ export const MAX_SAFE = 3;
  * The model's tip options for one match, best first: every outcome between 55% and 85%, ranked by chance with a bonus for a match
  * winner (+0.12) or a 2.5-goals / both-teams-to-score call (+0.08), so those win over a "safe" pick unless the safe one is far likelier.
  */
-export function tipOptions(prices: Record<string, number>, home: string, away: string, model: { lh: number; la: number } | null = null) {
+export function tipOptions(prices: Record<string, number>, home: string, away: string, model: { lh: number; la: number } | null = null, weight = 0) {
   const h = prices["1x2:home"], d = prices["1x2:draw"], a = prices["1x2:away"];
   if (!h || !d || !a) return [];
   const ou = prices["ou25:over"] && prices["ou25:under"] ? { over: prices["ou25:over"]!, under: prices["ou25:under"]! } : null;
   const market = fitGoals({ home: h, draw: d, away: a }, ou);
   // With our own model for this match (prediction engine), chances come from the blend of the market and the model.
-  const goals = model ? { ...market, ...blendGoals(market, model, ENGINE_WEIGHT) } : market;
+  const goals = model && weight > 0 ? { ...market, ...blendGoals(market, model, weight) } : market;
   return CANDIDATES.map(([market, outcome]) => ({ market, outcome, chance: jointChance([{ market, outcome }], goals) }))
     .filter((c) => c.chance >= MIN_CHANCE && c.chance <= MAX_CHANCE)
     .map((c) => ({ ...c, score: c.chance + (c.market === "1x2" ? 0.12 : c.market === "ou25" || c.market === "btts" ? 0.08 : 0) }))
@@ -91,13 +91,15 @@ export async function ensureTips(now = Date.now()): Promise<number> {
       m[`${s.market}:${s.outcome}`] = s.odds;
       prices.set(s.fixture_id, m);
     }
+    // Our model's view, only when the evidence gives it weight (prediction engine tuner).
+    const { weight } = await engineTuning().catch(() => ({ weight: 0 }));
     const models = new Map<string, { lh: number; la: number } | null>();
-    for (const f of fixtures) models.set(f.$id, await modelGoals(f.league, f.home, f.away).catch(() => null));
+    if (weight > 0) for (const f of fixtures) models.set(f.$id, await modelGoals(f.league, f.home, f.away).catch(() => null));
     // One tip per match (the feed can list a match twice), best matches first, and at most MAX_SAFE "safe" tips a day: a match whose
     // best tip is a safe one gets its best non-safe option instead once the day's safe tips are used up.
     type Pick = { f: Row<FixtureRow>; t: ReturnType<typeof tipOptions>[number] };
     const options = fixtures
-      .map((f) => ({ f, opts: tipOptions(prices.get(f.$id) ?? {}, f.home, f.away, models.get(f.$id) ?? null) }))
+      .map((f) => ({ f, opts: tipOptions(prices.get(f.$id) ?? {}, f.home, f.away, models.get(f.$id) ?? null, weight) }))
       .filter((x) => x.opts.length > 0)
       .filter((x, i, all) => !have.some((t) => t.match === `${x.f.home} v ${x.f.away}`) && all.findIndex((y) => y.f.home === x.f.home && y.f.away === x.f.away) === i)
       .sort((a, b) => b.opts[0]!.chance - a.opts[0]!.chance);
