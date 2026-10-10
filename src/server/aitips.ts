@@ -41,22 +41,27 @@ const view = (r: { $id: string } & TipRow): Tip => ({
 });
 
 /** The model's tip for one match, or null if it has no clear one. */
-export function tipFor(prices: Record<string, number>, home: string, away: string) {
+/** "Safe" markets: likely but dull to share. At most MAX_SAFE of them a day. */
+const SAFE = new Set(["dc", "ou15", "ou35"]);
+export const MAX_SAFE = 3;
+
+/**
+ * The model's tip options for one match, best first: every outcome between 55% and 85%, ranked by chance with a bonus for a match
+ * winner (+0.12) or a 2.5-goals / both-teams-to-score call (+0.08), so those win over a "safe" pick unless the safe one is far likelier.
+ */
+export function tipOptions(prices: Record<string, number>, home: string, away: string) {
   const h = prices["1x2:home"], d = prices["1x2:draw"], a = prices["1x2:away"];
-  if (!h || !d || !a) return null;
+  if (!h || !d || !a) return [];
   const ou = prices["ou25:over"] && prices["ou25:under"] ? { over: prices["ou25:over"]!, under: prices["ou25:under"]! } : null;
   const goals = fitGoals({ home: h, draw: d, away: a }, ou);
-  let best: { market: string; outcome: string; chance: number; score: number } | null = null;
-  for (const [market, outcome] of CANDIDATES) {
-    const chance = jointChance([{ market, outcome }], goals);
-    if (chance < MIN_CHANCE || chance > MAX_CHANCE) continue;
-    // Fans want a winner or a goals call more than a "safe" double chance: those count a little extra when choosing.
-    const score = chance + (market === "1x2" ? 0.1 : market === "ou25" || market === "btts" ? 0.06 : 0);
-    if (!best || score > best.score) best = { market, outcome, chance, score };
-  }
-  if (!best) return null;
-  return { market: best.market, outcome: best.outcome, chance: best.chance, label: pickLabel(best.market, best.outcome, home, away), odds: prices[`${best.market}:${best.outcome}`] ?? null, goals };
+  return CANDIDATES.map(([market, outcome]) => ({ market, outcome, chance: jointChance([{ market, outcome }], goals) }))
+    .filter((c) => c.chance >= MIN_CHANCE && c.chance <= MAX_CHANCE)
+    .map((c) => ({ ...c, score: c.chance + (c.market === "1x2" ? 0.12 : c.market === "ou25" || c.market === "btts" ? 0.08 : 0) }))
+    .sort((x, y) => y.score - x.score)
+    .map((c) => ({ market: c.market, outcome: c.outcome, chance: c.chance, safe: SAFE.has(c.market), label: pickLabel(c.market, c.outcome, home, away), odds: prices[`${c.market}:${c.outcome}`] ?? null, goals }));
 }
+/** The single best tip for one match (or null). */
+export const tipFor = (prices: Record<string, number>, home: string, away: string) => tipOptions(prices, home, away)[0] ?? null;
 
 /** Make today's tips once (more can be added later in the day for matches added since). Returns how many were added. */
 export async function ensureTips(now = Date.now()): Promise<number> {
@@ -78,13 +83,23 @@ export async function ensureTips(now = Date.now()): Promise<number> {
       m[`${s.market}:${s.outcome}`] = s.odds;
       prices.set(s.fixture_id, m);
     }
-    const picks = fixtures
-      .map((f) => ({ f, t: tipFor(prices.get(f.$id) ?? {}, f.home, f.away) }))
-      .filter((x): x is { f: Row<FixtureRow>; t: NonNullable<ReturnType<typeof tipFor>> } => x.t !== null)
-      .sort((a, b) => b.t.chance - a.t.chance)
-      // The feed can list a match twice: one tip per pairing.
+    // One tip per match (the feed can list a match twice), best matches first, and at most MAX_SAFE "safe" tips a day: a match whose
+    // best tip is a safe one gets its best non-safe option instead once the day's safe tips are used up.
+    type Pick = { f: Row<FixtureRow>; t: ReturnType<typeof tipOptions>[number] };
+    const options = fixtures
+      .map((f) => ({ f, opts: tipOptions(prices.get(f.$id) ?? {}, f.home, f.away) }))
+      .filter((x) => x.opts.length > 0)
       .filter((x, i, all) => !have.some((t) => t.match === `${x.f.home} v ${x.f.away}`) && all.findIndex((y) => y.f.home === x.f.home && y.f.away === x.f.away) === i)
-      .slice(0, TIPS_PER_DAY - have.length);
+      .sort((a, b) => b.opts[0]!.chance - a.opts[0]!.chance);
+    let safeUsed = have.filter((t) => SAFE.has(t.market)).length;
+    const picks: Pick[] = [];
+    for (const { f, opts } of options) {
+      if (picks.length >= TIPS_PER_DAY - have.length) break;
+      const t = opts.find((o) => !o.safe || safeUsed < MAX_SAFE);
+      if (!t) continue;
+      if (t.safe) safeUsed++;
+      picks.push({ f, t });
+    }
     if (!picks.length) return 0;
     const reasons = await writeReasons(picks.map(({ f, t }) => ({ match: `${f.home} v ${f.away}`, tip: t.label, chance: Math.round(t.chance * 100), xg: `${t.goals.lh.toFixed(1)}-${t.goals.la.toFixed(1)}` })));
     const at = nowIso();
