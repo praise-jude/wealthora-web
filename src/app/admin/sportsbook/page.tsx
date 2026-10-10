@@ -4,6 +4,7 @@ import { FreeFeedSync } from "@/components/admin/FreeFeedSync";
 import { FREE_LEAGUES, freeFeedEnabled, freeFeedState } from "@/server/freefeed";
 import { FixtureControls, NewFixtureForm } from "@/components/admin/SportsbookAdmin";
 import { TipsAdmin } from "@/components/admin/TipsAdmin";
+import { SportsbookSearch } from "@/components/admin/SportsbookSearch";
 import { listTipsAdmin } from "@/server/tips";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { StatusBadge, type Tone } from "@/components/ui/StatusBadge";
@@ -33,13 +34,29 @@ export default async function AdminSportsbookPage() {
   const today = dayOf();
   const waiting = rows.filter((r) => (r.status === "open" || r.status === "closed") && r.started && !r.liveOpen).length;
   const liveCount = rows.filter((r) => (r.status === "open" || r.status === "closed") && r.liveOpen).length;
+  // For the search box: each fixture's filter states.
+  const statesOf = (r: (typeof rows)[number]) => {
+    const live = r.status === "open" || r.status === "closed";
+    const st = [live && r.liveOpen ? "live" : live && r.started ? "waiting" : live ? "upcoming" : r.status];
+    if (r.stream && live) st.push("video");
+    return st;
+  };
+  const counts: Record<string, number> = {};
+  for (const r of rows) for (const st of statesOf(r)) counts[st] = (counts[st] ?? 0) + 1;
 
   return (
     <>
       <Card className="flex flex-col gap-1 p-5">
-        <h2 className="m-0 text-lg font-extrabold">
-          {rows.length} fixture{rows.length === 1 ? "" : "s"}
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="m-0 text-lg font-extrabold">
+            {rows.length} fixture{rows.length === 1 ? "" : "s"}
+          </h2>
+          {rows.length > 0 && (
+            <a href="#fixtures" className="inline-flex h-10 items-center rounded-lg bg-orange px-4 text-sm font-bold text-white no-underline hover:bg-blue">
+              🔍 Find a match
+            </a>
+          )}
+        </div>
         <p className="m-0 text-sm text-muted">
           {waiting > 0 ? `${waiting} kicked off and waiting for a result.` : "No fixtures are waiting for a result."}{" "}
           {liveCount > 0 && `${liveCount} live right now: keep watching and enter every goal. `}
@@ -143,7 +160,8 @@ export default async function AdminSportsbookPage() {
         <NewFixtureForm />
       </Card>
 
-      <Card className="flex flex-col p-5">
+      <Card id="fixtures" className="flex scroll-mt-4 flex-col p-5">
+        {rows.length > 0 && <SportsbookSearch counts={counts} total={rows.length} />}
         {rows.length === 0 ? (
           <p className="m-0 py-6 text-center text-sm text-muted">No fixtures yet. Add the first one above.</p>
         ) : (
@@ -157,7 +175,12 @@ export default async function AdminSportsbookPage() {
                     ? (["warning", "Waiting for result"] as [Tone, string])
                     : (badge[r.status] ?? ["neutral", r.status]);
               return (
-                <li key={r.id} className="flex flex-col gap-3 border-t border-line-soft py-4 first:border-t-0">
+                <li
+                  key={r.id}
+                  data-fx={`${r.home} ${r.away} ${r.home} v ${r.away} ${r.league} ${r.sport} ${formatDateTime(r.startsAt)} ${new Date(r.startsAt).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "short" })}`.toLowerCase()}
+                  data-state={statesOf(r).join(" ")}
+                  className="flex flex-col gap-3 border-t border-line-soft py-4 first:border-t-0"
+                >
                   <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                     <div className="flex min-w-0 flex-1 basis-60 flex-col gap-0.5">
                       <span className="text-sm font-bold">
