@@ -11,6 +11,8 @@ import { requireAdmin } from "@/server/auth";
 import { getAdminOverview } from "@/server/queries/admin";
 import { getSettings } from "@/server/settings";
 import { can } from "@/server/rbac";
+import { TrafficCard } from "@/components/admin/TrafficCard";
+import { trafficReport } from "@/server/traffic";
 
 const queueStyle: Record<QueueKind, { icon: ReactNode; className: string }> = {
   kyc: { icon: <FaIdCard />, className: "bg-blue-tint text-blue dark:text-series-actual" },
@@ -24,7 +26,7 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
   const admin = await requireAdmin();
   const { days: daysParam } = await searchParams;
   const days = [7, 30, 90].includes(Number(daysParam)) ? Number(daysParam) : 30;
-  const o = await getAdminOverview(admin, days);
+  const [o, traffic] = await Promise.all([getAdminOverview(admin, days), trafficReport().catch(() => null)]);
 
   return (
     <>
@@ -37,6 +39,7 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
           </Card>
         ))}
       </section>
+      {traffic && <TrafficCard t={traffic} />}
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,420px),1fr))] gap-4">
         <Card className="p-5">

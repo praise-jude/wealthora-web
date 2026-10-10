@@ -356,6 +356,13 @@ export const tables: Record<string, TableDef> = {
       s("label", 200, true), i("odds", true), s("result", 10, true), i("points"), d("created_at", true), d("settled_at")],
     indexes: [k("user_id"), k("week"), k("result"), k("created_at")],
   },
+  // Site visitors (see traffic.ts): one row per browser session; visitor = a random id the browser keeps (no IP). app = opened as the installed app.
+  site_visits: {
+    columns: [s("visitor", 40, true), s("path", 120, true), s("referrer", 80), s("country", 4), s("city", 60), s("device", 10, true), b("app"), s("user_id", 40), d("created_at", true)],
+    indexes: [k("visitor"), k("created_at")],
+  },
+  // App installs: one row per device (row id = ai + visitor id). how: prompt (browser install event) or opened (first open as an app).
+  app_installs: { columns: [s("visitor", 40, true), s("platform", 10, true), s("how", 10, true), s("user_id", 40), d("created_at", true)], indexes: [k("created_at")] },
   // Member reviews (see proof.ts). Row id = rv + user id (one per member). Shown only when status = "approved" by an admin.
   reviews: { columns: [s("user_id", 40, true), s("name", 40, true), s("city", 40), s("text", 400, true), i("rating", true), s("status", 10, true), d("created_at", true)], indexes: [k("status"), k("created_at")] },
   // Wealth Coins swapped in the shop (see coins.ts). The coin balance is earned (from stakes) less the sum of cost here.
