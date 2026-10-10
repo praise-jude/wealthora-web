@@ -8,6 +8,7 @@ import { ttl } from "@/server/appwrite";
 import { ensureTips, gradeTips, tipsDay, tipsFor, tipsRecord, type Tip } from "@/server/aitips";
 import { BillsPromo } from "@/components/BillsPromo";
 import { ShareStatus } from "@/components/landing/ShareStatus";
+import { TelegramJoin } from "@/components/TelegramJoin";
 import { PredictPromo } from "@/components/landing/PredictPromo";
 import { currentRound } from "@/server/predict";
 import { getCurrentUser } from "@/server/auth";
@@ -124,6 +125,7 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
           </div>
         </div>
 
+        <TelegramJoin />
         {bet === "gone" && <p className="m-0 rounded-lg bg-danger-tint px-4 py-3 text-sm text-danger">That tip can&apos;t be bet on any more: its match has started or its price changed.</p>}
         {bet === "off" && <p className="m-0 rounded-lg bg-field px-4 py-3 text-sm text-body">Betting is paused for now. The tips stay free to follow.</p>}
         <div className="grid grid-cols-3 gap-2 sm:gap-3" aria-label="Our record">

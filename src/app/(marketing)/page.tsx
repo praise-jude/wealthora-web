@@ -43,6 +43,7 @@ import { TipsStrip } from "@/components/TipsStrip";
 import { paystackEnabled } from "@/server/paystack";
 import { SponsorsBanner } from "@/components/landing/SponsorsBanner";
 import { Stars } from "@/components/Reviews";
+import { TelegramJoin } from "@/components/TelegramJoin";
 import { approvedReviews } from "@/server/proof";
 import { RoyalInventraAd } from "@/components/RoyalInventraAd";
 import { BillsPromo } from "@/components/BillsPromo";
@@ -231,6 +232,11 @@ export default async function LandingPage() {
       )}
       {round?.editable && <PredictPromo round={round} signedIn={Boolean(viewer)} />}
       {!(await gameOff("bills")) && <BillsPromo live={billsEnabled()} signedIn={Boolean(viewer)} />}
+      <div className="px-[clamp(16px,4vw,80px)] pt-[clamp(32px,5vw,56px)]">
+        <div className="mx-auto max-w-[1200px]">
+          <TelegramJoin />
+        </div>
+      </div>
 
       {/* How it works */}
       <section id="how" className={`${section} scroll-mt-16`}>

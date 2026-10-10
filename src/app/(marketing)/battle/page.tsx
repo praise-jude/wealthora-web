@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { BattleTable } from "@/components/BattleTable";
 import { ButtonLink } from "@/components/ui/Button";
+import { TelegramJoin } from "@/components/TelegramJoin";
 import { formatMoney } from "@/lib/format";
 import { site } from "@/lib/site";
 import { ttl } from "@/server/appwrite";
@@ -59,6 +60,7 @@ export default async function PublicBattlePage() {
             </div>
           </>
         )}
+        <TelegramJoin compact />
         <p className="m-0 text-xs text-muted">A winning pick scores (odds − 1) × 10 points; at least 5 graded picks to win the week. Names are shortened for privacy. 18+.</p>
       </div>
     </section>

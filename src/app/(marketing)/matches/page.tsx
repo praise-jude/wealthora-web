@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ButtonLink } from "@/components/ui/Button";
+import { TelegramJoin } from "@/components/TelegramJoin";
 import { site } from "@/lib/site";
 import { ttl } from "@/server/appwrite";
 import { matchPath, publicMatches, type PublicMatch } from "@/server/matchpages";
@@ -72,6 +73,7 @@ export default async function MatchesPage() {
             </ButtonLink>
           </div>
         </div>
+        <TelegramJoin compact />
         {live.length > 0 && (
           <div className="overflow-hidden rounded-xl border border-danger bg-card">
             <h2 className="m-0 bg-danger-tint px-4 py-2 text-sm font-extrabold uppercase tracking-wide text-danger">Live now</h2>

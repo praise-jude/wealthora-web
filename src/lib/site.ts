@@ -9,6 +9,8 @@ export const site = {
   supportHours: process.env.NEXT_PUBLIC_SUPPORT_HOURS ?? "",
   /** Support phone number for calls and WhatsApp (the same line), digits only with country code (used for wa.me and tel: links). */
   supportWhatsapp: "2348053774667",
+  /** Public Telegram channel with the daily AI tips (the bot posts there by itself). */
+  telegramChannel: "https://t.me/wealthorabet",
 } as const;
 
 /** "2348053774667" → "+234 805 377 4667" (Nigerian and US/Canada formats; other numbers fall back to +digits). */

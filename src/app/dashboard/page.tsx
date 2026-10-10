@@ -29,6 +29,7 @@ import { sweepSavings } from "@/server/savings";
 import { RoyalInventraAd } from "@/components/RoyalInventraAd";
 import { BillsPromo } from "@/components/BillsPromo";
 import { ReviewForm } from "@/components/Reviews";
+import { TelegramJoin } from "@/components/TelegramJoin";
 import { myReview } from "@/server/proof";
 import { billsEnabled } from "@/server/bills";
 import { aiOff, gameOff } from "@/server/gamecontrols";
@@ -94,6 +95,7 @@ export default async function DashboardPage() {
         </section>
       )}
       {!(await gameOff("bills")) && <BillsPromo live={billsEnabled()} signedIn compact />}
+      <TelegramJoin compact />
       <RoyalInventraAd compact />
       <section aria-label="Rate Wealthora" className="flex flex-col gap-2 rounded-lg border border-line bg-card p-4">
         <span className="text-sm font-bold">{review ? "Your review" : "Enjoying Wealthora? Tell others"}</span>
