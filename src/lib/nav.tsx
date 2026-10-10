@@ -34,7 +34,7 @@ import {
   FaUserPlus,
   FaUserShield,
   FaUsers,
-  FaWallet, FaPeopleGroup, FaPiggyBank, FaRobot, FaFire, FaStar, FaHandshakeAngle, FaCoins, FaMobileScreen, FaShirt, FaWandMagicSparkles, FaRankingStar } from "react-icons/fa6";
+  FaWallet, FaPeopleGroup, FaPiggyBank, FaRobot, FaFire, FaStar, FaHandshakeAngle, FaCoins, FaMobileScreen, FaShirt, FaWandMagicSparkles, FaRankingStar, FaCode } from "react-icons/fa6";
 
 /** Navigation shared by sidebars, bottom nav, drawers and catch-all section pages. */
 
@@ -66,6 +66,7 @@ export const userNav: NavItem[] = [
   { slug: "coins", label: "Wealth Coins", icon: <FaCoins /> },
   { slug: "referrals", label: "Referrals", icon: <FaUserPlus /> },
   { slug: "agent", label: "Agent Portal", icon: <FaHandshake /> },
+  { slug: "developer", label: "Developer API", icon: <FaCode /> },
   { slug: "read-and-earn", label: "Read & Earn", icon: <FaBookOpen /> },
   { slug: "transactions", label: "Transactions", icon: <FaReceipt /> },
   { slug: "notifications", label: "Notifications", icon: <FaBell /> },
@@ -101,6 +102,7 @@ export const adminNav: NavItem[] = [
   { slug: "rewards", label: "Rewards", icon: <FaGift /> },
   { slug: "promotions", label: "Promotions", icon: <FaFire /> },
   { slug: "specials", label: "Specials", icon: <FaStar /> },
+  { slug: "developer", label: "Developer API", icon: <FaCode /> },
   { slug: "predict", label: "Predict & Win", icon: <FaBullseye /> },
   { slug: "referrals", label: "Referrals", icon: <FaUserPlus /> },
   { slug: "agents", label: "Agents", icon: <FaHandshake /> },

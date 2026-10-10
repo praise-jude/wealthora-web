@@ -48,7 +48,17 @@ const nextConfig: NextConfig = {
 
   async headers() {
     return [
-      { source: "/:path*", headers: securityHeaders },
+      // Every page except the embeddable widgets refuses to be shown inside other sites (clickjacking).
+      { source: "/:path((?!embed/).*)", headers: securityHeaders },
+      // Widgets (/embed/...) may be framed by any site; they only show public tips and never take input or money.
+      {
+        source: "/embed/:path*",
+        headers: [
+          ...securityHeaders.filter((h) => h.key !== "X-Frame-Options" && h.key !== "Content-Security-Policy" && h.key !== "Cross-Origin-Opener-Policy"),
+          { key: "Content-Security-Policy", value: csp.replace("frame-ancestors 'none'", "frame-ancestors *") },
+          { key: "Cache-Control", value: "public, max-age=300" },
+        ],
+      },
       // Signed-in areas must never be cached by shared caches or indexed.
       {
         source: "/:area(dashboard|admin|agent)/:path*",

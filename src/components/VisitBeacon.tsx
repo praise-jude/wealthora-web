@@ -24,6 +24,8 @@ const ping = (body: Record<string, unknown>) =>
  */
 export function VisitBeacon() {
   useEffect(() => {
+    // Widgets shown inside other websites are not visits to this site.
+    if (location.pathname.startsWith("/embed/")) return;
     const id = visitorId();
     const app = window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true || document.referrer.startsWith("android-app://");
     try {

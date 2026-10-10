@@ -60,6 +60,8 @@ export type Settings = Record<NumberKey, number> & {
   cashOut: boolean;
   /** Send money between members also while real-money betting is off (it is always on while betting is on). */
   transfersWhilePaused: boolean;
+  /** Paid developer API plans can be bought (off until the data licences allow reselling predictions). */
+  apiSales: boolean;
   /** Approved bank withdrawals up to instantPayoutMax are sent through Paystack automatically. */
   instantPayouts: boolean;
   /** Daily missions and streaks are offered (rewards are small free bets, or play money in demo). */

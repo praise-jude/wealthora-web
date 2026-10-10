@@ -367,6 +367,14 @@ export const tables: Record<string, TableDef> = {
   app_installs: { columns: [s("visitor", 40, true), s("platform", 10, true), s("how", 10, true), s("user_id", 40), d("created_at", true)], indexes: [k("created_at")] },
   // Questions to the AI on public match pages (see matchai.ts). who = hashed IP (for the hourly limit), never the IP itself.
   match_asks: { columns: [s("who", 40, true), s("fixture_id", 40, true), s("question", 200, true), t("answer", true), d("created_at", true)], indexes: [k("who"), k("created_at")] },
+  // Developer API (see apiplatform.ts). Keys are stored only as SHA-256 hashes; prefix = the first characters, to recognise a key.
+  api_keys: { columns: [s("user_id", 40, true), s("name", 40, true), s("key_hash", 64, true), s("prefix", 20, true), s("status", 10, true), d("created_at", true), d("last_used_at")], indexes: [k("user_id"), u("key_hash")] },
+  // One row per API customer (row id = user id): paid plan, and bills (reseller) access with its limits (kobo).
+  api_accounts: { columns: [s("plan", 20), d("paid_until"), b("bills"), i("bills_max"), i("bills_daily"), s("company", 80), d("updated_at", true)], indexes: [] },
+  // Calls per key per day. Row id = au + key id + YYYYMMDD.
+  api_usage: { columns: [s("key_id", 40, true), s("user_id", 40, true), s("day", 10, true), i("n", true), d("updated_at", true)], indexes: [k("user_id"), k("day")] },
+  // "Games for partners" enquiries from other operators.
+  partner_leads: { columns: [s("company", 100, true), s("name", 80, true), s("email", 254, true), s("country", 60), s("licence", 120), t("message"), d("created_at", true)], indexes: [k("created_at")] },
   // Member reviews (see proof.ts). Row id = rv + user id (one per member). Shown only when status = "approved" by an admin.
   reviews: { columns: [s("user_id", 40, true), s("name", 40, true), s("city", 40), s("text", 400, true), i("rating", true), s("status", 10, true), d("created_at", true)], indexes: [k("status"), k("created_at")] },
   // Wealth Coins swapped in the shop (see coins.ts). The coin balance is earned (from stakes) less the sum of cost here.

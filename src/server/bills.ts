@@ -90,7 +90,7 @@ export async function verifyCustomer(service: string, number: string, meterType?
   return { ok: true, name: String(c.Customer_Name).slice(0, 100) };
 }
 
-export type PayResult = { ok: true; status: "delivered" | "pending"; message: string; token?: string | null } | { ok: false; error: string };
+export type PayResult = { ok: true; status: "delivered" | "pending"; message: string; token?: string | null; ref?: string } | { ok: false; error: string; ref?: string };
 
 /** Read a VTpass pay or requery answer: delivered, failed, or still pending. */
 function readAnswer(r: Record<string, unknown>): { state: "delivered" | "failed" | "pending" | "unknown"; token: string | null; note: string } {
@@ -137,7 +137,10 @@ export async function payBill(
   userId: string,
   input: { service: string; target: string; amount: number; variation?: string | null; meterType?: string; phone?: string | null },
   turnoverPct: number,
+  /** Approved business (reseller API) accounts: their own per-payment and daily limits. */
+  business?: { max: number; daily: number },
 ): Promise<PayResult> {
+  const maxPay = business?.max ?? BILL_MAX, daily = business?.daily ?? BILL_DAILY;
   if (!billsEnabled()) return { ok: false, error: "Airtime and bills aren't switched on yet." };
   const kind = kindOf(input.service);
   if (!kind) return { ok: false, error: "Pick a network or provider." };
@@ -157,8 +160,8 @@ export async function payBill(
     if (v.fixed || kind !== "tv") amount = v.amount;
   }
   if (kind === "power") variation = input.meterType === "postpaid" ? "postpaid" : "prepaid";
-  if (!Number.isInteger(amount) || amount < (kind === "power" ? 1_000 * 100 : BILL_MIN) || amount > BILL_MAX)
-    return { ok: false, error: `Amount ${naira(kind === "power" ? 100_000 : BILL_MIN)} to ${naira(BILL_MAX)}.` };
+  if (!Number.isInteger(amount) || amount < (kind === "power" ? 1_000 * 100 : BILL_MIN) || amount > maxPay)
+    return { ok: false, error: `Amount ${naira(kind === "power" ? 100_000 : BILL_MIN)} to ${naira(maxPay)}.` };
   const notPlayed = await turnoverBlock(userId, turnoverPct);
   if (notPlayed) return { ok: false, error: notPlayed.replace("before they can be withdrawn", "before they can be spent on airtime and bills") };
   const phone = byPhone ? target : (input.phone ?? "").replace(/\s+/g, "");
@@ -169,7 +172,7 @@ export async function payBill(
   const taken = await withLock(`funding:${userId}`, async (): Promise<string | null> => {
     const since = new Date(Date.now() - 86_400_000).toISOString();
     const day = await sql<{ n: number }>(`SELECT COALESCE(SUM(amount), 0)::bigint AS n FROM ${tableName("bill_payments")} WHERE user_id = $1 AND created_at > $2 AND status <> 'refunded'`, [userId, since]);
-    if (Number(day.rows[0]!.n) + amount > BILL_DAILY) return `You can pay up to ${naira(BILL_DAILY)} of bills a day.`;
+    if (Number(day.rows[0]!.n) + amount > daily) return `You can pay up to ${naira(daily)} of bills a day.`;
     const balance = await realBalance(userId);
     if (balance < amount) return `Your wallet has ${naira(balance)}, which is less than ${naira(amount)}.`;
     const at = nowIso();
@@ -194,9 +197,9 @@ export async function payBill(
   }
   await finish(id, answer);
   const b = (await get<BillRow>("bill_payments", id))!;
-  if (b.status === "delivered") return { ok: true, status: "delivered", message: `${label} for ${target}: done!${b.token ? ` ${kind === "education" ? "Your PIN" : "Your token"}: ${b.token}` : ""}`, token: b.token };
+  if (b.status === "delivered") return { ok: true, status: "delivered", message: `${label} for ${target}: done!${b.token ? ` ${kind === "education" ? "Your PIN" : "Your token"}: ${b.token}` : ""}`, token: b.token, ref: id };
   if (b.status === "refunded") return { ok: false, error: `${label} didn't go through${b.note ? ` (${b.note})` : ""}. ${naira(amount)} is back in your wallet.` };
-  return { ok: true, status: "pending", message: "The provider is still processing it. We'll update you here in a few minutes; if it fails, the money comes straight back." };
+  return { ok: true, status: "pending", message: "The provider is still processing it. We'll update you here in a few minutes; if it fails, the money comes straight back.", ref: id };
 }
 
 /**
@@ -254,6 +257,13 @@ export async function vtpassHealth(): Promise<{ ok: true; balance: number } | { 
   const r = (await vt("/balance").catch(() => ({}))) as { code?: unknown; contents?: { balance?: string }; message?: string };
   if (r.contents?.balance === undefined) return { ok: false, error: r.message ? String(r.message) : "no answer" };
   return { ok: true, balance: Math.round(Number(r.contents.balance) * 100) };
+}
+
+/** One payment, for its owner (reseller API status checks). */
+export async function billById(userId: string, id: string): Promise<BillView | null> {
+  const b = await get<BillRow>("bill_payments", id);
+  if (!b || b.user_id !== userId) return null;
+  return { id: b.$id, kind: b.kind, service: serviceName(b.service), target: b.target, amount: b.amount, status: b.status, token: b.token, note: b.note, createdAt: b.created_at };
 }
 
 export type BillView = { id: string; kind: string; service: string; target: string; amount: number; status: string; token: string | null; note: string | null; createdAt: string };
