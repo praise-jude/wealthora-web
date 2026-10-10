@@ -350,6 +350,8 @@ export const tables: Record<string, TableDef> = {
     columns: [s("user_id", 40, true), i("amount", true), s("reason", 120, true), s("status", 10, true), s("network", 20), s("phone", 20), s("request_id", 60), s("note", 200), d("created_at", true), d("claimed_at")],
     indexes: [k("user_id"), k("status"), k("claimed_at")],
   },
+  // Member reviews (see proof.ts). Row id = rv + user id (one per member). Shown only when status = "approved" by an admin.
+  reviews: { columns: [s("user_id", 40, true), s("name", 40, true), s("city", 40), s("text", 400, true), i("rating", true), s("status", 10, true), d("created_at", true)], indexes: [k("status"), k("created_at")] },
   // Wealth Coins swapped in the shop (see coins.ts). The coin balance is earned (from stakes) less the sum of cost here.
   coin_spends: { columns: [s("user_id", 40, true), s("item", 20, true), i("cost", true), d("created_at", true)], indexes: [k("user_id"), k("created_at")] },
   // Challenge a friend (P2P duels) on a real match. pick = home/draw/away (the challenger's side; the friend takes the rest).

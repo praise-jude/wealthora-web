@@ -42,6 +42,8 @@ import { PredictPromo } from "@/components/landing/PredictPromo";
 import { TipsStrip } from "@/components/TipsStrip";
 import { paystackEnabled } from "@/server/paystack";
 import { SponsorsBanner } from "@/components/landing/SponsorsBanner";
+import { Stars } from "@/components/Reviews";
+import { approvedReviews } from "@/server/proof";
 import { RoyalInventraAd } from "@/components/RoyalInventraAd";
 import { BillsPromo } from "@/components/BillsPromo";
 import { billsEnabled } from "@/server/bills";
@@ -79,6 +81,7 @@ export default async function LandingPage() {
     listOpenFixtures().catch(() => []), listTips(3).catch(() => []), getCurrentUser().catch(() => null), currentRound().catch(() => null), liveCampaigns().catch(() => []),
     bigWins(20).catch(() => []),
   ]);
+  const reviews = await approvedReviews(6).catch(() => []);
   const fixtures = open.slice(0, 6);
   const openBySport = (sport: string) => open.filter((f) => f.sport === sport).length;
   const lead = fixtures[0];
@@ -371,6 +374,32 @@ export default async function LandingPage() {
       </section>
 
       <RoyalInventraAd />
+      {reviews.length > 0 && (
+        <section aria-labelledby="reviews-title" className="px-[clamp(20px,4vw,80px)] pt-[clamp(40px,6vw,72px)]">
+          <div className="mx-auto flex max-w-[1200px] flex-col gap-5">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <h2 id="reviews-title" className={h2}>
+                What members say
+              </h2>
+              <Link href="/proof" prefetch={false} className="text-sm font-bold">
+                See our full record →
+              </Link>
+            </div>
+            <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-3 p-0">
+              {reviews.map((r) => (
+                <li key={r.id} className="flex flex-col gap-2 rounded-xl border border-line bg-card p-4">
+                  <Stars n={r.rating} />
+                  <p className="m-0 text-sm leading-relaxed text-body">&ldquo;{r.text}&rdquo;</p>
+                  <span className="text-xs text-muted">
+                    {r.name}
+                    {r.city ? `, ${r.city}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
       <SponsorsBanner sponsors={sponsors} />
       <SupportBanner />
 

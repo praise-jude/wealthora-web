@@ -7,12 +7,14 @@ import { listMedia } from "@/server/media";
 import { getSettings } from "@/server/settings";
 import { SponsorsAdmin } from "@/components/admin/SponsorsAdmin";
 import { listSponsors } from "@/server/sponsors";
+import { ReviewModeration } from "@/components/Reviews";
+import { reviewsForAdmin } from "@/server/proof";
 
 export const metadata: Metadata = { title: "Content" };
 
 export default async function AdminContentPage() {
   await requireAdmin("content.manage");
-  const [items, cfg, sponsors] = await Promise.all([listMedia().catch(() => []), getSettings(), listSponsors(false).catch(() => [])]);
+  const [items, cfg, sponsors, reviews] = await Promise.all([listMedia().catch(() => []), getSettings(), listSponsors(false).catch(() => []), reviewsForAdmin().catch(() => [])]);
   return (
     <>
       <Card className="flex flex-col gap-4 p-5">
@@ -25,6 +27,14 @@ export default async function AdminContentPage() {
           landing page shows its built-in football artwork. Avoid photos showing club badges, kit sponsors or recognisable players: those need the club&apos;s or the player&apos;s permission for a betting site.
         </p>
         <MediaLibrary items={items} hero={cfg.heroImage} banners={cfg.bannerImages} />
+      </Card>
+      <Card id="reviews" className="flex flex-col gap-4 p-5">
+        <CardTitle>Member reviews</CardTitle>
+        <p className="m-0 max-w-2xl text-sm leading-relaxed text-body">
+          Members leave reviews from their dashboard. Approved ones show on the home page and on the public record page (/proof). You can approve or hide a review, but not
+          change its words: showing only real, unedited reviews keeps the site honest (and within advertising rules).
+        </p>
+        <ReviewModeration reviews={reviews} />
       </Card>
       <Card id="sponsors" className="flex flex-col gap-4 p-5">
         <CardTitle>Sponsors</CardTitle>

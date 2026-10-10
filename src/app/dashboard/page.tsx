@@ -28,6 +28,8 @@ import { savingsRules } from "@/server/settings";
 import { sweepSavings } from "@/server/savings";
 import { RoyalInventraAd } from "@/components/RoyalInventraAd";
 import { BillsPromo } from "@/components/BillsPromo";
+import { ReviewForm } from "@/components/Reviews";
+import { myReview } from "@/server/proof";
 import { billsEnabled } from "@/server/bills";
 import { aiOff, gameOff } from "@/server/gamecontrols";
 
@@ -59,6 +61,7 @@ export default async function DashboardPage() {
   const cfg = await getSettings();
   const real = cfg.realBetting;
   const assistantPaused = await aiOff("assistant");
+  const review = await myReview(user.id).catch(() => null);
   const [d, demo, bets, rg, freeBets, cal] = await Promise.all([
     getDashboardData(user), real ? Promise.resolve(0) : playBalance(user.id), listBets(user.id, 50, real ? "real" : "demo"), getRg(user.id), listFreeBets(user.id),
     real ? loginCalendar(user.id, cfg.loginRewardBase * 100) : Promise.resolve(null),
@@ -92,6 +95,10 @@ export default async function DashboardPage() {
       )}
       {!(await gameOff("bills")) && <BillsPromo live={billsEnabled()} signedIn compact />}
       <RoyalInventraAd compact />
+      <section aria-label="Rate Wealthora" className="flex flex-col gap-2 rounded-lg border border-line bg-card p-4">
+        <span className="text-sm font-bold">{review ? "Your review" : "Enjoying Wealthora? Tell others"}</span>
+        <ReviewForm mine={review} />
+      </section>
       {freeReady.length > 0 && !rg.excluded && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success/30 bg-success-tint px-5 py-4">
           <div className="flex items-center gap-3">

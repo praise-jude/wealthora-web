@@ -132,8 +132,11 @@ export async function bigWins(limit = 20, min = 1_000_00): Promise<BigWin[]> {
      ) w WHERE at IS NOT NULL AND at > $2 ORDER BY at DESC LIMIT ${Math.max(1, Math.min(50, limit))}`,
     [min, new Date(Date.now() - 7 * DAY).toISOString()],
   );
-  const users = await getMany<{ name: string }>("users", [...new Set(r.rows.map((x) => x.user_id))]);
-  return r.rows.map((x) => ({ name: shortName(users.get(x.user_id)?.name), game: x.game, amount: Number(x.amount), mult: x.mult == null ? null : Number(x.mult), at: String(x.at) }));
+  const users = await getMany<{ name: string; email: string }>("users", [...new Set(r.rows.map((x) => x.user_id))]);
+  // Test accounts (engine check, staging) never appear in public lists.
+  return r.rows
+    .filter((x) => !users.get(x.user_id)?.email?.endsWith("@wealthora.test"))
+    .map((x) => ({ name: shortName(users.get(x.user_id)?.name), game: x.game, amount: Number(x.amount), mult: x.mult == null ? null : Number(x.mult), at: String(x.at) }));
 }
 
 // ---------- Weekly tournament ----------
