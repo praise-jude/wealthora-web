@@ -20,7 +20,7 @@ import { isDemoFixture, type FixtureRow, type SelectionRow } from "./betting.ts"
 import { fdSeason, FREE_LEAGUES, historyEnabled, PAID_NAMES, sameTeam } from "./freefeed.ts";
 import { sql } from "./sql.ts";
 import { fitGoals } from "../lib/builder.ts";
-import { backtest, blendGoals, fitLeague, marketChances, score1x2, expectedGoals, type LeagueModel, type PastMatch } from "../lib/ratings.ts";
+import { backtest, blendGoals, fitLeague, marketChances, score1x2, expectedGoals, restDays, teamConfidence, calibrate, type LeagueModel, type PastMatch } from "../lib/ratings.ts";
 
 export const VALUE_EDGE = 0.05;
 /** What the evidence allows: the model's share of the blend, and whether value picks are published. */
@@ -131,7 +131,9 @@ async function history(code: string, since: number): Promise<PastMatch[]> {
 export const leagueModel = (code: string, now = Date.now()): Promise<LeagueModel | null> =>
   ttl(`engine:model:${code}`, 30 * 60_000, async () => fitLeague(await history(code, now - 3 * 365 * DAY), now));
 
-const codeOf = (league: string) => MODEL_LEAGUES.find((l) => l.name === league || PAID_NAMES[l.fd]?.includes(league))?.fd ?? null;
+/** The football-data competition code for a league name shown in our fixtures (or null where the model doesn't cover it). */
+export const leagueCode = (league: string) => MODEL_LEAGUES.find((l) => l.name === league || PAID_NAMES[l.fd]?.includes(league))?.fd ?? null;
+const codeOf = leagueCode;
 
 /** Our name for a team in the model: the one clear best match by name (the feeds spell teams differently). */
 function teamIn(model: LeagueModel, name: string): string | null {
@@ -140,13 +142,28 @@ function teamIn(model: LeagueModel, name: string): string | null {
 }
 
 /** The model's expected goals for a fixture, or null when the league or a team isn't covered. */
-export async function modelGoals(league: string, home: string, away: string): Promise<{ lh: number; la: number } | null> {
+export async function modelGoals(league: string, home: string, away: string, kickoff?: number): Promise<{ lh: number; la: number } | null> {
   const code = codeOf(league);
   if (!code) return null;
   const m = await leagueModel(code).catch(() => null);
   if (!m) return null;
   const h = teamIn(m, home), a = teamIn(m, away);
-  return h && a && h !== a ? expectedGoals(m, h, a) : null;
+  if (!h || !a || h === a) return null;
+  // Rest days come from the model's last-played dates, so a side on a short turnaround is marked as tired.
+  const rest = kickoff ? restDays(m, h, a, kickoff) : null;
+  return expectedGoals(m, h, a, rest);
+}
+
+/** How much we trust the model's ratings for a fixture (0–1), and each side's rest days. For the confidence badge. */
+export async function modelConfidence(league: string, home: string, away: string, kickoff: number): Promise<{ confidence: number; rest: { home: number | null; away: number | null }; games: number } | null> {
+  const code = codeOf(league);
+  if (!code) return null;
+  const m = await leagueModel(code).catch(() => null);
+  if (!m) return null;
+  const h = teamIn(m, home), a = teamIn(m, away);
+  if (!h || !a || h === a) return null;
+  const hr = m.teams.get(h)!, ar = m.teams.get(a)!;
+  return { confidence: teamConfidence(m, h, a), rest: restDays(m, h, a, kickoff), games: Math.min(hr.games, ar.games) };
 }
 
 export type EnginePrediction = {
@@ -257,12 +274,30 @@ export async function engineRecord(days = 90, now = Date.now()) {
     a.n++; a.logLoss += s.logLoss; a.brier += s.brier; a.hits += Number(s.hit);
   };
   let vPicks = 0, vWon = 0, vProfit = 0;
+  // Per-market grading and calibration of what we publish (the blend), plus a per-league result record.
+  const perMarket: Record<string, { n: number; won: number; logLoss: number; brier: number; pairs: { p: number; won: boolean }[] }> = {};
+  const perLeague: Record<string, { n: number; hits: number; logLoss: number }> = {};
+  const grade = (key: string, p: number | null, won: boolean) => {
+    if (p == null || p <= 0 || p >= 1) return;
+    const g = (perMarket[key] ??= { n: 0, won: 0, logLoss: 0, brier: 0, pairs: [] });
+    g.n++; g.pairs.push({ p, won }); if (won) g.won++;
+    g.logLoss += -Math.log(Math.max(1e-6, won ? p : 1 - p));
+    g.brier += (p - Number(won)) ** 2;
+  };
   for (const r of rows) {
     const res = r.result as "home" | "draw" | "away";
     const tri = (h: number, d: number, a: number) => { const t = h + d + a; return { home: h / t, draw: d / t, away: a / t }; };
     add(market, tri(r.m_home, r.m_draw, r.m_away), res);
     add(blend, tri(r.b_home, r.b_draw, r.b_away), res);
     if (r.mo_home != null && r.mo_draw != null && r.mo_away != null) add(model, tri(r.mo_home, r.mo_draw, r.mo_away), res);
+    const bt = tri(r.b_home, r.b_draw, r.b_away);
+    grade("1x2:home", bt.home, res === "home");
+    grade("1x2:draw", bt.draw, res === "draw");
+    grade("1x2:away", bt.away, res === "away");
+    if (r.b_over != null) grade("ou25:over", r.b_over / 1000, r.hg != null && r.ag != null ? r.hg + r.ag > 2 : false);
+    const lg = (perLeague[r.league] ??= { n: 0, hits: 0, logLoss: 0 });
+    lg.n++; lg.hits += Number(bt[res] === Math.max(bt.home, bt.draw, bt.away));
+    lg.logLoss += -Math.log(Math.max(1e-6, bt[res]));
     if (r.value && r.value_odds && r.hg != null && r.ag != null) {
       const won = r.value === "over" ? r.hg + r.ag > 2 : r.value === "under" ? r.hg + r.ag < 3 : r.value === res;
       vPicks++; if (won) vWon++;
@@ -270,7 +305,21 @@ export async function engineRecord(days = 90, now = Date.now()) {
     }
   }
   const out = (a: ReturnType<typeof acc>) => (a.n ? { matches: a.n, logLoss: a.logLoss / a.n, brier: a.brier / a.n, hitRate: a.hits / a.n } : null);
-  return { days, matches: rows.length, market: out(market), model: out(model), blend: out(blend), value: { picks: vPicks, won: vWon, profitUnits: vProfit, roi: vPicks ? vProfit / vPicks : null } };
+  const markets = Object.entries(perMarket)
+    .map(([key, g]) => ({ key, matches: g.n, hitRate: g.n ? g.won / g.n : null, logLoss: g.n ? g.logLoss / g.n : null, brier: g.n ? g.brier / g.n : null, calibration: calibrate(g.pairs) }))
+    .sort((a, b) => b.matches - a.matches);
+  // Calibration of the published result chances overall (the three outcomes pooled as separate binary calls).
+  const pooled = markets.filter((m) => m.key.startsWith("1x2:")).flatMap((m) => perMarket[m.key]?.pairs ?? []);
+  return {
+    days, matches: rows.length, market: out(market), model: out(model), blend: out(blend),
+    value: { picks: vPicks, won: vWon, profitUnits: vProfit, roi: vPicks ? vProfit / vPicks : null },
+    markets,
+    calibration: calibrate(pooled),
+    leagues: Object.entries(perLeague)
+      .map(([name, g]) => ({ name, matches: g.n, hitRate: g.n ? g.hits / g.n : null, logLoss: g.n ? g.logLoss / g.n : null }))
+      .filter((l) => l.matches >= 20)
+      .sort((a, b) => b.matches - a.matches),
+  };
 }
 
 /**
@@ -308,6 +357,28 @@ export async function tuneEngine(now = Date.now(), force = false): Promise<Tunin
   if (await get("settings", "engineTune")) await update("settings", "engineTune", { value: v.slice(0, 500), updated_at: nowIso() });
   else await create("settings", "engineTune", { value: v.slice(0, 500), updated_by: null, updated_at: nowIso() });
   return t;
+}
+
+/**
+ * Matches where our model clearly disagrees with the bookmakers on the result: the biggest gap in chance between the two, soonest
+ * first. These are the only places the model could add anything, so they are what an admin should look at — and the only ones where
+ * the model's share of the blend can move a published chance much. `minGap` is the smallest gap in percentage points to include.
+ */
+export async function engineDisagreements(minGap = 8, limit = 20, now = Date.now()) {
+  const rows = (await listAll<PredRow>("engine_preds", [Q.gt("starts_at", new Date(now).toISOString()), Q.asc("starts_at"), Q.limit(400)])).filter(
+    (r) => r.mo_home != null && r.mo_draw != null && r.mo_away != null,
+  );
+  return rows
+    .map((r) => {
+      const tri = (h: number, d: number, a: number) => { const t = h + d + a; return { home: h / t, draw: d / t, away: a / t }; };
+      const m = tri(r.m_home, r.m_draw, r.m_away), o = tri(r.mo_home!, r.mo_draw!, r.mo_away!);
+      const gap = { home: (o.home - m.home) * 100, draw: (o.draw - m.draw) * 100, away: (o.away - m.away) * 100 };
+      const side = (["home", "draw", "away"] as const).reduce((b, k) => (Math.abs(gap[k]) > Math.abs(gap[b]) ? k : b), "home");
+      return { id: r.$id, league: r.league, home: r.home, away: r.away, starts_at: r.starts_at, side, gapPoints: gap[side], model: o, market: m };
+    })
+    .filter((x) => Math.abs(x.gapPoints) >= minGap)
+    .sort((a, b) => Math.abs(b.gapPoints) - Math.abs(a.gapPoints))
+    .slice(0, limit);
 }
 
 /** Upcoming stored predictions (for the API), soonest first. */

@@ -60,6 +60,7 @@ export const userNav: NavItem[] = [
   { slug: "vip", label: "VIP Club", icon: <FaCrown /> },
   { slug: "tipsters", label: "Tipsters", icon: <FaUserGroup /> },
   { slug: "stats", label: "My stats", icon: <FaChartLine /> },
+  { slug: "predictions", label: "My predictions", icon: <FaListCheck /> },
   { slug: "wallet", label: "Wallet", icon: <FaWallet /> },
   { slug: "savings", label: "Win & Save", icon: <FaPiggyBank /> },
   { slug: "bills", label: "Airtime & Bills", icon: <FaMobileScreen /> },

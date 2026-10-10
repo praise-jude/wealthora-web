@@ -468,6 +468,14 @@ export const tables: Record<string, TableDef> = {
       s("value", 10), i("value_odds"), i("value_edge"), s("result", 10), i("hg"), i("ag"), d("graded_at"), d("updated_at", true)],
     indexes: [k("starts_at"), k("result")],
   },
+  // A member's own prediction slip (see picks.ts): they save the picks they agree with, free, and see how they did. One row per
+  // member per fixture (row id = pk + user id + fixture id), so a pick can be changed until kick-off but never duplicated.
+  // picks = JSON [{ market, outcome, label, chance }]; result: pending | won | lost | void (settled from the match result).
+  user_picks: {
+    columns: [s("user_id", 40, true), s("fixture_id", 40, true), s("match", 210, true), s("league", 100, true), d("starts_at", true),
+      t("picks", true), s("result", 10, true), i("right"), i("total"), s("score", 20), d("created_at", true), d("updated_at", true), d("settled_at")],
+    indexes: [k("user_id"), k("starts_at"), k("result")],
+  },
   // Email confirmation links. Row id = SHA-256 of the link token (the token itself is never stored).
   email_checks: { columns: [s("user_id", 40, true), d("expires_at", true), d("created_at", true)], indexes: [k("user_id"), k("expires_at")] },
   login_challenges: { columns: [s("user_id", 40, true), d("expires_at", true), i("attempts"), s("ip", 64)], indexes: [k("expires_at")] },

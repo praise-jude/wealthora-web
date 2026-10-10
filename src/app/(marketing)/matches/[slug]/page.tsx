@@ -4,12 +4,16 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { ButtonLink } from "@/components/ui/Button";
 import { formatOdds } from "@/lib/betting";
 import { site } from "@/lib/site";
-import { matchPath, publicMatch } from "@/server/matchpages";
+import { matchPath, matchPreview, publicMatch } from "@/server/matchpages";
+import { confidenceNote, pickOptions } from "@/server/preview";
+import { SavePicks } from "@/components/landing/SavePicks";
+import { pickFor } from "@/server/picks";
 import { MatchAsk } from "@/components/landing/MatchAsk";
 import { AdSlot } from "@/components/AdSlot";
 import { LivePlayer } from "@/components/landing/LivePlayer";
 import { getSettings } from "@/server/settings";
 import { clockNow } from "@/lib/virtual";
+import { getCurrentUser } from "@/server/auth";
 import { aiOff } from "@/server/gamecontrols";
 
 export const dynamic = "force-dynamic";
@@ -48,6 +52,13 @@ export default async function MatchPage({ params }: PageProps<"/matches/[slug]">
   const r = await publicMatch(idOf(slug));
   if (!r) notFound();
   const { match: m, chances: c, odds } = r;
+  // The written preview: the same chances in sentences, with a confidence badge from how much history the ratings rest on.
+  const preview = await matchPreview(m.id);
+  // Signed-in members can also keep their own picks here (null for visitors, who just see the chances).
+  const me = await getCurrentUser();
+  const saved = me ? await pickFor(me.id, m.id) : null;
+  // One clock reading for the whole render (never Date.now() inline: that makes the render impure).
+  const now = clockNow();
   // One address per match: an old or mistyped name part redirects to the right one.
   if (`/matches/${slug}` !== matchPath(m)) permanentRedirect(matchPath(m));
   const pick = c ? (c.home >= c.away && c.home >= c.draw ? `${m.home} to win` : c.away >= c.draw ? `${m.away} to win` : "Draw") : null;
@@ -101,6 +112,22 @@ export default async function MatchPage({ params }: PageProps<"/matches/[slug]">
                 goals.
               </p>
             )}
+            {preview && (
+              <p className="m-0 flex flex-wrap items-center gap-2 text-xs text-muted">
+                <span
+                  className={`rounded-full border px-2 py-0.5 font-semibold ${
+                    preview.facts.confidenceLabel === "high"
+                      ? "border-success text-success"
+                      : preview.facts.confidenceLabel === "medium"
+                        ? "border-orange text-orange"
+                        : "border-line text-muted"
+                  }`}
+                >
+                  {preview.facts.confidenceLabel === "high" ? "Good data" : preview.facts.confidenceLabel === "medium" ? "Some data" : "Thin data"}
+                </span>
+                {confidenceNote(preview.facts.confidenceLabel)}
+              </p>
+            )}
             <div className="grid gap-3 sm:grid-cols-3">
               <Bar label={`${m.home} win`} p={c.home} />
               <Bar label="Draw" p={c.draw} />
@@ -110,9 +137,27 @@ export default async function MatchPage({ params }: PageProps<"/matches/[slug]">
               <Bar label="Over 2.5 goals" p={c.over25} />
               <Bar label="Both teams to score" p={c.btts} />
             </div>
+            {preview && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Bar label="Over 1.5 goals" p={preview.facts.totals.over15} />
+                <Bar label="Over 3.5 goals" p={preview.facts.totals.over35} />
+                <Bar label={`${m.home} to score`} p={preview.facts.teamTotals.homeOver05} />
+                <Bar label={`${m.away} to score`} p={preview.facts.teamTotals.awayOver05} />
+              </div>
+            )}
             <p className="m-0 text-sm text-body">
               Most likely scores: <strong>{c.likely.join(" · ")}</strong>
             </p>
+            {preview && (
+              <div className="flex flex-col gap-2 rounded-lg border border-line bg-field p-4">
+                <strong className="text-sm">Our read on this match</strong>
+                {preview.paragraphs.map((line) => (
+                  <p key={line} className="m-0 text-sm text-body">
+                    {line}
+                  </p>
+                ))}
+              </div>
+            )}
             {r.engine?.value && (
               <p className="m-0 rounded-lg border border-orange bg-orange-tint px-3 py-2 text-sm text-body">
                 <strong>Model pick:</strong>{" "}
@@ -129,6 +174,15 @@ export default async function MatchPage({ params }: PageProps<"/matches/[slug]">
           </div>
         ) : (
           <p className="m-0 rounded-2xl border border-line bg-card p-6 text-body">The prediction for this match appears once its odds are available.</p>
+        )}
+
+        {preview && me && (
+          <SavePicks
+            fixtureId={m.id}
+            options={pickOptions(preview.facts, m.home, m.away)}
+            mine={(saved?.picks ?? []).map((k) => `${k.market}:${k.outcome}`)}
+            locked={Date.parse(m.startsAt) <= now || m.status === "settled"}
+          />
         )}
 
         {c && !(await aiOff("assistant")) && <MatchAsk fixtureId={m.id} home={m.home} away={m.away} />}

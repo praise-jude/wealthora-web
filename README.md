@@ -43,6 +43,7 @@ The seed and reset scripts refuse to run against a live database, and `@wealthor
 | `npm run db:reset -- --yes` | **Deletes all Wealthora tables**, recreates them and reseeds. Add `--empty` to skip demo data (do this before going live) |
 | `ADMIN_PASSWORD=… npm run create-admin -- email "Name" [role]` | Create or promote an admin. Use this in production instead of demo data |
 | `npm run lint` · `typecheck` · `check` | ESLint · TypeScript · both + build (CI) |
+| `npm run check:ratings` | Check the prediction model's maths (markets, calibration, backtest) with no database |
 
 ## What the backend does
 
@@ -146,6 +147,41 @@ The seed and reset scripts refuse to run against a live database, and `@wealthor
   Virtual stakes count towards members' daily stake and weekly loss limits and appear in the profit report.
 - **Languages** (`src/lib/i18n`): the public pages in English, Pidgin, Yoruba, Hausa and Igbo, chosen in the header. Non-English text was
   machine-drafted; have fluent speakers check it.
+
+## The prediction engine (AI predictions)
+
+`src/lib/ratings.ts` (the maths), `src/server/engine.ts` (history, recording and grading), `src/server/preview.ts` (the write-up).
+
+- **The model**: each team has an attack and a defence rating, fitted by Maher's iterative method on 4 seasons of results, time-weighted
+  (240-day half-life) and shrunk towards a starting value so a team with few games isn't over-read. Scores then follow two Poisson
+  distributions with the Dixon-Coles correction, and every market's chance comes from that one score grid.
+- **Team-specific terms** (on top of the long-run ratings): each team's **own home advantage** (how much better it is at home than away,
+  normalised so the league's scoring rates stay the league's), **recent form** over its last 6 games against what the rating expected, and
+  **fixture congestion** (a side on fewer than 6 days' rest loses a little sharpness). Form and home advantage are clamped so a hot streak
+  or a small sample can never outweigh the long run.
+- **Blending with the market**: the bookmakers' prices are turned into expected goals with the margin removed by Shin's method, and blended
+  log-linearly with the model's. **The model's share and whether value picks are published are decided by the evidence** (`tuneEngine`): tested
+  on 3,353 matches with real odds, the results-only model was less accurate than the bookmakers and its value picks lost money in every league,
+  so both start at zero / off. Each week the tuner re-checks on the live record and only gives the model weight, or switches value picks on, when
+  it has earned it. An admin can override either in Admin → Developer API.
+- **Every market from one grid**: `fullMarkets` gives the result, double chance, draw no bet, both teams to score, the 1.5 / 2.5 / 3.5 goals
+  lines, each side's team total, clean sheets, win to nil and the likeliest correct scores — all consistent with each other because they come
+  from the same score grid, not separate guesses.
+- **Confidence, honestly**: `teamConfidence` says how much history a rating rests on, shown as a *Good data / Some data / Thin data* badge on
+  match pages, so a promoted side with a handful of games is never presented as a firm call.
+- **Written previews** (`src/server/preview.ts`): a short read on each match built only from the model's own numbers, with no AI call, so it
+  works even with the AI switched off. It always names each chance and ends "a prediction, not a promise"; it never claims form, injuries or news.
+- **My predictions** (`src/server/picks.ts`, `/dashboard/predictions`): a signed-in member saves the outcomes they agree with on a match page —
+  free, no money, no bet — until kick-off, and they are settled from the final score into a personal record with a current and best run. Misses
+  are shown as plainly as hits.
+- **Per-market accuracy and calibration** (Admin → Developer API): every market is graded on its own (hit rate, log loss, Brier), so a good result
+  average cannot hide a weak goals market. `calibrate` buckets the forecasts by probability and compares them with how often the outcome really
+  happened, reporting the **worst** band, so an over-confident model cannot hide inside a good average. The card also shows accuracy per league and
+  **where our model disagrees with the bookmakers** — the only matches where the model's share of the blend can move a published chance.
+- **API** (`GET /api/v1/predictions`): `markets=1` adds the wider set, `minEdge=0.05` returns only matches with a value candidate of at least that
+  edge, and `league=` filters by league name.
+- `npm run check:ratings` runs the maths checks with no database: fitting, clamps, every market's consistency, calibration behaviour, the
+  walk-forward backtest and the preview text (including that it never promises a result).
 
 ## Sports data feed (automatic fixtures, odds and results)
 

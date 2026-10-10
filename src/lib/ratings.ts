@@ -12,14 +12,37 @@
  * Plain TypeScript, no imports: runs on the server, in scripts and in tests.
  */
 export type PastMatch = { home: string; away: string; hg: number; ag: number; at: number };
-export type TeamRating = { att: number; def: number; games: number };
-export type LeagueModel = { teams: Map<string, TeamRating>; cH: number; cA: number; fittedAt: number; matches: number };
+/**
+ * att / def: long-run attack and defence (normalised so the average team is 1). games: how many matches this rests on.
+ * hadv: this team's own home advantage (normalised so the average team is 1, so the league's cH / cA stay the scoring rates).
+ * form: short-run attack / defence versus the long-run expectation over the last FORM_MATCHES games (1 = as expected).
+ * last: when this team last played, for the fixture-congestion term.
+ */
+export type TeamRating = { att: number; def: number; games: number; hadv: number; form: { att: number; def: number }; last: number };
+export type LeagueModel = { teams: Map<string, TeamRating>; cH: number; cA: number; ha: number; fittedAt: number; matches: number };
 
 export const HALF_LIFE_DAYS = 240;
 const PRIOR_GAMES = 4;
 const NEWCOMER = { att: 0.85, def: 1.15 };
 const RHO = -0.07;
 const DAY = 86_400_000;
+
+/** Short-run form: how many recent games to compare against the long-run expectation. */
+export const FORM_MATCHES = 6;
+const FORM_MIN_MATCHES = 3;
+/** Form is clamped so a hot streak can never dominate the long-run rating. */
+const FORM_CLAMP = [0.82, 1.22] as const;
+/** Home advantage is clamped per team for the same reason. */
+const HADV_CLAMP = [0.77, 1.3] as const;
+/**
+ * Fixture congestion: a team with fewer rest days than this is tired. Congestion is only applied when the caller passes
+ * the actual rest days (see `restDays`), so it never changes a plain model-only backtest.
+ */
+export const RESTED_DAYS = 6;
+/** A rating rests on this many games before it is fully trusted (for the confidence badge and uncertainty). */
+export const CONFIDENCE_GAMES = 12;
+
+const clamp = (x: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, x));
 
 /** Fit a league's ratings from matches played before `asOf`. Null with too little data. */
 export type FitOptions = { halfLifeDays?: number; priorGames?: number; newcomer?: { att: number; def: number } };
@@ -64,14 +87,99 @@ export function fitLeague(all: PastMatch[], asOf: number, opt: FitOptions = {}):
   }
   const games = new Map<string, number>();
   for (const m of ms) for (const t of [m.home, m.away]) games.set(t, (games.get(t) ?? 0) + 1);
-  return { teams: new Map(names.map((t) => [t, { att: att.get(t)!, def: def.get(t)!, games: games.get(t)! }])), cH, cA, fittedAt: asOf, matches: ms.length };
+  // Per-team home advantage: how much better a team is at home than away, as a ratio of its expected goals, normalised so the
+  // average team is 1 (the league's overall home edge is already in cH / cA, so this only adds each team's own difference).
+  const hSum = new Map<string, number>(), hW = new Map<string, number>(), aSum = new Map<string, number>(), aW = new Map<string, number>();
+  ms.forEach((m, i) => {
+    const homeExp = cH * att.get(m.home)! * def.get(m.away)!, awayExp = cA * att.get(m.away)! * def.get(m.home)!;
+    const wi = Math.min(w[i]!, 1);
+    hSum.set(m.home, (hSum.get(m.home) ?? 0) + wi * (m.hg / homeExp));
+    hW.set(m.home, (hW.get(m.home) ?? 0) + wi);
+    aSum.set(m.home, (aSum.get(m.home) ?? 0) + wi * (m.ag / awayExp));
+    aW.set(m.home, (aW.get(m.home) ?? 0) + wi);
+    hSum.set(m.away, (hSum.get(m.away) ?? 0) + wi * (m.ag / awayExp));
+    hW.set(m.away, (hW.get(m.away) ?? 0) + wi);
+    aSum.set(m.away, (aSum.get(m.away) ?? 0) + wi * (m.hg / homeExp));
+    aW.set(m.away, (aW.get(m.away) ?? 0) + wi);
+  });
+  // A team needs games both home and away before its own home advantage means anything; otherwise shrink to the league average.
+  const MIN_SPLIT_GAMES = 6;
+  const raw = new Map(names.map((t) => {
+    const hg = hW.get(t) ?? 0, ag = aW.get(t) ?? 0;
+    const ratio = hg >= MIN_SPLIT_GAMES && ag >= MIN_SPLIT_GAMES ? ((hSum.get(t) ?? 0) / hg) / Math.max(1e-6, (aSum.get(t) ?? 0) / ag) : 1;
+    return [t, clamp(ratio, HADV_CLAMP)] as const;
+  }));
+  const haMean = names.reduce((s, t) => s + raw.get(t)!, 0) / names.length || 1;
+  const hadv = new Map(names.map((t) => [t, clamp(raw.get(t)! / haMean, HADV_CLAMP)] as const));
+  // Short-run form: actual goals for and against over the last FORM_MATCHES games versus what the long-run rating expected.
+  const lastOf = new Map<string, PastMatch[]>();
+  for (const m of ms) {
+    for (const t of [m.home, m.away]) (lastOf.get(t) ?? lastOf.set(t, []).get(t)!).push(m);
+  }
+  const form = new Map<string, { att: number; def: number }>();
+  for (const t of names) {
+    const recent = (lastOf.get(t) ?? []).slice(-FORM_MATCHES);
+    if (recent.length < FORM_MIN_MATCHES) { form.set(t, { att: 1, def: 1 }); continue; }
+    let gf = 0, gExp = 0, ga = 0, gaExp = 0;
+    for (const m of recent) {
+      const home = m.home === t;
+      gf += home ? m.hg : m.ag;
+      ga += home ? m.ag : m.hg;
+      const opp = home ? m.away : m.home;
+      gExp += home ? cH * att.get(t)! * def.get(opp)! : cA * att.get(t)! * def.get(opp)!;
+      gaExp += home ? cA * att.get(opp)! * def.get(t)! : cH * att.get(opp)! * def.get(t)!;
+    }
+    form.set(t, { att: clamp(gf / Math.max(1e-6, gExp), FORM_CLAMP), def: clamp(ga / Math.max(1e-6, gaExp), FORM_CLAMP) });
+  }
+  const last = new Map<string, number>();
+  for (const m of ms) { last.set(m.home, Math.max(last.get(m.home) ?? 0, m.at)); last.set(m.away, Math.max(last.get(m.away) ?? 0, m.at)); }
+  return {
+    teams: new Map(names.map((t) => [t, { att: att.get(t)!, def: def.get(t)!, games: games.get(t)!, hadv: hadv.get(t)!, form: form.get(t)!, last: last.get(t) ?? asOf }])),
+    cH, cA, ha: haMean, fittedAt: asOf, matches: ms.length,
+  };
 }
 
-/** Expected goals for a match between two rated teams (unknown team: null). */
-export function expectedGoals(model: LeagueModel, home: string, away: string): { lh: number; la: number } | null {
+/**
+ * Expected goals for a match between two rated teams (unknown team: null).
+ *
+ * On top of the long-run attack / defence ratings this applies, in order:
+ *  - each team's own home advantage (`hadv`, normalised so the average team is 1);
+ *  - short-run form (clamped, so a streak cannot outweigh the long run);
+ *  - fixture congestion: a team on fewer rest days than `RESTED_DAYS` loses a little sharpness. Rest days come from the caller
+ *    (the model only knows when a team last played), so a plain model-only backtest is unchanged unless it passes them.
+ */
+export function expectedGoals(
+  model: LeagueModel,
+  home: string,
+  away: string,
+  rest?: { home: number | null; away: number | null } | null,
+): { lh: number; la: number } | null {
   const h = model.teams.get(home), a = model.teams.get(away);
   if (!h || !a) return null;
-  return { lh: model.cH * h.att * a.def, la: model.cA * a.att * h.def };
+  const tired = (d: number | null | undefined) => (d == null ? 1 : d >= RESTED_DAYS ? 1 : d <= 2 ? 0.94 : d <= 4 ? 0.97 : 0.99);
+  const homeForm = (h.form?.att ?? 1) * (a.form?.def ?? 1);
+  const awayForm = (a.form?.att ?? 1) * (h.form?.def ?? 1);
+  const lh = model.cH * h.att * a.def * (h.hadv ?? 1) * homeForm * tired(rest?.home);
+  const la = model.cA * a.att * h.def * (a.hadv ?? 1) * awayForm * tired(rest?.away);
+  return { lh: Math.max(0.05, lh), la: Math.max(0.05, la) };
+}
+
+/**
+ * How much we trust a team's rating (0–1): it rises with the number of games it rests on. Used for the confidence badge, so a
+ * promoted side with a handful of games is never shown as a firm call.
+ */
+export function teamConfidence(model: LeagueModel, home: string, away: string): number {
+  const h = model.teams.get(home), a = model.teams.get(away);
+  if (!h || !a) return 0;
+  const few = Math.min(h.games, a.games);
+  return Math.min(1, few / CONFIDENCE_GAMES);
+}
+
+/** Rest days for each side before a kick-off, from the model's last-played dates (null when unknown). */
+export function restDays(model: LeagueModel, home: string, away: string, kickoff: number): { home: number | null; away: number | null } {
+  const h = model.teams.get(home), a = model.teams.get(away);
+  const days = (last: number | undefined) => (last == null || !Number.isFinite(last) ? null : Math.max(0, Math.round((kickoff - last) / DAY)));
+  return { home: days(h?.last), away: days(a?.last) };
 }
 
 const pois = (k: number, l: number) => { let p = Math.exp(-l); for (let i = 1; i <= k; i++) p *= l / i; return p; };
@@ -140,4 +248,98 @@ export function backtest(all: PastMatch[], from: number, opt: FitOptions = {}) {
     matches: sums.n, logLoss: sums.ll / n, brier: sums.br / n, hitRate: sums.hit / n,
     baseLogLoss: sums.baseLl / n, baseBrier: sums.baseBr / n, baseHitRate: sums.baseHit / n, over25LogLoss: sums.overLl / n,
   };
+}
+
+// ---------- wider markets ----------
+
+/**
+ * Chances of the fuller set of football markets from expected goals: the result and double chance, both-teams-to-score, and the
+ * goals lines we price (1.5 / 2.5 / 3.5), plus each side's team total over 0.5 / 1.5, and the likeliest correct scores.
+ *
+ * Everything comes from the same Dixon-Coles score grid as `marketChances`, so these are internally consistent with the result
+ * chances rather than a separate guess. Draw-no-bet and double-chance chances are renormalised over the outcomes that can still win.
+ */
+export function fullMarkets(g: { lh: number; la: number }, rho = RHO) {
+  const grid: number[][] = [];
+  let total = 0;
+  for (let i = 0; i <= 10; i++) {
+    grid.push([]);
+    for (let j = 0; j <= 10; j++) {
+      let p = pois(i, g.lh) * pois(j, g.la);
+      if (i === 0 && j === 0) p *= 1 - g.lh * g.la * rho;
+      else if (i === 0 && j === 1) p *= 1 + g.lh * rho;
+      else if (i === 1 && j === 0) p *= 1 + g.la * rho;
+      else if (i === 1 && j === 1) p *= 1 - rho;
+      grid[i]!.push(p);
+      total += p;
+    }
+  }
+  const at = (i: number, j: number) => grid[i]![j]! / total;
+  let home = 0, draw = 0, away = 0, bttsYes = 0;
+  let over15 = 0, over25 = 0, over35 = 0;
+  let homeOver05 = 0, homeOver15 = 0, awayOver05 = 0, awayOver15 = 0;
+  let cleanSheetHome = 0, cleanSheetAway = 0, wtnHome = 0, wtnAway = 0;
+  const scores: [string, number][] = [];
+  for (let i = 0; i <= 10; i++)
+    for (let j = 0; j <= 10; j++) {
+      const p = at(i, j);
+      if (i > j) home += p;
+      else if (i === j) draw += p;
+      else away += p;
+      if (i > 0 && j > 0) bttsYes += p;
+      if (i + j > 1.5) over15 += p;
+      if (i + j > 2.5) over25 += p;
+      if (i + j > 3.5) over35 += p;
+      if (i > 0.5) homeOver05 += p;
+      if (i > 1.5) homeOver15 += p;
+      if (j > 0.5) awayOver05 += p;
+      if (j > 1.5) awayOver15 += p;
+      if (j === 0) cleanSheetHome += p;
+      if (i === 0) cleanSheetAway += p;
+      if (i > j && j === 0) wtnHome += p;
+      if (j > i && i === 0) wtnAway += p;
+      scores.push([`${i}-${j}`, p]);
+    }
+  // Double chance is simply the sum of its two outcomes: they are mutually exclusive, and the third outcome is just excluded, so no
+  // renormalising is needed (and the three of them legitimately sum to 2, each outcome appearing twice). Draw no bet DOES return the
+  // stake on a draw, so its chances are renormalised over the two outcomes that can still win.
+  const dc = { "1x": home + draw, "12": home + away, "x2": draw + away };
+  const dnbS = home + away;
+  const dnb = dnbS > 0 ? { home: home / dnbS, away: away / dnbS } : { home: 0.5, away: 0.5 };
+  return {
+    result: { home, draw, away },
+    doubleChance: dc,
+    drawNoBet: dnb,
+    btts: { yes: bttsYes, no: 1 - bttsYes },
+    totals: { over15, under15: 1 - over15, over25, under25: 1 - over25, over35, under35: 1 - over35 },
+    teamTotals: { homeOver05, homeOver15, awayOver05, awayOver15 },
+    cleanSheet: { home: cleanSheetHome, away: cleanSheetAway },
+    winToNil: { home: wtnHome, away: wtnAway },
+    correctScore: scores.sort((a, b) => b[1] - a[1]).slice(0, 6).map(([score, p]) => ({ score, chance: p })),
+  };
+}
+
+// ---------- calibration ----------
+
+export type CalibrationBin = { from: number; to: number; picks: number; expected: number; actual: number };
+export type Calibration = { bins: CalibrationBin[]; maxGap: number; samples: number; brier: number };
+
+/**
+ * Reliability of the published chances: put the forecasts in probability buckets and compare the average forecast with how often
+ * the outcome really happened. A well-calibrated model sits near the diagonal; `maxGap` is the worst bucket, which is what we show
+ * so an over-confident model cannot hide inside a good average. `samples` must be read before trusting the rest.
+ */
+export function calibrate(pairs: { p: number; won: boolean }[], bins = 5): Calibration {
+  const filled: { p: number; won: boolean }[] = pairs.filter((x) => Number.isFinite(x.p) && x.p > 0 && x.p < 1);
+  const brier = filled.length ? filled.reduce((s, x) => s + (x.p - Number(x.won)) ** 2, 0) / filled.length : 0;
+  const out: CalibrationBin[] = [];
+  for (let b = 0; b < bins; b++) {
+    const lo = b / bins, hi = (b + 1) / bins;
+    const inBin = filled.filter((x) => (b === bins - 1 ? x.p >= lo && x.p <= hi : x.p >= lo && x.p < hi));
+    const expected = inBin.reduce((s, x) => s + x.p, 0);
+    const actual = inBin.reduce((s, x) => s + Number(x.won), 0);
+    out.push({ from: lo, to: hi, picks: inBin.length, expected: inBin.length ? expected / inBin.length : 0, actual: inBin.length ? actual / inBin.length : 0 });
+  }
+  const withPicks = out.filter((x) => x.picks > 0);
+  return { bins: out, maxGap: withPicks.length ? Math.max(...withPicks.map((x) => Math.abs(x.expected - x.actual))) : 0, samples: filled.length, brier };
 }

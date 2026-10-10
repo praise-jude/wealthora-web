@@ -7,7 +7,15 @@
  */
 import { get, listAll, Q, type Row } from "./appwrite.ts";
 import { isDemoFixture, type FixtureRow, type SelectionRow } from "./betting.ts";
-import { engineTuning, modelGoals, predict, type EnginePrediction } from "./engine.ts";
+import { engineTuning, leagueCode, leagueModel, modelGoals, predict, type EnginePrediction } from "./engine.ts";
+import type { LeagueModel } from "../lib/ratings.ts";
+import { previewFacts, writePreview, type PreviewFacts } from "./preview.ts";
+
+/** The fitted ratings for a league name (or null where we don't cover it), for the confidence badge and rest days. */
+const leagueModelOf = (league: string): Promise<LeagueModel | null> => {
+  const code = leagueCode(league);
+  return code ? leagueModel(code).catch(() => null) : Promise.resolve(null);
+};
 
 export type PublicMatch = {
   id: string; slug: string; league: string; home: string; away: string; startsAt: string; status: string;
@@ -53,6 +61,25 @@ export async function publicMatches(now = Date.now(), daysBack = 1, daysAhead = 
 export type MatchChances = { home: number; draw: number; away: number; over25: number; btts: number; xgHome: number; xgAway: number; likely: string[] };
 export type MatchEngine = { market: { home: number; draw: number; away: number; over25: number } | null; model: { home: number; draw: number; away: number; over25: number; xgHome: number; xgAway: number } | null; value: EnginePrediction["value"] };
 
+/** The written preview and confidence for a match, for the match page and the API. */
+export type MatchPreview = { facts: PreviewFacts; paragraphs: string[] };
+
+export async function matchPreview(id: string): Promise<MatchPreview | null> {
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) return null;
+  const f = await get<FixtureRow>("fixtures", id);
+  if (!f || !shown(f)) return null;
+  const sels = await listAll<SelectionRow>("selections", [Q.equal("fixture_id", id), Q.limit(500)]);
+  const odds: Record<string, number> = {};
+  for (const s of sels) if (s.odds > 100) odds[`${s.market}:${s.outcome}`] = s.odds;
+  const p = predict(odds, null, { weight: 0, value: false });
+  if (!p) return null;
+  // The model's ratings (where it covers the league) only add the confidence badge and rest days; the chances come from the prices.
+  const league = await leagueModelOf(f.league).catch(() => null);
+  const kickoff = Date.parse(f.starts_at);
+  const facts = previewFacts({ lh: p.goals.lh, la: p.goals.la }, league, f.home, f.away, kickoff);
+  return { facts, paragraphs: writePreview(facts, f.home, f.away) };
+}
+
 export async function publicMatch(id: string): Promise<{ match: PublicMatch; chances: MatchChances | null; odds: Record<string, number>; engine: MatchEngine | null } | null> {
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) return null;
   const f = await get<FixtureRow>("fixtures", id);
@@ -61,7 +88,7 @@ export async function publicMatch(id: string): Promise<{ match: PublicMatch; cha
   const odds: Record<string, number> = {};
   for (const s of sels) if (s.odds > 100) odds[`${s.market}:${s.outcome}`] = s.odds;
   // The prediction engine: the bookmakers' view blended with our own team-strength model (where it covers the league).
-  const mg = await modelGoals(f.league, f.home, f.away).catch(() => null);
+  const mg = await modelGoals(f.league, f.home, f.away, Date.parse(f.starts_at)).catch(() => null);
   const p = predict(odds, mg, await engineTuning().catch(() => undefined));
   let chances: MatchChances | null = null, engine: MatchEngine | null = null;
   if (p) {
