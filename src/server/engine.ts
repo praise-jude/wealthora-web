@@ -1,0 +1,293 @@
+/**
+ * Wealthora prediction engine: our own team-strength model (lib/ratings.ts) blended with the bookmakers' prices.
+ *
+ *  - History: 3 seasons of results per league from football-data.org (free key), stored in match_history. Filled a few seasons
+ *    per run (their limit is 10 calls a minute), then each league's current season is refreshed once a day.
+ *  - Prediction: for a fixture with prices, the market's expected goals (margin removed) and the model's are blended
+ *    (ENGINE_WEIGHT = the model's share), and every market's chances come from the blend. Where the blend's chance times the
+ *    price is at least VALUE_EDGE above 1 and the model rates the outcome higher than the market, it is a "value" pick.
+ *  - Record: each upcoming fixture's prediction is stored (engine_preds) until kick-off and graded on the result, so the
+ *    accuracy of the market, the model and the blend, and the profit of value picks, are measured on real matches.
+ *
+ * Predictions, never guarantees. Plain TypeScript with explicit .ts imports so it also runs from Node scripts and tests.
+ */
+import { create, get, getMany, listAll, nowIso, Q, tableName, ttl, update } from "./appwrite.ts";
+import { isDemoFixture, type FixtureRow, type SelectionRow } from "./betting.ts";
+import { fdSeason, FREE_LEAGUES, historyEnabled, PAID_NAMES, sameTeam } from "./freefeed.ts";
+import { sql } from "./sql.ts";
+import { fitGoals } from "../lib/builder.ts";
+import { backtest, blendGoals, fitLeague, marketChances, score1x2, expectedGoals, type LeagueModel, type PastMatch } from "../lib/ratings.ts";
+
+export const ENGINE_WEIGHT = Number(process.env.ENGINE_WEIGHT) > 0 && Number(process.env.ENGINE_WEIGHT) < 1 ? Number(process.env.ENGINE_WEIGHT) : 0.3;
+export const VALUE_EDGE = 0.05;
+/** Leagues the model covers (cups like the Champions League mix leagues, so they use the market alone). */
+export const MODEL_LEAGUES = FREE_LEAGUES.filter((l) => l.fd !== "CL");
+const DAY = 86_400_000;
+const seasonOf = (t: number) => { const d = new Date(t); return d.getUTCMonth() >= 6 ? d.getUTCFullYear() : d.getUTCFullYear() - 1; };
+
+// ---------- history ----------
+type SyncState = { done: string[]; refreshed: Record<string, string>; error: string | null; at: string | null };
+async function syncState(): Promise<SyncState> {
+  const r = await get<{ value: string }>("settings", "engineSync");
+  try {
+    return { done: [], refreshed: {}, error: null, at: null, ...(r ? (JSON.parse(r.value) as SyncState) : {}) };
+  } catch {
+    return { done: [], refreshed: {}, error: null, at: null };
+  }
+}
+async function saveSync(s: SyncState) {
+  const value = JSON.stringify(s);
+  if (await get("settings", "engineSync")) await update("settings", "engineSync", { value, updated_at: nowIso() });
+  else await create("settings", "engineSync", { value, updated_by: null, updated_at: nowIso() });
+}
+
+async function storeSeason(code: string, season: number): Promise<number> {
+  const ms = (await fdSeason(code, season)).filter((m) => m.status === "FINISHED" && m.score.fullTime.home != null && m.score.fullTime.away != null);
+  for (let i = 0; i < ms.length; i += 200) {
+    const part = ms.slice(i, i + 200);
+    const vals: unknown[] = [];
+    const rows = part.map((m, j) => {
+      vals.push(`fd${m.id}`, code, season, m.homeTeam.name, m.awayTeam.name, m.score.fullTime.home, m.score.fullTime.away, m.utcDate);
+      const b = j * 8;
+      return `($${b + 1}, $${b + 2}, $${b + 3}, $${b + 4}, $${b + 5}, $${b + 6}, $${b + 7}, $${b + 8})`;
+    });
+    await sql(
+      `INSERT INTO ${tableName("match_history")} (id, comp, season, home, away, hg, ag, at) VALUES ${rows.join(", ")}
+       ON CONFLICT (id) DO UPDATE SET hg = EXCLUDED.hg, ag = EXCLUDED.ag, at = EXCLUDED.at`,
+      vals,
+    );
+  }
+  return ms.length;
+}
+
+/** Fill and refresh the match history: at most `maxCalls` football-data calls per run. Returns a short note. */
+export async function syncHistory(now = Date.now(), maxCalls = 3): Promise<string> {
+  if (!historyEnabled()) return "football-data.org key not set";
+  const st = await syncState();
+  const cur = seasonOf(now);
+  const today = new Date(now).toISOString().slice(0, 10);
+  const jobs: [string, number][] = [];
+  for (const l of MODEL_LEAGUES) for (const s of [cur - 2, cur - 1]) if (!st.done.includes(`${l.fd}:${s}`)) jobs.push([l.fd, s]);
+  for (const l of MODEL_LEAGUES) if (st.refreshed[l.fd] !== today) jobs.push([l.fd, cur]);
+  let calls = 0, stored = 0;
+  st.error = null;
+  for (const [code, season] of jobs) {
+    if (calls >= maxCalls) break;
+    calls++;
+    try {
+      stored += await storeSeason(code, season);
+      if (season === cur) st.refreshed[code] = today;
+      else st.done.push(`${code}:${season}`);
+    } catch (e) {
+      st.error = e instanceof Error ? e.message : String(e);
+      break;
+    }
+  }
+  st.at = new Date(now).toISOString();
+  await saveSync(st);
+  return calls ? `${stored} results stored (${calls} call${calls === 1 ? "" : "s"})` : "up to date";
+}
+
+// ---------- the model ----------
+async function history(code: string, since: number): Promise<PastMatch[]> {
+  const r = await sql<{ home: string; away: string; hg: number; ag: number; at: string | Date }>(
+    `SELECT home, away, hg, ag, at FROM ${tableName("match_history")} WHERE comp = $1 AND at > $2`,
+    [code, new Date(since).toISOString()],
+  );
+  return r.rows.map((m) => ({ home: m.home, away: m.away, hg: Number(m.hg), ag: Number(m.ag), at: new Date(m.at).getTime() }));
+}
+
+/** A league's fitted model (refitted at most every 30 minutes). */
+export const leagueModel = (code: string, now = Date.now()): Promise<LeagueModel | null> =>
+  ttl(`engine:model:${code}`, 30 * 60_000, async () => fitLeague(await history(code, now - 3 * 365 * DAY), now));
+
+const codeOf = (league: string) => MODEL_LEAGUES.find((l) => l.name === league || PAID_NAMES[l.fd]?.includes(league))?.fd ?? null;
+
+/** Our name for a team in the model: the one clear best match by name (the feeds spell teams differently). */
+function teamIn(model: LeagueModel, name: string): string | null {
+  const c = [...model.teams.keys()].map((t) => ({ t, s: sameTeam(name, t) })).filter((x) => x.s >= 0.5).sort((a, b) => b.s - a.s);
+  return c.length && (c.length === 1 || c[0]!.s > c[1]!.s) ? c[0]!.t : null;
+}
+
+/** The model's expected goals for a fixture, or null when the league or a team isn't covered. */
+export async function modelGoals(league: string, home: string, away: string): Promise<{ lh: number; la: number } | null> {
+  const code = codeOf(league);
+  if (!code) return null;
+  const m = await leagueModel(code).catch(() => null);
+  if (!m) return null;
+  const h = teamIn(m, home), a = teamIn(m, away);
+  return h && a && h !== a ? expectedGoals(m, h, a) : null;
+}
+
+export type EnginePrediction = {
+  market: ReturnType<typeof marketChances> | null; model: ReturnType<typeof marketChances> | null; blend: ReturnType<typeof marketChances>;
+  goals: { lh: number; la: number }; value: { pick: "home" | "draw" | "away" | "over" | "under"; odds: number; edge: number } | null;
+};
+
+/** The full prediction from a fixture's prices (x100) and the model. Null without a result-market price. */
+export function predict(prices: Record<string, number>, model: { lh: number; la: number } | null): EnginePrediction | null {
+  const h = prices["1x2:home"], d = prices["1x2:draw"], a = prices["1x2:away"];
+  if (!h || !d || !a) return null;
+  const ou = prices["ou25:over"] && prices["ou25:under"] ? { over: prices["ou25:over"]!, under: prices["ou25:under"]! } : null;
+  const mg = fitGoals({ home: h, draw: d, away: a }, ou);
+  const market = marketChances({ lh: mg.lh, la: mg.la });
+  const goals = model ? blendGoals({ lh: mg.lh, la: mg.la }, model, ENGINE_WEIGHT) : { lh: mg.lh, la: mg.la };
+  const blend = marketChances(goals);
+  const mo = model ? marketChances(model) : null;
+  let value: EnginePrediction["value"] = null;
+  if (mo) {
+    const cands: [EnginePrediction["value"] & object, number, number][] = [
+      [{ pick: "home", odds: h, edge: 0 }, blend.home, mo.home - market.home],
+      [{ pick: "draw", odds: d, edge: 0 }, blend.draw, mo.draw - market.draw],
+      [{ pick: "away", odds: a, edge: 0 }, blend.away, mo.away - market.away],
+      ...(ou ? ([[{ pick: "over", odds: ou.over, edge: 0 }, blend.over25, mo.over25 - market.over25], [{ pick: "under", odds: ou.under, edge: 0 }, 1 - blend.over25, market.over25 - mo.over25]] as [EnginePrediction["value"] & object, number, number][]) : []),
+    ];
+    for (const [v, p, lean] of cands) {
+      const edge = (p * v.odds) / 100 - 1;
+      if (lean > 0 && edge >= VALUE_EDGE && (!value || edge > value.edge)) value = { ...v, edge };
+    }
+  }
+  return { market, model: mo, blend, goals, value };
+}
+
+/** Prediction for one fixture from the database (prices + model). */
+export async function predictFixture(f: { $id: string; league: string; home: string; away: string }): Promise<EnginePrediction | null> {
+  const sels = await listAll<SelectionRow>("selections", [Q.equal("fixture_id", f.$id), Q.limit(500)]);
+  const prices: Record<string, number> = {};
+  for (const s of sels) if (s.status === "open" && s.odds > 100) prices[`${s.market}:${s.outcome}`] = s.odds;
+  return predict(prices, await modelGoals(f.league, f.home, f.away));
+}
+
+// ---------- record ----------
+const pm = (x: number) => Math.round(x * 1000);
+
+/** Store the prediction of every football fixture kicking off in the next 48 hours (kept up to date until kick-off). */
+export async function logPredictions(now = Date.now()): Promise<number> {
+  const fx = (await listAll<FixtureRow>("fixtures", [Q.equal("status", "open"), Q.gt("starts_at", new Date(now).toISOString()), Q.lt("starts_at", new Date(now + 2 * DAY).toISOString()), Q.limit(400)]))
+    .filter((f) => f.sport.toLowerCase() === "football" && !isDemoFixture(f) && f.league !== "Engine Check");
+  if (!fx.length) return 0;
+  const sels = await listAll<SelectionRow>("selections", [Q.equal("fixture_id", fx.map((f) => f.$id)), Q.limit(20_000)]);
+  const prices = new Map<string, Record<string, number>>();
+  for (const s of sels) if (s.status === "open" && s.odds > 100) (prices.get(s.fixture_id) ?? prices.set(s.fixture_id, {}).get(s.fixture_id)!)[`${s.market}:${s.outcome}`] = s.odds;
+  const have = await getMany<{ updated_at: string }>("engine_preds", fx.map((f) => f.$id));
+  let n = 0;
+  for (const f of fx) {
+    const pr = prices.get(f.$id) ?? {};
+    const p = predict(pr, await modelGoals(f.league, f.home, f.away));
+    if (!p) continue;
+    const row = {
+      league: f.league, home: f.home, away: f.away, starts_at: f.starts_at,
+      m_home: pm(p.market!.home), m_draw: pm(p.market!.draw), m_away: pm(p.market!.away), m_over: pm(p.market!.over25),
+      mo_home: p.model ? pm(p.model.home) : null, mo_draw: p.model ? pm(p.model.draw) : null, mo_away: p.model ? pm(p.model.away) : null, mo_over: p.model ? pm(p.model.over25) : null,
+      b_home: pm(p.blend.home), b_draw: pm(p.blend.draw), b_away: pm(p.blend.away), b_over: pm(p.blend.over25),
+      odds_home: pr["1x2:home"] ?? null, odds_draw: pr["1x2:draw"] ?? null, odds_away: pr["1x2:away"] ?? null, odds_over: pr["ou25:over"] ?? null, odds_under: pr["ou25:under"] ?? null,
+      value: p.value?.pick ?? null, value_odds: p.value?.odds ?? null, value_edge: p.value ? pm(p.value.edge) : null, updated_at: nowIso(),
+    };
+    if (have.has(f.$id)) await update("engine_preds", f.$id, row);
+    else await create("engine_preds", f.$id, { ...row, result: null, hg: null, ag: null, graded_at: null }).catch(() => {});
+    n++;
+  }
+  return n;
+}
+
+/** Grade stored predictions whose match has a result (cancelled matches are marked void). */
+export async function gradePredictions(now = Date.now()): Promise<number> {
+  const open = await listAll<{ starts_at: string }>("engine_preds", [Q.isNull("result"), Q.lt("starts_at", new Date(now).toISOString()), Q.limit(500)]);
+  if (!open.length) return 0;
+  const fx = await getMany<FixtureRow>("fixtures", open.map((p) => p.$id));
+  let n = 0;
+  for (const p of open) {
+    const f = fx.get(p.$id);
+    if (!f || f.status === "void") await update("engine_preds", p.$id, { result: "void", graded_at: nowIso() });
+    else if (f.status === "settled" && f.home_score != null && f.away_score != null)
+      await update("engine_preds", p.$id, { result: f.home_score > f.away_score ? "home" : f.home_score === f.away_score ? "draw" : "away", hg: f.home_score, ag: f.away_score, graded_at: nowIso() });
+    else continue;
+    n++;
+  }
+  return n;
+}
+
+type PredRow = {
+  league: string; home: string; away: string; starts_at: string; m_home: number; m_draw: number; m_away: number; mo_home: number | null; mo_draw: number | null; mo_away: number | null;
+  b_home: number; b_draw: number; b_away: number; m_over: number | null; mo_over: number | null; b_over: number | null; odds_home: number | null; odds_draw: number | null; odds_away: number | null;
+  odds_over: number | null; odds_under: number | null; value: string | null; value_odds: number | null; value_edge: number | null; result: string | null; hg: number | null; ag: number | null;
+};
+
+/** Live accuracy over the last `days` days: bookmakers vs model vs blend, and flat-stake profit of the value picks. */
+export async function engineRecord(days = 90, now = Date.now()) {
+  const rows = (await listAll<PredRow>("engine_preds", [Q.gt("starts_at", new Date(now - days * DAY).toISOString()), Q.limit(10_000)])).filter((r) => r.result && r.result !== "void");
+  const acc = () => ({ n: 0, logLoss: 0, brier: 0, hits: 0 });
+  const market = acc(), model = acc(), blend = acc();
+  const add = (a: ReturnType<typeof acc>, p: { home: number; draw: number; away: number }, r: "home" | "draw" | "away") => {
+    const s = score1x2(p, r);
+    a.n++; a.logLoss += s.logLoss; a.brier += s.brier; a.hits += Number(s.hit);
+  };
+  let vPicks = 0, vWon = 0, vProfit = 0;
+  for (const r of rows) {
+    const res = r.result as "home" | "draw" | "away";
+    const tri = (h: number, d: number, a: number) => { const t = h + d + a; return { home: h / t, draw: d / t, away: a / t }; };
+    add(market, tri(r.m_home, r.m_draw, r.m_away), res);
+    add(blend, tri(r.b_home, r.b_draw, r.b_away), res);
+    if (r.mo_home != null && r.mo_draw != null && r.mo_away != null) add(model, tri(r.mo_home, r.mo_draw, r.mo_away), res);
+    if (r.value && r.value_odds && r.hg != null && r.ag != null) {
+      const won = r.value === "over" ? r.hg + r.ag > 2 : r.value === "under" ? r.hg + r.ag < 3 : r.value === res;
+      vPicks++; if (won) vWon++;
+      vProfit += won ? r.value_odds / 100 - 1 : -1;
+    }
+  }
+  const out = (a: ReturnType<typeof acc>) => (a.n ? { matches: a.n, logLoss: a.logLoss / a.n, brier: a.brier / a.n, hitRate: a.hits / a.n } : null);
+  return { days, matches: rows.length, market: out(market), model: out(model), blend: out(blend), value: { picks: vPicks, won: vWon, profitUnits: vProfit, roi: vPicks ? vProfit / vPicks : null } };
+}
+
+/** Upcoming stored predictions (for the API), soonest first. */
+export async function upcomingPredictions(now = Date.now(), limit = 200) {
+  const rows = await listAll<PredRow>("engine_preds", [Q.gt("starts_at", new Date(now).toISOString()), Q.asc("starts_at"), Q.limit(limit)]);
+  return rows.map((r) => ({ id: r.$id, ...r }));
+}
+
+// ---------- backtest ----------
+export type BacktestSummary = { at: string; matches: number; logLoss: number; baseLogLoss: number; brier: number; baseBrier: number; hitRate: number; baseHitRate: number; leagues: { name: string; matches: number; hitRate: number; logLoss: number; baseLogLoss: number }[] };
+
+// Stored compactly (settings values are at most 500 characters): numbers rounded, leagues as [code, matches, hit, logloss, base].
+const r4 = (x: number) => Math.round(x * 10_000) / 10_000;
+function pack(s: BacktestSummary): string {
+  return JSON.stringify({ a: s.at, n: s.matches, l: r4(s.logLoss), bl: r4(s.baseLogLoss), b: r4(s.brier), bb: r4(s.baseBrier), h: r4(s.hitRate), bh: r4(s.baseHitRate),
+    g: s.leagues.map((x) => [MODEL_LEAGUES.find((l) => l.name === x.name)?.fd ?? x.name, x.matches, r4(x.hitRate), r4(x.logLoss), r4(x.baseLogLoss)]) });
+}
+function unpack(v: string): BacktestSummary | null {
+  try {
+    const o = JSON.parse(v) as { a: string; n: number; l: number; bl: number; b: number; bb: number; h: number; bh: number; g: [string, number, number, number, number][] };
+    return { at: o.a, matches: o.n, logLoss: o.l, baseLogLoss: o.bl, brier: o.b, baseBrier: o.bb, hitRate: o.h, baseHitRate: o.bh,
+      leagues: o.g.map(([c, n, h, l, bl]) => ({ name: MODEL_LEAGUES.find((x) => x.fd === c)?.name ?? c, matches: n, hitRate: h, logLoss: l, baseLogLoss: bl })) };
+  } catch {
+    return null;
+  }
+}
+
+/** Walk-forward backtest of the model on everything since the start of last season (kept for a day). */
+export async function engineBacktest(now = Date.now(), force = false): Promise<BacktestSummary | null> {
+  const row = await get<{ value: string; updated_at: string }>("settings", "engineBacktest");
+  if (row && !force && now - Date.parse(row.updated_at) < DAY) return unpack(row.value);
+  const from = Date.UTC(seasonOf(now) - 1, 6, 1);
+  const leagues: BacktestSummary["leagues"] = [];
+  const t = { n: 0, ll: 0, bll: 0, br: 0, bbr: 0, hit: 0, bhit: 0 };
+  for (const l of MODEL_LEAGUES) {
+    const r = backtest(await history(l.fd, from - 2 * 365 * DAY), from);
+    if (!r.matches) continue;
+    leagues.push({ name: l.name, matches: r.matches, hitRate: r.hitRate, logLoss: r.logLoss, baseLogLoss: r.baseLogLoss });
+    t.n += r.matches; t.ll += r.logLoss * r.matches; t.bll += r.baseLogLoss * r.matches; t.br += r.brier * r.matches; t.bbr += r.baseBrier * r.matches; t.hit += r.hitRate * r.matches; t.bhit += r.baseHitRate * r.matches;
+  }
+  if (!t.n) return row ? unpack(row.value) : null;
+  const s: BacktestSummary = { at: new Date(now).toISOString(), matches: t.n, logLoss: t.ll / t.n, baseLogLoss: t.bll / t.n, brier: t.br / t.n, baseBrier: t.bbr / t.n, hitRate: t.hit / t.n, baseHitRate: t.bhit / t.n, leagues };
+  const value = pack(s);
+  if (row) await update("settings", "engineBacktest", { value, updated_at: nowIso() });
+  else await create("settings", "engineBacktest", { value, updated_by: null, updated_at: nowIso() });
+  return s;
+}
+
+/** How much history the engine has, per league (for Admin). */
+export async function historyCoverage() {
+  const r = await sql<{ comp: string; n: number; last: string | Date }>(`SELECT comp, COUNT(*)::int AS n, MAX(at) AS last FROM ${tableName("match_history")} GROUP BY comp`);
+  const st = await syncState();
+  return { leagues: MODEL_LEAGUES.map((l) => { const x = r.rows.find((y) => y.comp === l.fd); return { name: l.name, matches: x?.n ?? 0, last: x ? new Date(x.last).toISOString() : null }; }), error: st.error, at: st.at };
+}

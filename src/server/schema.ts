@@ -454,6 +454,18 @@ export const tables: Record<string, TableDef> = {
     indexes: [k("exclude_until")],
   },
   // Sign-in waiting for its two-step code. Row id = SHA-256 of the cookie token. Short-lived, limited attempts.
+  // Prediction engine (engine.ts). Finished league matches from football-data.org. Row id = fd + their match id.
+  match_history: { columns: [s("comp", 10, true), i("season", true), s("home", 100, true), s("away", 100, true), i("hg", true), i("ag", true), d("at", true)], indexes: [k("comp"), k("at")] },
+  // One prediction per upcoming fixture, kept up to date until kick-off, then graded on the result. Row id = fixture id.
+  // Chances are per mille: m_ = bookmakers (margin removed), mo_ = our model, b_ = the blend we publish. value = the outcome
+  // where the blend sees an edge over the price (home | draw | away | over | under), value_odds its price (x100).
+  engine_preds: {
+    columns: [s("league", 100, true), s("home", 100, true), s("away", 100, true), d("starts_at", true),
+      i("m_home"), i("m_draw"), i("m_away"), i("mo_home"), i("mo_draw"), i("mo_away"), i("b_home", true), i("b_draw", true), i("b_away", true),
+      i("m_over"), i("mo_over"), i("b_over"), i("odds_home"), i("odds_draw"), i("odds_away"), i("odds_over"), i("odds_under"),
+      s("value", 10), i("value_odds"), i("value_edge"), s("result", 10), i("hg"), i("ag"), d("graded_at"), d("updated_at", true)],
+    indexes: [k("starts_at"), k("result")],
+  },
   // Email confirmation links. Row id = SHA-256 of the link token (the token itself is never stored).
   email_checks: { columns: [s("user_id", 40, true), d("expires_at", true), d("created_at", true)], indexes: [k("user_id"), k("expires_at")] },
   login_challenges: { columns: [s("user_id", 40, true), d("expires_at", true), i("attempts"), s("ip", 64)], indexes: [k("expires_at")] },

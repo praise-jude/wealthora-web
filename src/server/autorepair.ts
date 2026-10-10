@@ -38,6 +38,7 @@ import { blackjackMove, hiloMove, penaltyMove, pokerDraw, whotCount } from "./ca
 import { sweepGroups, type GroupRules } from "./groups.ts";
 import { sql } from "./sql.ts";
 import { seal, secretsKeySet, unseal } from "./secrets.ts";
+import { historyCoverage } from "./engine.ts";
 import { feedEnabled, getFeedState } from "./feed.ts";
 import { freeFeedEnabled, freeFeedState } from "./freefeed.ts";
 import { settlesAt } from "../lib/virtual.ts";
@@ -209,6 +210,14 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
     if (n(test) && process.env.NODE_ENV === "production" && !process.env.TABLE_PREFIX) parts.push(`${n(test)} demo/test account${n(test) === 1 ? "" : "s"} (@wealthora.test) exist. They can't sign in on the live site, but you can disable them in Admin → Users.`);
     if (parts.length) return { state: "warn", detail: parts.join(" ") };
     return { state: sealed ? "fixed" : "ok", detail: sealed ? `Encrypted ${sealed} two-step secret${sealed === 1 ? "" : "s"}.` : "Two-step secrets are encrypted; no test accounts." };
+  });
+  await step("Prediction engine", async () => {
+    const c = await historyCoverage();
+    const total = c.leagues.reduce((s, l) => s + l.matches, 0);
+    if (c.error) return { state: "warn", detail: `Couldn't load results history: ${c.error.slice(0, 160)}. It retries every 10 minutes; check FOOTBALL_DATA_KEY in Vercel if it keeps failing.` };
+    const stale = c.leagues.filter((l) => !l.last || now - Date.parse(l.last) > 21 * DAY);
+    if (!total) return { state: "ok", detail: "Loading results history (a few leagues every 10 minutes)." };
+    return { state: "ok", detail: `${total.toLocaleString("en-US")} past results across ${c.leagues.filter((l) => l.matches).length} leagues.${stale.length ? ` Not updated in 3 weeks (break or off-season?): ${stale.map((l) => l.name).join(", ")}.` : ""}` };
   });
   // 9. The newer features: anything a person needs to act on.
   await step("Airtime and bills (VTpass)", async () => {

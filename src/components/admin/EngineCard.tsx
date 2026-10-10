@@ -1,0 +1,81 @@
+import { Card, CardTitle } from "@/components/ui/Card";
+import { ENGINE_WEIGHT, engineBacktest, engineRecord, historyCoverage, VALUE_EDGE } from "@/server/engine";
+import { formatDateTime } from "@/lib/format";
+
+const pc = (x: number) => `${(x * 100).toFixed(1)}%`;
+
+/** Admin → Developer API: what the prediction engine knows and how accurate it is (backtest and live). */
+export async function EngineCard() {
+  const [cov, bt, live] = await Promise.all([historyCoverage().catch(() => null), engineBacktest().catch(() => null), engineRecord(90).catch(() => null)]);
+  const rows: [string, { matches: number; logLoss: number; brier: number; hitRate: number } | null | undefined][] = [
+    ["Published (blend)", live?.blend],
+    ["Bookmakers", live?.market],
+    ["Our model alone", live?.model],
+  ];
+  return (
+    <Card className="flex flex-col gap-4 p-5">
+      <CardTitle>Prediction engine</CardTitle>
+      <p className="m-0 text-sm text-body">
+        Our team-strength model (from {cov ? cov.leagues.reduce((s, l) => s + l.matches, 0).toLocaleString("en-US") : "–"} past results) blended {Math.round(ENGINE_WEIGHT * 100)}% with the
+        bookmakers&apos; prices. Value pick = the blend rates an outcome at least {Math.round(VALUE_EDGE * 100)}% above its price. AI Tips, match pages and the API all use it.
+      </p>
+      {bt && (
+        <div className="flex flex-col gap-2">
+          <strong className="text-sm">Backtest: {bt.matches.toLocaleString("en-US")} past matches, each predicted only from earlier games</strong>
+          <p className="m-0 text-sm">
+            Right result {pc(bt.hitRate)} (league averages {pc(bt.baseHitRate)}) · log loss {bt.logLoss.toFixed(4)} vs {bt.baseLogLoss.toFixed(4)} · Brier {bt.brier.toFixed(4)} vs{" "}
+            {bt.baseBrier.toFixed(4)}
+          </p>
+          <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-1 p-0 text-xs text-muted">
+            {bt.leagues.map((l) => (
+              <li key={l.name}>
+                {l.name}: {pc(l.hitRate)} right · log loss {l.logLoss.toFixed(3)} (base {l.baseLogLoss.toFixed(3)}) · {l.matches} matches
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="flex flex-col gap-2">
+        <strong className="text-sm">Live record, last 90 days ({live?.matches ?? 0} graded matches)</strong>
+        {live && live.matches ? (
+          <>
+            <table className="w-full text-left text-sm">
+              <thead className="text-xs text-muted">
+                <tr>
+                  <th className="font-semibold">Forecast</th>
+                  <th className="font-semibold">Right result</th>
+                  <th className="font-semibold">Log loss</th>
+                  <th className="font-semibold">Brier</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(([name, a]) => (
+                  <tr key={name}>
+                    <td>{name}</td>
+                    <td>{a ? pc(a.hitRate) : "–"}</td>
+                    <td>{a ? a.logLoss.toFixed(4) : "–"}</td>
+                    <td>{a ? a.brier.toFixed(4) : "–"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="m-0 text-xs text-muted">
+              Value picks: {live.value.picks} · won {live.value.won} · profit at 1 unit each {live.value.profitUnits >= 0 ? "+" : ""}
+              {live.value.profitUnits.toFixed(2)} units{live.value.roi !== null ? ` (${live.value.roi >= 0 ? "+" : ""}${pc(live.value.roi)} return)` : ""}. A lower log loss than the
+              bookmakers would mean a real edge; it takes hundreds of matches to judge.
+            </p>
+          </>
+        ) : (
+          <p className="m-0 text-sm text-muted">Predictions are stored before each match and graded after, so this fills up as matches finish.</p>
+        )}
+      </div>
+      {cov && (
+        <p className="m-0 text-xs text-muted">
+          History: {cov.leagues.map((l) => `${l.name} ${l.matches}`).join(" · ")}
+          {cov.at ? ` · checked ${formatDateTime(cov.at)}` : ""}
+          {cov.error ? ` · last error: ${cov.error}` : ""}
+        </p>
+      )}
+    </Card>
+  );
+}

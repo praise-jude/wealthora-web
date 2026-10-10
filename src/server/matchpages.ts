@@ -7,7 +7,7 @@
  */
 import { get, listAll, Q, type Row } from "./appwrite.ts";
 import { isDemoFixture, type FixtureRow, type SelectionRow } from "./betting.ts";
-import { fitGoals, jointChance } from "../lib/builder.ts";
+import { modelGoals, predict, type EnginePrediction } from "./engine.ts";
 
 export type PublicMatch = {
   id: string; slug: string; league: string; home: string; away: string; startsAt: string; status: string;
@@ -51,26 +51,29 @@ export async function publicMatches(now = Date.now(), daysBack = 1, daysAhead = 
 }
 
 export type MatchChances = { home: number; draw: number; away: number; over25: number; btts: number; xgHome: number; xgAway: number; likely: string[] };
+export type MatchEngine = { market: { home: number; draw: number; away: number; over25: number } | null; model: { home: number; draw: number; away: number; over25: number; xgHome: number; xgAway: number } | null; value: EnginePrediction["value"] };
 
-export async function publicMatch(id: string): Promise<{ match: PublicMatch; chances: MatchChances | null; odds: Record<string, number> } | null> {
+export async function publicMatch(id: string): Promise<{ match: PublicMatch; chances: MatchChances | null; odds: Record<string, number>; engine: MatchEngine | null } | null> {
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) return null;
   const f = await get<FixtureRow>("fixtures", id);
   if (!f || !shown(f)) return null;
   const sels = await listAll<SelectionRow>("selections", [Q.equal("fixture_id", id), Q.limit(500)]);
   const odds: Record<string, number> = {};
   for (const s of sels) if (s.odds > 100) odds[`${s.market}:${s.outcome}`] = s.odds;
-  let chances: MatchChances | null = null;
-  if (odds["1x2:home"] && odds["1x2:draw"] && odds["1x2:away"]) {
-    const ou = odds["ou25:over"] && odds["ou25:under"] ? { over: odds["ou25:over"], under: odds["ou25:under"] } : null;
-    const g = fitGoals({ home: odds["1x2:home"], draw: odds["1x2:draw"], away: odds["1x2:away"] }, ou);
-    const c = (market: string, outcome: string) => jointChance([{ market, outcome }], g);
-    // The three most likely final scores.
-    const scores: [string, number][] = [];
-    for (let i = 0; i <= 5; i++) for (let j = 0; j <= 5; j++) scores.push([`${i}–${j}`, jointChance([{ market: "cs", outcome: `${i}-${j}` }], g)]);
+  // The prediction engine: the bookmakers' view blended with our own team-strength model (where it covers the league).
+  const mg = await modelGoals(f.league, f.home, f.away).catch(() => null);
+  const p = predict(odds, mg);
+  let chances: MatchChances | null = null, engine: MatchEngine | null = null;
+  if (p) {
     chances = {
-      home: c("1x2", "home"), draw: c("1x2", "draw"), away: c("1x2", "away"), over25: c("ou25", "over"), btts: c("btts", "yes"), xgHome: g.lh, xgAway: g.la,
-      likely: scores.sort((a, b) => b[1] - a[1]).slice(0, 3).map(([s, p]) => `${s} (${Math.round(p * 100)}%)`),
+      home: p.blend.home, draw: p.blend.draw, away: p.blend.away, over25: p.blend.over25, btts: p.blend.btts, xgHome: p.goals.lh, xgAway: p.goals.la,
+      likely: p.blend.likely.map((x) => `${x.score.replace("-", "–")} (${Math.round(x.chance * 100)}%)`),
+    };
+    engine = {
+      market: p.market && { home: p.market.home, draw: p.market.draw, away: p.market.away, over25: p.market.over25 },
+      model: p.model && mg ? { home: p.model.home, draw: p.model.draw, away: p.model.away, over25: p.model.over25, xgHome: mg.lh, xgAway: mg.la } : null,
+      value: p.value,
     };
   }
-  return { match: view(f), chances, odds };
+  return { match: view(f), chances, odds, engine };
 }

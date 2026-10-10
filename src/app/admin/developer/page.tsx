@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { DeveloperAdmin } from "@/components/admin/DeveloperAdmin";
+import { EngineCard } from "@/components/admin/EngineCard";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { formatMoney } from "@/lib/format";
 import { clockNow } from "@/lib/virtual";
@@ -33,6 +34,7 @@ export default async function AdminDeveloperPage() {
           </Card>
         ))}
       </section>
+      <EngineCard />
       <Card className="flex flex-col gap-3 p-5">
         <CardTitle>API customers</CardTitle>
         <p className="m-0 text-sm text-body">

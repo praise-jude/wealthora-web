@@ -3,6 +3,7 @@ import { ButtonLink } from "@/components/ui/Button";
 import { API_PLANS } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
 import { site } from "@/lib/site";
+import { engineBacktest, engineRecord } from "@/server/engine";
 
 export const metadata: Metadata = {
   title: "Developer API and tips widget",
@@ -13,8 +14,12 @@ export const metadata: Metadata = {
 const code = "block overflow-x-auto whitespace-pre rounded-lg bg-black p-4 text-xs leading-relaxed text-green-300";
 const h2 = "m-0 text-xl font-extrabold";
 
-export default function DevelopersPage() {
+export const dynamic = "force-dynamic";
+const pc = (x: number) => `${(x * 100).toFixed(1)}%`;
+
+export default async function DevelopersPage() {
   const host = site.url;
+  const [bt, live] = await Promise.all([engineBacktest().catch(() => null), engineRecord(90).catch(() => null)]);
   return (
     <section className="bg-page px-[clamp(16px,4vw,80px)] py-[clamp(32px,6vw,64px)]">
       <div className="mx-auto flex max-w-[860px] flex-col gap-8">
@@ -29,6 +34,47 @@ export default function DevelopersPage() {
               Games for operators
             </ButtonLink>
           </div>
+        </div>
+
+        <div className="flex flex-col gap-3 rounded-xl border border-line bg-card p-5">
+          <h2 className={h2}>The prediction engine</h2>
+          <p className="m-0 text-sm leading-relaxed text-body">
+            Our own football model rates every team&apos;s attack and defence from recent results (weighted to recent form, with home advantage and a low-score correction),
+            then blends that with the bookmakers&apos; prices with their margin removed. Where our model rates an outcome above its price, the API flags it as a value pick.
+            Every prediction is stored before kick-off and graded after, so the record below is measured, not claimed.
+          </p>
+          {bt && (
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3">
+              <div className="flex flex-col rounded-lg bg-field p-3">
+                <span className="text-xs text-muted">Results called right (tested on {bt.matches.toLocaleString("en-US")} past matches)</span>
+                <strong className="text-2xl">{pc(bt.hitRate)}</strong>
+                <span className="text-xs text-muted">vs {pc(bt.baseHitRate)} from league averages</span>
+              </div>
+              <div className="flex flex-col rounded-lg bg-field p-3">
+                <span className="text-xs text-muted">Log loss (lower is better)</span>
+                <strong className="text-2xl">{bt.logLoss.toFixed(3)}</strong>
+                <span className="text-xs text-muted">
+                  vs {bt.baseLogLoss.toFixed(3)} from league averages ({pc((bt.baseLogLoss - bt.logLoss) / bt.baseLogLoss)} better)
+                </span>
+              </div>
+              {live?.blend && live.blend.matches >= 30 && (
+                <div className="flex flex-col rounded-lg bg-field p-3">
+                  <span className="text-xs text-muted">
+                    Live, last {live.days} days ({live.blend.matches} matches)
+                  </span>
+                  <strong className="text-2xl">{pc(live.blend.hitRate)}</strong>
+                  <span className="text-xs text-muted">
+                    log loss {live.blend.logLoss.toFixed(3)}
+                    {live.market ? ` · bookmakers ${live.market.logLoss.toFixed(3)}` : ""}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+          <p className="m-0 text-xs text-muted">
+            Tested walk-forward: for each week, the model only knew matches played before it. Covers {bt ? bt.leagues.map((l) => l.name).join(", ") : "the top European leagues"}.
+            Predictions, not guarantees: no model wins every time.
+          </p>
         </div>
 
         <div className="flex flex-col gap-3">
@@ -48,8 +94,9 @@ export default function DevelopersPage() {
 
 GET /api/v1/tips[?day=YYYY-MM-DD]   today's tips: match, tip, chance (0-1), odds, expected goals, reason, result
 GET /api/v1/matches                  football from yesterday to 3 days ahead, with live scores and results
-GET /api/v1/matches/{id}             one match: win/draw/loss chances, over 2.5, both teams to score, likely scores
-GET /api/v1/record                   wins and losses over 30 days, latest graded tips`}</code>
+GET /api/v1/predictions              every match in the next 48 hours: published chances, bookmakers' view, our model's view, prices, value pick
+GET /api/v1/matches/{id}             one match: win/draw/loss chances, over 2.5, both teams to score, likely scores, engine breakdown
+GET /api/v1/record                   tips record, the engine's live accuracy (vs bookmakers) and its backtest`}</code>
         </div>
 
         <div className="flex flex-col gap-3">

@@ -40,7 +40,7 @@ export const FREE_LEAGUES: { odds: string; fd: string; name: string }[] = [
   { odds: "soccer_portugal_primeira_liga", fd: "PPL", name: "Primeira Liga" },
 ];
 /** League names the paid feed (API-Football) used, for matching its old fixtures. */
-const PAID_NAMES: Record<string, string[]> = { CL: ["UEFA Champions League", "Champions League"], ELC: ["Championship"], PD: ["La Liga", "LaLiga"], DED: ["Eredivisie"], PPL: ["Primeira Liga", "Liga Portugal"] };
+export const PAID_NAMES: Record<string, string[]> = { CL: ["UEFA Champions League", "Champions League"], ELC: ["Championship"], PD: ["La Liga", "LaLiga"], DED: ["Eredivisie"], PPL: ["Primeira Liga", "Liga Portugal"] };
 /** Stop fetching odds when fewer credits than this are left this month. */
 const KEEP_CREDITS = 20;
 
@@ -82,7 +82,7 @@ export function sameTeam(a: string, b: string): number {
 
 // ---------- the two APIs ----------
 type OddsEvent = { id: string; commence_time: string; home_team: string; away_team: string; bookmakers: { markets: { key: string; outcomes: { name: string; price: number; point?: number }[] }[] }[] };
-type FdMatch = { id: number; utcDate: string; status: string; homeTeam: { name: string; shortName?: string }; awayTeam: { name: string; shortName?: string }; score: { fullTime: { home: number | null; away: number | null }; halfTime?: { home: number | null; away: number | null } }; competition?: { code: string } };
+export type FdMatch = { id: number; utcDate: string; status: string; homeTeam: { name: string; shortName?: string }; awayTeam: { name: string; shortName?: string }; score: { fullTime: { home: number | null; away: number | null }; halfTime?: { home: number | null; away: number | null } }; competition?: { code: string } };
 
 async function oddsFor(sport: string): Promise<{ events: OddsEvent[]; credits: number | null }> {
   const url = `${ODDS_API()}/v4/sports/${sport}/odds?apiKey=${encodeURIComponent(key("ODDS_API_KEY"))}&regions=uk&markets=h2h,totals&oddsFormat=decimal&dateFormat=iso`;
@@ -102,6 +102,14 @@ async function fdMatches(from: string, to: string): Promise<FdMatch[]> {
   }
   return ((await res.json()) as { matches?: FdMatch[] }).matches ?? [];
 }
+
+/** One competition's finished matches for one season (season = the year it starts), for the prediction engine's history. */
+export async function fdSeason(code: string, season: number): Promise<FdMatch[]> {
+  const res = await fetch(`${FD_API()}/v4/competitions/${code}/matches?season=${season}&status=FINISHED`, { headers: { "X-Auth-Token": key("FOOTBALL_DATA_KEY") }, signal: AbortSignal.timeout(30_000) });
+  if (!res.ok) throw new Error(`football-data.org ${code} ${season}: ${res.status} ${(await res.text()).slice(0, 100)}`);
+  return ((await res.json()) as { matches?: FdMatch[] }).matches ?? [];
+}
+export const historyEnabled = () => Boolean(key("FOOTBALL_DATA_KEY"));
 
 /** Average decimal price of each outcome across bookmakers (x100), for the result market and the 2.5 goals line. */
 export function consensus(e: OddsEvent): Record<string, number> {
