@@ -4,12 +4,14 @@ import { Card } from "@/components/ui/Card";
 import { requireAdmin } from "@/server/auth";
 import { systemHealth } from "@/server/queries/admin";
 import { can } from "@/server/rbac";
-import { telegramConfigured, telegramWebhookInfo } from "@/server/telegram";
+import { telegramConfigured, telegramReady, telegramWebhookInfo } from "@/server/telegram";
 import { TelegramCard } from "@/components/admin/TelegramCard";
 import { TipsChannelCard } from "@/components/admin/TipsChannelCard";
 import { tipsChannelStatus } from "@/server/tipsposter";
 import { SmsTestCard } from "@/components/admin/SmsTestCard";
 import { EmailTestCard } from "@/components/admin/EmailTestCard";
+import { ProChannelCard } from "@/components/admin/ProChannelCard";
+import { proChannelState } from "@/server/prochannel";
 import { mailConfigured } from "@/server/mail";
 import { smsConfigured } from "@/server/sms";
 import { AssistantTestCard } from "@/components/admin/AssistantTestCard";
@@ -33,6 +35,7 @@ export default async function SystemHealthPage() {
       <AutoRepairCard runs={repairs} />
       <AssistantTestCard status={assistantStatus()} />
       {tipsChannel && <TipsChannelCard status={tipsChannel} />}
+      <ProChannelCard state={await proChannelState().catch(() => ({ chatId: null, title: null, link: null, fromEnv: false }))} botReady={telegramReady()} />
       <TelegramCard
         status={{
           tokenSet: telegramConfigured(),

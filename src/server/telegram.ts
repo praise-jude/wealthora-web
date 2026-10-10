@@ -12,6 +12,12 @@ import { after } from "next/server";
 const api = (method: string) => `https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/${method}`;
 
 export const telegramConfigured = () => Boolean(process.env.TELEGRAM_BOT_TOKEN);
+
+/** Call any Bot API method with a JSON body; returns Telegram's JSON answer. */
+export async function telegramApi(method: string, body: Record<string, unknown>): Promise<unknown> {
+  const res = await fetch(api(method), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
+  return res.json();
+}
 export const telegramReady = () => telegramConfigured() && Boolean(process.env.TELEGRAM_WEBHOOK_SECRET);
 
 /** Timing-safe check of the secret header Telegram attaches to webhook calls. */
@@ -85,7 +91,7 @@ export async function setTelegramWebhook(url: string): Promise<{ ok: boolean; me
     const res = await fetch(api("setWebhook"), {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ url, secret_token: process.env.TELEGRAM_WEBHOOK_SECRET, allowed_updates: ["message"], drop_pending_updates: true }),
+      body: JSON.stringify({ url, secret_token: process.env.TELEGRAM_WEBHOOK_SECRET, allowed_updates: ["message", "channel_post"], drop_pending_updates: true }),
       signal: AbortSignal.timeout(10_000),
     });
     const j = (await res.json()) as { ok: boolean; description?: string };

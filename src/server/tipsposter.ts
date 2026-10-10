@@ -4,6 +4,7 @@ import { mailConfigured, sendMail } from "./mail";
 import { pushToUser } from "./push";
 import { sql } from "./sql";
 import { proAcca, tipsDay, tipsFor, tipsRecord } from "./aitips";
+import { proChatId } from "./prochannel";
 import { formatOdds } from "@/lib/betting";
 import { aiOff, gameOff } from "./gamecontrols";
 import { site } from "@/lib/site";
@@ -33,7 +34,7 @@ async function claim(key: string): Promise<boolean> {
 /** `force` (admin "Post now"): post today's tips even before 08:00; still only once a day. Returns what was posted, or why not. */
 export async function postTipsToTelegram(now = Date.now(), force = false): Promise<string[]> {
   const chat = process.env.TELEGRAM_TIPS_CHAT?.trim();
-  const proChat = process.env.TELEGRAM_PRO_CHAT?.trim();
+  const proChat = await proChatId();
   if ((!chat && !proChat) || !telegramConfigured() || (await aiOff("tips")) || (await gameOff("telegram"))) return [];
   const done: string[] = [];
   const link = `${site.url}/tips`;

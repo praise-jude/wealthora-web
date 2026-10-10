@@ -1,9 +1,10 @@
 import { sendTelegram, validTelegramSecret } from "@/server/telegram";
+import { handleProChannelPost } from "@/server/prochannel";
 import { site, formatPhone } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
-type Update = { message?: { chat?: { id?: number; type?: string }; text?: string } };
+type Update = { message?: { chat?: { id?: number; type?: string }; text?: string }; channel_post?: { message_id?: number; chat?: { id?: number; type?: string }; text?: string } };
 
 /**
  * Telegram webhook. Telegram calls this with the secret token we registered, so anything without it is rejected.
@@ -18,6 +19,12 @@ export async function POST(request: Request) {
     update = (await request.json()) as Update;
   } catch {
     return new Response("bad request", { status: 400 });
+  }
+  // A post in a channel the bot administers: only "/pro <code>" (connecting the AI Tips Pro channel) does anything.
+  const post = update.channel_post;
+  if (post?.chat?.id && post.message_id && post.text) {
+    await handleProChannelPost(post.chat.id, post.text, post.message_id).catch(() => {});
+    return new Response("ok");
   }
   const chatId = update.message?.chat?.id;
   const text = (update.message?.text ?? "").trim();

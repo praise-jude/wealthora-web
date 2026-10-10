@@ -7,8 +7,9 @@ import { clientIp, requireAdmin } from "@/server/auth";
 import { normalizePhone } from "@/lib/phone";
 import { sendSmsDetailed } from "@/server/sms";
 import { sendMailDetailed } from "@/server/mail";
-import { setTelegramWebhook } from "@/server/telegram";
+import { sendTelegram, setTelegramWebhook } from "@/server/telegram";
 import { postTipsToTelegram } from "@/server/tipsposter";
+import { newProConnectCode, proChatId } from "@/server/prochannel";
 
 export type TelegramState = { error?: string; success?: string } | undefined;
 
@@ -32,6 +33,28 @@ export async function postTipsNowAction(): Promise<TelegramState> {
   await audit({ actor: admin, action: `posted AI tips to the Telegram channel: ${r.join(", ") || "nothing"}`.slice(0, 300), ip: await clientIp() }).catch(() => {});
   if (r.includes("tips")) return { success: "Today's tips are posted in your channel. Open Telegram to see them." };
   return { error: r.length ? r.filter((x) => x !== "results").join(". ") : "Nothing posted: check that TELEGRAM_TIPS_CHAT is set and AI Tips are switched on." };
+}
+
+/** Connect the AI Tips Pro channel: a fresh 6-digit code to post in it, and the webhook re-registered so the bot hears channel posts. */
+export async function proConnectCodeAction(): Promise<TelegramState & { code?: string }> {
+  const admin = await requireAdmin("settings.manage");
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
+  if (!host || host.startsWith("localhost")) return { error: "Open the admin from your live website address so Telegram can reach it." };
+  const hook = await setTelegramWebhook(`https://${host}/api/webhooks/telegram`);
+  if (!hook.ok) return { error: hook.message };
+  const code = await newProConnectCode();
+  await audit({ actor: admin, action: "made an AI Tips Pro channel connect code", ip: await clientIp() }).catch(() => {});
+  return { success: "Code ready", code };
+}
+
+export async function proTestPostAction(): Promise<TelegramState> {
+  await requireAdmin("settings.manage");
+  const chat = await proChatId();
+  if (!chat) return { error: "No Pro channel is connected yet." };
+  return (await sendTelegram(chat, "👋 Test from Wealthora Bet: the bot can post in the AI Tips Pro channel."))
+    ? { success: "Posted. Open the channel in Telegram to see it." }
+    : { error: "Telegram refused the post. Check the bot is still an admin of the channel with permission to post." };
 }
 
 export async function sendTestEmail(_prev: TelegramState, form: FormData): Promise<TelegramState> {
