@@ -4,7 +4,7 @@ import { mailConfigured, sendMail } from "./mail";
 import { pushToUser } from "./push";
 import { sql } from "./sql";
 import { tipsDay, tipsFor, tipsRecord } from "./aitips";
-import { aiOff } from "./gamecontrols";
+import { aiOff, gameOff } from "./gamecontrols";
 import { site } from "@/lib/site";
 import { sendTelegram, sendTelegramPhoto, telegramChannelCheck, telegramConfigured } from "./telegram";
 
@@ -31,7 +31,7 @@ async function claim(key: string): Promise<boolean> {
 /** `force` (admin "Post now"): post today's tips even before 08:00; still only once a day. Returns what was posted, or why not. */
 export async function postTipsToTelegram(now = Date.now(), force = false): Promise<string[]> {
   const chat = process.env.TELEGRAM_TIPS_CHAT?.trim();
-  if (!chat || !telegramConfigured() || (await aiOff("tips"))) return [];
+  if (!chat || !telegramConfigured() || (await aiOff("tips")) || (await gameOff("telegram"))) return [];
   const done: string[] = [];
   const link = `${site.url}/tips`;
 
@@ -83,7 +83,7 @@ export async function tipsChannelStatus() {
  * never times out; where it got to is kept in the settings row "tipsDigest<day>", so nobody gets it twice.
  */
 export async function sendTipsDigest(now = Date.now()): Promise<number> {
-  if (lagosHour(now) < 8 || (await aiOff("tips"))) return 0;
+  if (lagosHour(now) < 8 || (await aiOff("tips")) || (await gameOff("tipsalerts"))) return 0;
   const day = tipsDay(now);
   const tips = (await tipsFor(day)).filter((t) => t.result === "pending");
   if (tips.length < 3) return 0;

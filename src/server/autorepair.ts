@@ -160,8 +160,14 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
     const sessions = await sql(`DELETE FROM ${tableName("sessions")} WHERE expires_at < $1`, [iso]);
     const resets = await sql(`DELETE FROM ${tableName("password_resets")} WHERE expires_at < $1`, [new Date(now - DAY).toISOString()]);
     const attempts = await sql(`DELETE FROM ${tableName("login_attempts")} WHERE created_at < $1`, [new Date(now - 30 * DAY).toISOString()]);
-    const total = (locks.rowCount ?? 0) + (sessions.rowCount ?? 0) + (resets.rowCount ?? 0) + (attempts.rowCount ?? 0);
-    return { state: "ok", detail: total ? `Cleared ${locks.rowCount ?? 0} expired locks, ${sessions.rowCount ?? 0} expired sessions, ${resets.rowCount ?? 0} old reset links and ${attempts.rowCount ?? 0} old sign-in records.` : "Nothing to clear." };
+    // Keep the tables the newer features fill from growing without end: visitor logs 180 days, API call counts 120 days,
+    // match-page AI questions 30 days (none of these hold money or anything a member needs later).
+    const visits = await sql(`DELETE FROM ${tableName("site_visits")} WHERE created_at < $1`, [new Date(now - 180 * DAY).toISOString()]).catch(() => ({ rowCount: 0 }));
+    const usage = await sql(`DELETE FROM ${tableName("api_usage")} WHERE day < $1`, [new Date(now - 120 * DAY).toISOString().slice(0, 10)]).catch(() => ({ rowCount: 0 }));
+    const asks = await sql(`DELETE FROM ${tableName("match_asks")} WHERE created_at < $1`, [new Date(now - 30 * DAY).toISOString()]).catch(() => ({ rowCount: 0 }));
+    const old = (visits.rowCount ?? 0) + (usage.rowCount ?? 0) + (asks.rowCount ?? 0);
+    const total = (locks.rowCount ?? 0) + (sessions.rowCount ?? 0) + (resets.rowCount ?? 0) + (attempts.rowCount ?? 0) + old;
+    return { state: "ok", detail: total ? `Cleared ${locks.rowCount ?? 0} expired locks, ${sessions.rowCount ?? 0} expired sessions, ${resets.rowCount ?? 0} old reset links, ${attempts.rowCount ?? 0} old sign-in records${old ? ` and ${old} old visit/API/AI-question rows` : ""}.` : "Nothing to clear." };
   });
 
   // 8. Things a person must look at.
@@ -224,6 +230,69 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
     }
     if (made && plain === made) return { state: "warn", detail: `${made} tips today, but the AI didn't write the reasons (plain text used). Check the AI key in Admin → System Health.` };
     return { state: "ok", detail: made ? `${made} tips published today.` : "Tips are made from 10:00 when matches are available." };
+  });
+  // 10. Developer API: renewal reminders, keys hitting their limit, businesses waiting for bills approval.
+  await step("Developer API", async () => {
+    if (await gameOff("api")) return { state: "ok", detail: "Paused in Game controls." };
+    const today = new Date(now).toISOString().slice(0, 10);
+    const calls = await sql<{ n: number; keys: number }>(`SELECT COALESCE(SUM(n), 0)::int AS n, COUNT(*)::int AS keys FROM ${tableName("api_usage")} WHERE day = $1`, [today]);
+    // Plans ending within 3 days: one reminder per customer per plan end (fixed notification id).
+    const ending = await sql<{ id: string; plan: string; paid_until: string }>(
+      `SELECT id, plan, paid_until FROM ${tableName("api_accounts")} WHERE plan IS NOT NULL AND paid_until > $1 AND paid_until < $2`,
+      [iso, new Date(now + 3 * DAY).toISOString()],
+    );
+    let reminded = 0;
+    for (const a of ending.rows) {
+      const nid = `apx${a.id}${String(a.paid_until).slice(0, 10).replace(/-/g, "")}`.slice(0, 80);
+      try {
+        const ends = new Date(a.paid_until).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", day: "numeric", month: "long" });
+        await transact([op.create("notifications", nid, { user_id: a.id, title: "Your API plan ends soon", body: `Your ${a.plan} developer API plan ends on ${ends}. Extend it in Dashboard → Developer API so your apps keep working.`, read_at: null, created_at: nowIso() })]);
+        reminded++;
+      } catch {
+        // already reminded for this plan end
+      }
+    }
+    const capped = await sql<{ n: number }>(
+      `SELECT COUNT(*)::int AS n FROM ${tableName("api_usage")} g LEFT JOIN ${tableName("api_accounts")} a ON a.id = g.user_id
+        WHERE g.day = $1 AND g.n > CASE WHEN a.plan = 'pro' AND a.paid_until > $2 THEN 10000 WHEN a.plan = 'starter' AND a.paid_until > $2 THEN 1000 ELSE 200 END`,
+      [today, iso],
+    );
+    const waiting = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("api_accounts")} WHERE company IS NOT NULL AND COALESCE(bills, false) = false`);
+    const keys = Number(calls.rows[0]?.keys ?? 0);
+    const notes = [`${Number(calls.rows[0]?.n ?? 0).toLocaleString("en-US")} API calls today from ${keys} key${keys === 1 ? "" : "s"}`];
+    if (reminded) notes.push(`reminded ${reminded} customer${reminded === 1 ? "" : "s"} whose plan ends within 3 days`);
+    const warn: string[] = [];
+    if (n(capped)) warn.push(`${n(capped)} key${n(capped) === 1 ? " hit its" : "s hit their"} daily limit today (calls above it are refused): they may need a bigger plan.`);
+    if (n(waiting)) warn.push(`${n(waiting)} business${n(waiting) === 1 ? " is" : "es are"} waiting for bills API approval in Admin → Developer API.`);
+    return warn.length ? { state: "warn", detail: `${notes.join("; ")}. ${warn.join(" ")}` } : { state: reminded ? "fixed" : "ok", detail: `${notes.join("; ")}.` };
+  });
+  // 11. Things only an admin can do: reviews to check, operators who asked about the games.
+  await step("Waiting for an admin", async () => {
+    const reviews = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("reviews")} WHERE status = 'pending'`);
+    const leads = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("partner_leads")} WHERE created_at > $1`, [new Date(now - 7 * DAY).toISOString()]);
+    const parts: string[] = [];
+    if (n(reviews)) parts.push(`${n(reviews)} member review${n(reviews) === 1 ? "" : "s"} to approve or hide (Admin → Content)`);
+    if (n(leads)) parts.push(`${n(leads)} games-partner enquir${n(leads) === 1 ? "y" : "ies"} this week (Admin → Developer API)`);
+    return parts.length ? { state: "warn", detail: `${parts.join("; ")}.` } : { state: "ok", detail: "Nothing waiting." };
+  });
+  // 12. The daily posts: Telegram channel and members' AI Tips alerts went out once today's tips were ready.
+  await step("Daily tips posts", async () => {
+    if (await aiOff("tips")) return { state: "ok", detail: "AI Tips paused." };
+    const lagosHour = new Date(now + 3_600_000).getUTCHours();
+    if (lagosHour < 10) return { state: "ok", detail: "Posts go out from 08:00; checked after 10:00." };
+    const day = tipsDay(now);
+    const pending = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("ai_tips")} WHERE day = $1 AND result = 'pending'`, [day]);
+    if (n(pending) < 3) return { state: "ok", detail: "Fewer than 3 tips still to play today: nothing to post." };
+    const mark = day.replace(/-/g, "");
+    const [tg, digest, optedIn] = await Promise.all([
+      sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("settings")} WHERE id = $1`, [`tgTips${mark}`]),
+      sql<{ value: string }>(`SELECT value FROM ${tableName("settings")} WHERE id = $1`, [`tipsDigest${mark}`]),
+      sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("users")} WHERE notify_tips IS TRUE`),
+    ]);
+    const warn: string[] = [];
+    if (process.env.TELEGRAM_TIPS_CHAT && !(await gameOff("telegram")) && !n(tg)) warn.push("today's tips are not on the Telegram channel yet (see the channel card in System Health)");
+    if (n(optedIn) && !(await gameOff("tipsalerts")) && !/"done":true/.test(digest.rows[0]?.value ?? "")) warn.push(`the Daily AI Tips alerts to ${n(optedIn)} member${n(optedIn) === 1 ? "" : "s"} have not finished`);
+    return warn.length ? { state: "warn", detail: `${warn.join("; ")}.` } : { state: "ok", detail: "Today's tips are posted and sent." };
   });
   await step("Free football feed", async () => {
     if (!freeFeedEnabled()) return { state: "ok", detail: "Not in use (ODDS_API_KEY and FOOTBALL_DATA_KEY not set)." };

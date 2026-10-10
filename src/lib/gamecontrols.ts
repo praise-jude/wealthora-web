@@ -2,7 +2,7 @@
  * Every game an admin can switch off or give its own stake limit (Admin → Games → Game controls). The key is the last part of the
  * game's address (/dashboard/rocket → "rocket", /dashboard/racing/dogs → "dogs"), so pages, bets and the Games hub share it.
  */
-export const GAMES: { key: string; name: string; group: "Live and crash" | "Draws" | "Casino" | "Virtual sports" | "Sports" | "AI" }[] = [
+export const GAMES: { key: string; name: string; group: "Live and crash" | "Draws" | "Casino" | "Virtual sports" | "Sports" | "AI" | "Platform" }[] = [
   { key: "rocket", name: "Rocket", group: "Live and crash" },
   { key: "jet", name: "Jet", group: "Live and crash" },
   { key: "danfo", name: "Danfo Rush", group: "Live and crash" },
@@ -45,6 +45,10 @@ export const GAMES: { key: string; name: string; group: "Live and crash" | "Draw
   { key: "ai", name: "ALL AI: master switch (off = Ask Wealthora and AI Tips both paused, no AI used anywhere)", group: "AI" },
   { key: "assistant", name: "Ask Wealthora (AI chat for members)", group: "AI" },
   { key: "tips", name: "AI Tips (free public predictions)", group: "AI" },
+  { key: "api", name: "Developer API (every /api/v1 call: tips and bills)", group: "Platform" },
+  { key: "widget", name: "Free AI Tips widget on other websites", group: "Platform" },
+  { key: "telegram", name: "Telegram tips channel posts", group: "Platform" },
+  { key: "tipsalerts", name: "Daily AI Tips alerts to members (push and email)", group: "Platform" },
   { key: "basketball", name: "Virtual Basketball", group: "Virtual sports" },
 ];
 export const GAME_KEYS = new Set(GAMES.map((g) => g.key));
