@@ -5,6 +5,8 @@ import { ButtonLink } from "@/components/ui/Button";
 import { formatOdds } from "@/lib/betting";
 import { site } from "@/lib/site";
 import { matchPath, publicMatch } from "@/server/matchpages";
+import { MatchAsk } from "@/components/landing/MatchAsk";
+import { aiOff } from "@/server/gamecontrols";
 
 export const dynamic = "force-dynamic";
 
@@ -110,6 +112,8 @@ export default async function MatchPage({ params }: PageProps<"/matches/[slug]">
         ) : (
           <p className="m-0 rounded-2xl border border-line bg-card p-6 text-body">The prediction for this match appears once its odds are available.</p>
         )}
+
+        {c && !(await aiOff("assistant")) && <MatchAsk fixtureId={m.id} home={m.home} away={m.away} />}
 
         <div className="flex flex-col items-start gap-3 rounded-2xl bg-[linear-gradient(135deg,#1e1b4b,#7c2d12)] p-6 text-white">
           <strong className="text-xl">Free AI tips every day</strong>

@@ -365,6 +365,8 @@ export const tables: Record<string, TableDef> = {
   },
   // App installs: one row per device (row id = ai + visitor id). how: prompt (browser install event) or opened (first open as an app).
   app_installs: { columns: [s("visitor", 40, true), s("platform", 10, true), s("how", 10, true), s("user_id", 40), d("created_at", true)], indexes: [k("created_at")] },
+  // Questions to the AI on public match pages (see matchai.ts). who = hashed IP (for the hourly limit), never the IP itself.
+  match_asks: { columns: [s("who", 40, true), s("fixture_id", 40, true), s("question", 200, true), t("answer", true), d("created_at", true)], indexes: [k("who"), k("created_at")] },
   // Member reviews (see proof.ts). Row id = rv + user id (one per member). Shown only when status = "approved" by an admin.
   reviews: { columns: [s("user_id", 40, true), s("name", 40, true), s("city", 40), s("text", 400, true), i("rating", true), s("status", 10, true), d("created_at", true)], indexes: [k("status"), k("created_at")] },
   // Wealth Coins swapped in the shop (see coins.ts). The coin balance is earned (from stakes) less the sum of cost here.
