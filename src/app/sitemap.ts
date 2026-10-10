@@ -12,6 +12,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: "/matches", priority: 0.9, changeFrequency: "hourly" as const },
     { path: "/proof", priority: 0.7, changeFrequency: "daily" as const },
     { path: "/battle", priority: 0.8, changeFrequency: "daily" as const },
+    { path: "/app", priority: 0.8, changeFrequency: "monthly" as const },
     { path: "/sign-up", priority: 0.8, changeFrequency: "monthly" as const },
     { path: "/help", priority: 0.6, changeFrequency: "monthly" as const },
     { path: "/sign-in", priority: 0.5, changeFrequency: "monthly" as const },

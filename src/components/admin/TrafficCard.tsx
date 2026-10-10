@@ -13,6 +13,7 @@ export function TrafficCard({ t }: { t: Traffic }) {
     ["Visitors, 7 days", n(t.visitors.week), `${n(t.visits.week)} visits`],
     ["Visitors, 30 days", n(t.visitors.month), `${n(t.visits.month)} visits`],
     ["App installs", n(t.installs.total), `${n(t.installs.week)} in the last 7 days`],
+    ["APK downloads", n(t.apkDownloads.total), `${n(t.apkDownloads.week)} in the last 7 days`],
     ["App opens today", n(t.appOpensToday), "sessions in the installed app"],
   ];
   const list = (title: string, rows: { label: string; n: number }[], empty: string) => (

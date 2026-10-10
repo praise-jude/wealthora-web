@@ -5,6 +5,7 @@ export const yo: Dict = {
   langName: "Yorùbá",
   nav: {
     tips: "AI Tips",
+    app: "Gba app wa",
     battle: "Tipster Battle",
     proof: "Àkọsílẹ̀ wa",
     how: "Bí ó ṣe ń ṣiṣẹ́", matches: "Àwọn ìdíje", bonuses: "Ẹ̀bùn", agent: "Di aṣojú", responsibly: "Ta tẹ́tẹ́ pẹ̀lú ọgbọ́n", check: "Ṣàyẹ̀wò Tíkẹ́ẹ̀tì", help: "Ìrànlọ́wọ́", signIn: "Wọlé",

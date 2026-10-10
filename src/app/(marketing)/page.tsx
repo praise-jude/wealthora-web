@@ -233,8 +233,15 @@ export default async function LandingPage() {
       {round?.editable && <PredictPromo round={round} signedIn={Boolean(viewer)} />}
       {!(await gameOff("bills")) && <BillsPromo live={billsEnabled()} signedIn={Boolean(viewer)} />}
       <div className="px-[clamp(16px,4vw,80px)] pt-[clamp(32px,5vw,56px)]">
-        <div className="mx-auto max-w-[1200px]">
+        <div className="mx-auto flex max-w-[1200px] flex-col gap-3">
           <TelegramJoin />
+          <a href="/app" className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-card p-4 text-ink no-underline hover:border-orange">
+            <span className="flex flex-col">
+              <strong>Get the Wealthora Bet app</strong>
+              <span className="text-sm text-muted">Android download (3.4 MB) or add to your iPhone home screen.</span>
+            </span>
+            <span className="shrink-0 rounded-xl bg-[#3ddc84] px-4 py-2.5 text-sm font-extrabold text-black">Get the app</span>
+          </a>
         </div>
       </div>
 

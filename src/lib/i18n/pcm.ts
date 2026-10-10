@@ -5,6 +5,7 @@ export const pcm: Dict = {
   langName: "Pidgin",
   nav: {
     tips: "AI Tips",
+    app: "Get the app",
     battle: "Tipster Battle",
     proof: "Our record",
     how: "How e dey work", matches: "Matches", bonuses: "Bonus", agent: "Become agent", responsibly: "Bet with sense", check: "Check Ticket", help: "Help", signIn: "Sign in",

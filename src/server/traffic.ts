@@ -47,6 +47,7 @@ export type Traffic = {
   visits: { today: number; week: number; month: number };
   installs: { total: number; week: number; android: number; ios: number; desktop: number };
   appOpensToday: number;
+  apkDownloads: { total: number; week: number };
   daily: { day: string; visitors: number; installs: number }[];
   topPages: { path: string; n: number }[];
   topReferrers: { site: string; n: number }[];
@@ -64,7 +65,7 @@ export async function trafficReport(now = Date.now()): Promise<Traffic> {
     sql<{ vt: number; vw: number; vm: number; st: number; sw: number; sm: number }>(
       `SELECT COUNT(DISTINCT visitor) FILTER (WHERE created_at >= $1)::int AS vt, COUNT(DISTINCT visitor) FILTER (WHERE created_at >= $2)::int AS vw,
               COUNT(DISTINCT visitor)::int AS vm, COUNT(*) FILTER (WHERE created_at >= $1)::int AS st, COUNT(*) FILTER (WHERE created_at >= $2)::int AS sw, COUNT(*)::int AS sm
-         FROM ${T("site_visits")} WHERE created_at >= $3`,
+         FROM ${T("site_visits")} WHERE created_at >= $3 AND path <> '/download/apk'`,
       [today, week, month],
     ),
     sql<{ total: number; week: number; android: number; ios: number; desktop: number }>(
@@ -86,10 +87,12 @@ export async function trafficReport(now = Date.now()): Promise<Traffic> {
     sql<{ device: string; n: number }>(`SELECT device, COUNT(DISTINCT visitor)::int AS n FROM ${T("site_visits")} WHERE created_at >= $1 GROUP BY 1 ORDER BY 2 DESC`, [week]),
     sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${T("site_visits")} WHERE app AND created_at >= $1`, [today]),
   ]);
+  const apk = await sql<{ total: number; week: number }>(`SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE created_at >= $1)::int AS week FROM ${T("site_visits")} WHERE path = '/download/apk'`, [week]);
   const a = v.rows[0]!, b = ins.rows[0]!;
   return {
     visitors: { today: a.vt, week: a.vw, month: a.vm }, visits: { today: a.st, week: a.sw, month: a.sm },
     installs: { total: b.total, week: b.week, android: b.android, ios: b.ios, desktop: b.desktop }, appOpensToday: Number(opens.rows[0]?.n ?? 0),
+    apkDownloads: { total: Number(apk.rows[0]?.total ?? 0), week: Number(apk.rows[0]?.week ?? 0) },
     daily: daily.rows.map((r) => ({ day: r.day, visitors: Number(r.visitors), installs: Number(r.installs) })),
     topPages: pages.rows, topReferrers: refs.rows, topPlaces: places.rows, devices: devs.rows,
   };

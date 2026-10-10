@@ -45,3 +45,8 @@ next-env.d.ts
 .vercel
 .env*
 .pgdata/
+
+# Android signing keys must never be committed
+*.keystore
+*.jks
+signing-key-info.txt

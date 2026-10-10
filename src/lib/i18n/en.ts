@@ -6,6 +6,7 @@ export const en = {
   langName: "English",
   nav: {
     tips: "AI Tips",
+    app: "Get the app",
     battle: "Tipster Battle",
     proof: "Our record",
     how: "How it works", matches: "Matches", bonuses: "Bonuses", agent: "Become an agent", responsibly: "Bet responsibly", help: "Help", check: "Check ticket", signIn: "Sign in",

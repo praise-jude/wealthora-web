@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FaEnvelope, FaPhone, FaTelegram, FaWhatsapp } from "react-icons/fa6";
+import { FaAndroid, FaEnvelope, FaPhone, FaTelegram, FaWhatsapp } from "react-icons/fa6";
 import { DataSaverToggle } from "@/components/DataSaver";
 import { callUrl, formatPhone, site, whatsappUrl } from "@/lib/site";
 import { isLite } from "@/server/lite";
@@ -28,6 +28,10 @@ export async function SiteFooter() {
           <a href={whatsappUrl("Hello Wealthora Bet, I need help with")} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center gap-2">
             <FaWhatsapp className="text-orange" aria-hidden />
             WhatsApp {formatPhone(site.supportWhatsapp)}
+          </a>
+          <a href="/app" className="inline-flex min-h-8 items-center gap-2">
+            <FaAndroid className="text-orange" aria-hidden />
+            Get the app
           </a>
           <a href={site.telegramChannel} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center gap-2">
             <FaTelegram className="text-orange" aria-hidden />
