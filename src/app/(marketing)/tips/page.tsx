@@ -7,6 +7,8 @@ import { site } from "@/lib/site";
 import { ttl } from "@/server/appwrite";
 import { ensureTips, gradeTips, tipsDay, tipsFor, tipsRecord, type Tip } from "@/server/aitips";
 import { BillsPromo } from "@/components/BillsPromo";
+import { ShareStatus } from "@/components/landing/ShareStatus";
+import { getCurrentUser } from "@/server/auth";
 import { billsEnabled } from "@/server/bills";
 import { aiOff, gameOff } from "@/server/gamecontrols";
 
@@ -62,7 +64,10 @@ function TipCard({ t, big }: { t: Tip; big?: boolean }) {
   );
 }
 
-export default async function TipsPage() {
+export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
+  // A friend's shared link (?ref=CODE) carries their referral code into sign-up.
+  const { ref } = await searchParams;
+  const signUp = typeof ref === "string" && /^[A-Za-z0-9-]{3,24}$/.test(ref) ? `/sign-up?ref=${encodeURIComponent(ref)}` : "/sign-up";
   if (await aiOff("tips"))
     return (
       <section className="bg-page px-[clamp(16px,4vw,80px)] py-[clamp(48px,8vw,96px)]">
@@ -70,7 +75,7 @@ export default async function TipsPage() {
           <FaWandMagicSparkles aria-hidden className="text-4xl text-orange" />
           <h1 className="m-0 text-[clamp(26px,4vw,36px)] font-extrabold">AI Tips are taking a break</h1>
           <p className="m-0 leading-relaxed text-body">Our free daily football predictions will be back soon. Create a free account and we&apos;ll be ready for you.</p>
-          <ButtonLink href="/sign-up" shape="lg">
+          <ButtonLink href={signUp} shape="lg">
             Create free account
           </ButtonLink>
         </div>
@@ -78,11 +83,11 @@ export default async function TipsPage() {
     );
   await refresh();
   const day = tipsDay();
-  const [tips, record] = await Promise.all([tipsFor(day), tipsRecord(30)]);
+  const [tips, record, viewer] = await Promise.all([tipsFor(day), tipsRecord(30), getCurrentUser().catch(() => null)]);
   const [top, ...rest] = tips;
   const acca = tips.filter((t, i, all) => t.result === "pending" && all.findIndex((x) => x.match === t.match) === i).slice(0, 3);
   const accaChance = acca.length === 3 ? acca.reduce((p, t) => p * (t.chance / 1000), 1) : 0;
-  const share = [`⚽ Wealthora AI Tips, ${longDay(day)}`, ...tips.slice(0, 5).map((t) => `• ${t.match}: ${t.label} (${pct(t.chance)})`), `More tips and our honest record: ${site.url}/tips`, "18+ · predictions, not guarantees"].join("\n");
+  const share = [`⚽ Wealthora AI Tips, ${longDay(day)}`, ...tips.slice(0, 5).map((t) => `• ${t.match}: ${t.label} (${pct(t.chance)})`), `More tips and our honest record: ${site.url}/tips${viewer ? `?ref=${viewer.referralCode}` : ""}`, "18+ · predictions, not guarantees"].join("\n");
 
   return (
     <section className="bg-page px-[clamp(16px,4vw,80px)] py-[clamp(32px,6vw,72px)]">
@@ -96,6 +101,7 @@ export default async function TipsPage() {
             {longDay(day)}. Our model reads every match&apos;s prices, works out the chance of each result and picks the most likely outcomes. Every tip shows its chance, and
             we grade every one after full time. No tip is ever sure: bet only what you can afford to lose.
           </p>
+          <ShareStatus refCode={viewer?.referralCode ?? null} text={share} />
           <div className="flex flex-wrap gap-2">
             <a href={`https://wa.me/?text=${encodeURIComponent(share)}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg bg-success px-4 text-sm font-bold text-white no-underline">
               <FaWhatsapp aria-hidden /> Share on WhatsApp
@@ -179,7 +185,7 @@ export default async function TipsPage() {
         <div className="flex flex-col items-start gap-3 rounded-xl bg-[linear-gradient(135deg,#1e1b4b,#7c2d12)] p-6 text-white">
           <strong className="text-xl">Get the tips first</strong>
           <p className="m-0 text-sm text-white/85">Create a free {site.name} account to save your favourite teams, ask Wealthora AI about any match and be ready when betting opens.</p>
-          <ButtonLink href="/sign-up" shape="lg">
+          <ButtonLink href={signUp} shape="lg">
             Create free account
           </ButtonLink>
         </div>
