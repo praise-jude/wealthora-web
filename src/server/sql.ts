@@ -27,7 +27,7 @@ async function makePg(url: string): Promise<Driver> {
   pg.types.setTypeParser(20, (v: string) => Number(v));
   pg.types.setTypeParser(1184, (v: string) => new Date(v).toISOString());
   pg.types.setTypeParser(1114, (v: string) => new Date(v + "Z").toISOString());
-  const pool = new pg.Pool({ connectionString: url, max: 4, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 10_000 });
+  const pool = new pg.Pool({ connectionString: url, max: Number(process.env.DB_POOL_SIZE) > 0 ? Number(process.env.DB_POOL_SIZE) : 4, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 10_000 });
   pool.on("error", () => {});
   const run = (c: { query: (t: string, p?: unknown[]) => Promise<{ rows: unknown[]; rowCount: number | null }> }): SqlRunner =>
     (async (text: string, params?: unknown[]) => {

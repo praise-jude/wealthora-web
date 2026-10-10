@@ -6,7 +6,7 @@ import { passwordProblem } from "@/lib/password";
 import { site } from "@/lib/site";
 import { count, create, get, isConflict, newId, nowIso, op, Q, transact, withLock } from "@/server/appwrite";
 import { auditOp } from "@/server/audit";
-import { clientIp, currentSessionId, findUserByEmail, isRateLimited, recordLoginAttempt, requireUser, revokeSessionOps } from "@/server/auth";
+import { clientIp, currentSessionId, findUserByEmail, isRateLimited, recordLoginAttempt, requireUser, revokeSessionOps, rotateSession } from "@/server/auth";
 import { mailConfigured, resetEmail, sendMail } from "@/server/mail";
 import { hashPassword, verifyPassword } from "@/server/password";
 
@@ -57,6 +57,8 @@ export async function changePassword(_prev: PasswordState, form: FormData): Prom
     auditOp({ actor: user, action: "changed their password", target: user.id, ip }),
     ...revoke,
   ]);
+  // A new session token for this device too, so an old copied cookie stops working.
+  await rotateSession(user.id).catch(() => {});
   return { success: `Password updated. ${revoke.length ? `${revoke.length} other device${revoke.length > 1 ? "s were" : " was"} signed out.` : "No other devices were signed in."}` };
 }
 

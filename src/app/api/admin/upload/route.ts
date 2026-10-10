@@ -4,6 +4,10 @@ import { storeImage } from "@/server/media";
 
 /** Admin photo upload. Content managers and investment admins only. */
 export async function POST(req: Request) {
+  // Only from our own pages: a form on another site can't post here with the admin's cookie.
+  const origin = req.headers.get("origin");
+  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+  if (!origin || !host || new URL(origin).host !== host) return Response.json({ error: "Upload from the Admin Centre." }, { status: 403 });
   let admin;
   try {
     admin = await requireAdmin("admin.access");

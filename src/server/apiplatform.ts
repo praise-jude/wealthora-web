@@ -105,6 +105,16 @@ export async function setBillsAccess(userId: string, on: boolean, max: number, d
 
 export type ApiAuth = { ok: true; userId: string; keyId: string; account: ApiAccount } | { ok: false; status: number; error: string };
 
+/** Wrong or missing keys from one address: 30 in 15 minutes and it is refused until they age out. */
+const BAD_KEY_WINDOW = 15 * 60_000, BAD_KEY_MAX = 30;
+export async function badKeyBlocked(ip: string): Promise<boolean> {
+  const r = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("login_attempts")} WHERE email = $1 AND created_at > $2`, [`apikey:${ip}`, new Date(Date.now() - BAD_KEY_WINDOW).toISOString()]);
+  return (r.rows[0]?.n ?? 0) >= BAD_KEY_MAX;
+}
+export async function recordBadKey(ip: string) {
+  await sql(`INSERT INTO ${tableName("login_attempts")} (id, email, ip, success, created_at) VALUES ($1, $2, $3, false, now())`, [newId(), `apikey:${ip}`, ip]);
+}
+
 /** Check an API key and count the call. `scope`: "tips" needs an active plan; "bills" needs approved bills access. */
 export async function authenticate(raw: string | null, scope: "tips" | "bills" | "any"): Promise<ApiAuth> {
   if (!raw || !/^wb_live_[a-f0-9]{48}$/.test(raw)) return { ok: false, status: 401, error: "Missing or malformed API key. Send it in the X-API-Key header." };

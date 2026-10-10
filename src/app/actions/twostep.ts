@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import QRCode from "qrcode";
 import { get, newId, nowIso, op, transact } from "@/server/appwrite";
 import { auditOp } from "@/server/audit";
-import { clientIp, isRateLimited, recordLoginAttempt, refreshCurrentUser, requireUser } from "@/server/auth";
+import { clientIp, currentSessionId, isRateLimited, recordLoginAttempt, refreshCurrentUser, requireUser, revokeSessionOps, rotateSession } from "@/server/auth";
 import { verifyPassword } from "@/server/password";
 import { beginEnrolment, checkSecondFactor, clearTwoStep, confirmEnrolment, regenerateRecoveryCodes } from "@/server/twostep";
 
@@ -37,7 +37,10 @@ export async function confirmTwoStep(_prev: TwoStepState, form: FormData): Promi
   await transact([
     op.create("notifications", newId(), { user_id: user.id, title: "Two-step login is on", body: "From now on, signing in needs your password and a code from your authenticator app. If this wasn't you, contact support now.", read_at: null, created_at: now }),
     auditOp({ actor: user, action: "turned on two-step login", target: user.id, ip: await clientIp() }),
+    // Other devices signed in with only the password are signed out; this one gets a fresh session token.
+    ...(await revokeSessionOps(user.id, await currentSessionId())),
   ]);
+  await rotateSession(user.id).catch(() => {});
   await refreshCurrentUser();
   // No page refresh here: the card must keep showing the recovery codes until the member says they saved them.
   return { success: "Two-step login is on.", recoveryCodes: r.recoveryCodes };

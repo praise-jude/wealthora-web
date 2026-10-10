@@ -9,6 +9,9 @@ import { Greeting } from "@/components/dashboard/Greeting";
 import { AccountMenu } from "@/components/ui/AccountMenu";
 import { initials } from "@/lib/format";
 import { requireUser } from "@/server/auth";
+import { ttl } from "@/server/appwrite";
+import { emailCheckPending } from "@/server/emailverify";
+import { EmailCheckBanner } from "@/components/dashboard/EmailCheckBanner";
 import { pendingPairingsFor } from "@/server/queries/bank";
 import { getHasUnread } from "@/server/queries/dashboard";
 import { isAdminRole } from "@/server/rbac";
@@ -70,6 +73,7 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
             <DashboardMobileNav labels={labels} hidden={hidden} />
           </div>
         </header>
+        {(await ttl(`ecp:${user.id}`, 60_000, () => emailCheckPending(user.id)).catch(() => false)) && <EmailCheckBanner email={user.email} />}
         <main className="flex w-full max-w-[1280px] flex-col gap-6 p-[clamp(16px,3vw,32px)] pb-24 lg:pb-8">{children}</main>
       </div>
     </div>

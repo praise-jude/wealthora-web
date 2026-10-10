@@ -336,8 +336,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // Two layers: an in-process queue (cheap, avoids contention inside one server instance) and a database row lock
 // (unique row id = the lock), so it also holds across many serverless instances (e.g. Vercel).
 const queues = new Map<string, Promise<unknown>>();
-const LOCK_TTL_MS = 20_000;
-const LOCK_WAIT_MS = 12_000;
+const envMs = (name: string, fallback: number) => (Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback);
+const LOCK_TTL_MS = envMs("LOCK_TTL_MS", 20_000);
+const LOCK_WAIT_MS = envMs("LOCK_WAIT_MS", 12_000);
 
 const lockId = (key: string) => "lk" + createHash("sha256").update(key).digest("hex").slice(0, 30);
 

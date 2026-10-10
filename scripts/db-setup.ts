@@ -44,6 +44,18 @@ export async function setup() {
     }
     console.log(`ready: ${prefix}${name} (${def.columns.length} columns, ${def.indexes.length} indexes)`);
   }
+  // The audit log is append-only in the database itself: any UPDATE, DELETE or TRUNCATE is refused, whoever runs it.
+  try {
+    const audit = q(`${prefix}audit_log`), fn = q(`${prefix}audit_log_locked`);
+    await driver.query(`CREATE OR REPLACE FUNCTION ${fn}() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RAISE EXCEPTION 'audit_log is append-only: entries cannot be changed or deleted'; END $f$`);
+    await driver.query(`DROP TRIGGER IF EXISTS audit_log_locked ON ${audit}`);
+    await driver.query(`CREATE TRIGGER audit_log_locked BEFORE UPDATE OR DELETE ON ${audit} FOR EACH ROW EXECUTE FUNCTION ${fn}()`);
+    await driver.query(`DROP TRIGGER IF EXISTS audit_log_no_truncate ON ${audit}`);
+    await driver.query(`CREATE TRIGGER audit_log_no_truncate BEFORE TRUNCATE ON ${audit} FOR EACH STATEMENT EXECUTE FUNCTION ${fn}()`);
+    console.log(`ready: ${prefix}audit_log is append-only`);
+  } catch (e) {
+    console.warn("audit_log lock not installed:", e instanceof Error ? e.message : e);
+  }
   console.log("Database is ready.");
 }
 await setup();

@@ -10,6 +10,9 @@ import { hashPassword, UNUSABLE_HASH } from "../src/server/password.ts";
 import { DEFAULT_ADDRESSES } from "../src/lib/crypto.ts";
 import { minSecondsFor, wordCount } from "../src/lib/rewards.ts";
 import { DEMO_ARTICLES } from "./demo-articles.ts";
+import { refuseLive } from "./live-guard.ts";
+
+refuseLive("load demo accounts and data");
 
 const K = 100; // kobo per naira
 const DEMO_PASSWORD = "Wealthora!2026";
@@ -51,8 +54,8 @@ async function main() {
     return r;
   };
 
-  const userPw = hashPassword(process.env.SEED_USER_PASSWORD ?? DEMO_PASSWORD);
-  const adminPw = hashPassword(process.env.SEED_ADMIN_PASSWORD ?? DEMO_PASSWORD);
+  const userPw = hashPassword(process.env.SEED_USER_PASSWORD || DEMO_PASSWORD);
+  const adminPw = hashPassword(process.env.SEED_ADMIN_PASSWORD || DEMO_PASSWORD);
 
   function user(email: string, name: string, role: string, code: string, created: string, pw: string, referredBy: string | null = null): string {
     const $id = newId();
@@ -267,7 +270,7 @@ async function main() {
     await bulkCreate(table, rows);
     console.log(`seeded ${table}: ${rows.length}`);
   }
-  console.log(`\nDone. Sign in with the demo accounts (password ${process.env.SEED_USER_PASSWORD ?? DEMO_PASSWORD}). See README.`);
+  console.log(`\nDone. Sign in with the demo accounts (password ${process.env.SEED_USER_PASSWORD || DEMO_PASSWORD}). See README.`);
 }
 
 main().catch((e) => {

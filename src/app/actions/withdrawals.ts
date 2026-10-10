@@ -9,6 +9,7 @@ import type { Risk, WithdrawalStatus } from "@/lib/types";
 import { get, isConflict, newId, nowIso, op, transact, withLock, type Op } from "@/server/appwrite";
 import { auditOp } from "@/server/audit";
 import { clientIp, isRateLimited, recordLoginAttempt, requireAdmin, requireUser } from "@/server/auth";
+import { emailCheckPending } from "@/server/emailverify";
 import { getSettings } from "@/server/settings";
 import { fundingBalance, kycOf } from "@/server/queries/dashboard";
 import { checkSecondFactor } from "@/server/twostep";
@@ -130,6 +131,7 @@ export async function requestWithdrawal(_prev: WithdrawRequestState, form: FormD
   const accountName = String(form.get("accountName") ?? "").trim().replace(/\s+/g, " ");
   const methods = ["Bank transfer", "USDT · TRC-20"];
 
+  if (await emailCheckPending(user.id)) return { error: "Confirm your email first: open the link we emailed you (or press “Send the link again” at the top of the page)." };
   const kyc = await kycOf(user.id);
   if (kyc.status !== "verified") return { error: "Withdrawals unlock once your KYC is verified." };
   const minWd = (await getSettings()).minWithdrawal;

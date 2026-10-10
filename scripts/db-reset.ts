@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import { getDriver } from "../src/server/sql.ts";
 import { PREFIX } from "../src/server/appwrite.ts";
 import { tables } from "../src/server/schema.ts";
+import { refuseLive } from "./live-guard.ts";
 
 if (!process.argv.includes("--yes")) {
   console.error(`This DELETES ${PREFIX() ? `the "${PREFIX()}" test tables` : "ALL Wealthora tables"} and their data. Re-run with:  npm run db:reset -- --yes`);
@@ -19,6 +20,7 @@ if (process.env.NODE_ENV === "production") {
   process.exit(1);
 }
 
+refuseLive("delete every table");
 const driver = await getDriver();
 for (const t of Object.keys(tables)) await driver.query(`DROP TABLE IF EXISTS "${PREFIX()}${t}" CASCADE`);
 console.log(PREFIX() ? `deleted test tables with prefix ${PREFIX()}` : "deleted all tables");

@@ -19,7 +19,10 @@ npm run dev                    # http://localhost:3000
 Requires **Node 22.13+** (Node 24 recommended). The Postgres user needs rights to create tables
 (`databases`, `tables`, `columns`, `indexes`, `rows` read + write). Keep it only in `.env.local` or your host's secret store.
 
-### Demo accounts (password `Wealthora!2026`, change via `SEED_*_PASSWORD`)
+### Demo accounts (local development only)
+
+`npm run db:seed` creates these on your own database, with the password from `SEED_*_PASSWORD` (or the local default printed by the script).
+The seed and reset scripts refuse to run against a live database, and `@wealthora.test` accounts can never sign in on the live site.
 
 | Email | Role | Can do |
 | --- | --- | --- |

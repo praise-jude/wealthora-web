@@ -4,7 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { count, create, first, forget, get, list, newId, nowIso, op, Q, remove, ttl } from "./appwrite";
+import { count, create, first, forget, get, list, newId, nowIso, op, PREFIX, Q, remove, ttl } from "./appwrite";
 import { can, isAdminRole, type Permission, type Role } from "./rbac";
 
 export const SESSION_COOKIE = "wh_session";
@@ -43,6 +43,13 @@ type UserRow = {
 
 // 128 bits of the SHA-256 (Appwrite row ids max 36 chars). The raw token is never stored.
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex").slice(0, 32);
+
+/**
+ * Demo and test accounts (…@wealthora.test, from the seed scripts, with a published password) can never sign in or stay signed in
+ * on the live site. They still work on your own computer, on test tables (TABLE_PREFIX) and on the staging copy.
+ */
+export const blockedTestAccount = (email: string) =>
+  process.env.NODE_ENV === "production" && !PREFIX() && process.env.NEXT_PUBLIC_APP_ENV !== "staging" && email.toLowerCase().endsWith("@wealthora.test");
 
 export async function clientIp(): Promise<string | null> {
   const h = await headers();
@@ -121,6 +128,16 @@ export async function revokeSessionOps(userId: string, exceptId?: string | null)
   return rows.filter((r) => r.$id !== exceptId).map((r) => op.delete("sessions", r.$id));
 }
 
+/** Give this device a new session token and retire the old one (after a password or two-step change), so a copied cookie stops working. */
+export async function rotateSession(userId: string) {
+  const old = (await cookies()).get(SESSION_COOKIE)?.value;
+  await createSession(userId);
+  if (old) {
+    await remove("sessions", hashToken(old)).catch(() => {});
+    forget(`cu:${hashToken(old)}`);
+  }
+}
+
 export async function destroySession() {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
@@ -147,7 +164,7 @@ async function loadUser(token: string): Promise<SessionUser | null> {
   const session = await get<{ user_id: string; expires_at: string }>("sessions", hashToken(token));
   if (!session || new Date(session.expires_at).getTime() <= Date.now()) return null;
   const user = await get<UserRow>("users", session.user_id);
-  if (!user || user.disabled) return null;
+  if (!user || user.disabled || blockedTestAccount(user.email)) return null;
   return {
     id: user.$id,
     number: user.$sequence,

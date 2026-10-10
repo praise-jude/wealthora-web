@@ -7,7 +7,9 @@ import { normalizePhone } from "@/lib/phone";
 import { redirect } from "next/navigation";
 import { count, create, isConflict, first, get, newId, nowIso, op, Q, transact, update } from "@/server/appwrite";
 import { audit, auditOp } from "@/server/audit";
-import { clientIp, clearChallenge, createChallenge, createSession, destroySession, findUserByEmail, isRateLimited, MAX_CODE_ATTEMPTS, readChallenge, recordLoginAttempt } from "@/server/auth";
+import { blockedTestAccount, clientIp, clearChallenge, createChallenge, createSession, destroySession, findUserByEmail, isRateLimited, MAX_CODE_ATTEMPTS, readChallenge, recordLoginAttempt } from "@/server/auth";
+import { sendEmailCheck } from "@/server/emailverify";
+import { site } from "@/lib/site";
 import { checkSecondFactor } from "@/server/twostep";
 import { passwordProblem } from "@/lib/password";
 import { hashPassword, UNUSABLE_HASH, verifyPassword } from "@/server/password";
@@ -38,7 +40,7 @@ export async function signIn(_prev: AuthState, form: FormData): Promise<AuthStat
 
   const user = await findUserByEmail(email);
   // Always run a hash comparison so response time doesn't reveal whether the email exists.
-  const ok = verifyPassword(password, user?.password_hash ?? UNUSABLE_HASH) && !!user && !user.disabled;
+  const ok = verifyPassword(password, user?.password_hash ?? UNUSABLE_HASH) && !!user && !user.disabled && !blockedTestAccount(email);
   await recordLoginAttempt(email, ip, ok);
   if (!ok || !user) return { error: "Email or password is incorrect.", fields };
 
@@ -120,6 +122,7 @@ export async function signUp(_prev: AuthState, form: FormData): Promise<AuthStat
         phone,
         currency: "NGN",
         disabled: false,
+        email_verified: false,
         created_at: now,
       }),
       ...(cfg.signupBonus > 0
@@ -145,6 +148,8 @@ export async function signUp(_prev: AuthState, form: FormData): Promise<AuthStat
 
   if (ip) await create("login_attempts", newId(), { email: `signup:${ip}`, ip, success: true, created_at: nowIso() }).catch(() => {});
   await createSession(id);
+  // Email confirmation link (withdrawals and sending money wait for it). A failure here never blocks the sign-up.
+  await sendEmailCheck(id, site.url).catch(() => null);
   redirect("/dashboard");
 }
 

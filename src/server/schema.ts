@@ -28,6 +28,8 @@ export const tables: Record<string, TableDef> = {
       b("agent"), i("agent_bps"), i("agent_sales_bps"), s("registered_by", 40),
       // Which alerts the member asked for besides the in-app ones.
       b("notify_email"), b("notify_sms"), b("notify_whatsapp"),
+      // false: signed up and hasn't opened the email confirmation link yet (see emailverify.ts). null = account from before confirmation existed.
+      b("email_verified"),
       // Daily AI Tips each morning (by push to their devices and by email).
       b("notify_tips"),
       // Joined the Ambassador programme (shown on the monthly ambassador table; see ambassador.ts).
@@ -452,6 +454,8 @@ export const tables: Record<string, TableDef> = {
     indexes: [k("exclude_until")],
   },
   // Sign-in waiting for its two-step code. Row id = SHA-256 of the cookie token. Short-lived, limited attempts.
+  // Email confirmation links. Row id = SHA-256 of the link token (the token itself is never stored).
+  email_checks: { columns: [s("user_id", 40, true), d("expires_at", true), d("created_at", true)], indexes: [k("user_id"), k("expires_at")] },
   login_challenges: { columns: [s("user_id", 40, true), d("expires_at", true), i("attempts"), s("ip", 64)], indexes: [k("expires_at")] },
   // Commission paid to an agent for one calendar month. Row id = ac + agent id + YYYYMM, so a month can only be paid once.
   agent_payouts: {
@@ -469,6 +473,6 @@ export const tables: Record<string, TableDef> = {
   // Admin-uploaded photos. Small (4 MB max each) and few, so they live in the database and are served at /media/<id>.
   media: { columns: [s("name", 200, true), s("mime", 40, true), i("size", true), by("data", true), d("created_at", true)], indexes: [k("created_at")] },
   locks: { columns: [s("owner", 40, true), d("expires_at", true)], indexes: [k("expires_at")] },
-  // Append-only by convention: the app has no update/delete path for this table.
+  // Append-only: the app has no update/delete path, and a database trigger (db-setup.ts) refuses UPDATE, DELETE and TRUNCATE.
   audit_log: { columns: [s("actor_id", 40), s("actor_label", 200, true), s("action", 1000, true), s("target", 100), s("reason", 500), s("ip", 64), d("created_at", true)], indexes: [k("created_at")] },
 };

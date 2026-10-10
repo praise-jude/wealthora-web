@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { auditOp } from "@/server/audit";
 import { clientIp, isRateLimited, recordLoginAttempt, requireUser } from "@/server/auth";
+import { emailCheckPending } from "@/server/emailverify";
 import { checkSecondFactor } from "@/server/twostep";
 import { isAdminRole } from "@/server/rbac";
 import { transact } from "@/server/appwrite";
@@ -16,6 +17,7 @@ export async function sendMoneyAction(_prev: SendState, form: FormData): Promise
   const user = await requireUser();
   const cfg = await getSettings();
   if (!cfg.realBetting && !cfg.transfersWhilePaused) return { error: "Sending money isn't available right now." };
+  if (await emailCheckPending(user.id)) return { error: "Confirm your email first: open the link we emailed you (or press “Send the link again” at the top of the page)." };
   const code = String(form.get("code") ?? "").slice(0, 20);
   const amountText = String(form.get("amount") ?? "").replace(/[,\s₦]/g, "");
   const note = String(form.get("note") ?? "").slice(0, 100);

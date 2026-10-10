@@ -37,6 +37,7 @@ import { cashOutMines } from "./games.ts";
 import { blackjackMove, hiloMove, penaltyMove, pokerDraw, whotCount } from "./cards.ts";
 import { sweepGroups, type GroupRules } from "./groups.ts";
 import { sql } from "./sql.ts";
+import { seal, secretsKeySet, unseal } from "./secrets.ts";
 import { feedEnabled, getFeedState } from "./feed.ts";
 import { freeFeedEnabled, freeFeedState } from "./freefeed.ts";
 import { settlesAt } from "../lib/virtual.ts";
@@ -189,6 +190,25 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
         WHERE l.wallet = 'funding' AND l.status = 'completed' AND u.email NOT LIKE '%@t.test' GROUP BY l.user_id) x WHERE b < 0`,
     );
     return n(r) ? { state: "warn", detail: `${n(r)} wallet${n(r) === 1 ? " is" : "s are"} below zero. Look at their transactions in Admin → Users.` } : { state: "ok", detail: "No wallet is below zero." };
+  });
+  // Security: two-step secrets saved before SECRETS_KEY was set are encrypted as soon as it is; test accounts are flagged.
+  await step("Security", async () => {
+    const plain = await sql<{ id: string; totp_secret: string }>(`SELECT id, totp_secret FROM ${tableName("users")} WHERE totp_secret LIKE 'p.%' LIMIT 200`);
+    let sealed = 0;
+    if (secretsKeySet()) {
+      for (const u of plain.rows) {
+        const secret = unseal(u.totp_secret);
+        if (!secret) continue;
+        await sql(`UPDATE ${tableName("users")} SET totp_secret = $2 WHERE id = $1 AND totp_secret = $3`, [u.id, seal(secret), u.totp_secret]);
+        sealed++;
+      }
+    }
+    const test = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("users")} WHERE email LIKE '%@wealthora.test'`);
+    const parts: string[] = [];
+    if (!secretsKeySet()) parts.push(`SECRETS_KEY isn't set in Vercel, so two-step login secrets are stored unencrypted${plain.rows.length ? ` (${plain.rows.length} account${plain.rows.length === 1 ? "" : "s"})` : ""}. Add a long random SECRETS_KEY and redeploy; they're encrypted automatically.`);
+    if (n(test) && process.env.NODE_ENV === "production" && !process.env.TABLE_PREFIX) parts.push(`${n(test)} demo/test account${n(test) === 1 ? "" : "s"} (@wealthora.test) exist. They can't sign in on the live site, but you can disable them in Admin → Users.`);
+    if (parts.length) return { state: "warn", detail: parts.join(" ") };
+    return { state: sealed ? "fixed" : "ok", detail: sealed ? `Encrypted ${sealed} two-step secret${sealed === 1 ? "" : "s"}.` : "Two-step secrets are encrypted; no test accounts." };
   });
   // 9. The newer features: anything a person needs to act on.
   await step("Airtime and bills (VTpass)", async () => {
