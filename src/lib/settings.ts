@@ -52,6 +52,8 @@ export type NumberKey =
   | "aiDailyQuestions"
   | "transferMax"
   | "proWeekPrice"
+  | "liveMaxStake"
+  | "liveDelaySec"
   | "proMonthPrice"
   | "adHomeWeek"
   | "adPageWeek"
@@ -71,6 +73,8 @@ export type Settings = Record<NumberKey, number> & {
   apiSales: boolean;
   /** Live match video only for members who have deposited (off: anyone can watch on the public match pages). */
   liveVideoMembersOnly: boolean;
+  /** Live betting switches itself on for every match that kicks off in a league with live scores, with automatic live odds. */
+  autoLive: boolean;
   /** Approved bank withdrawals up to instantPayoutMax are sent through Paystack automatically. */
   instantPayouts: boolean;
   /** Daily missions and streaks are offered (rewards are small free bets, or play money in demo). */
@@ -124,6 +128,8 @@ export const SETTING_DEFS: SettingDef[] = [
   { key: "maxStake", group: "Betting limits", label: "Maximum stake", help: "The largest stake on one bet.", unit: "₦", min: 100, max: 100_000_000 },
   { key: "maxPayout", group: "Betting limits", label: "Maximum payout per bet", help: "A bet that could pay more than this is refused, so one bet can never cost you more.", unit: "₦", min: 1_000, max: 1_000_000_000 },
   { key: "maxPickLiability", group: "Betting limits", label: "Most you accept to owe on one pick", help: "Real money only. When the open bets on one outcome could already pay this much, new bets on it are refused. 0 = no cap.", unit: "₦", min: 0, max: 10_000_000_000 },
+  { key: "liveMaxStake", group: "Betting limits", label: "Live betting: maximum stake", help: "The largest stake on a bet with a match that has already started. Keep it lower than the normal maximum: live scores reach the site about a minute after TV. 0 = the normal maximum stake.", unit: "₦", min: 0, max: 100_000_000 },
+  { key: "liveDelaySec", group: "Betting limits", label: "Live betting: wait before accepting", help: "A live bet waits this many seconds and is refused if a price moved meanwhile (a goal moves the prices). Longer is safer.", unit: "count", min: 3, max: 60 },
   { key: "cashOutMargin", group: "Betting limits", label: "Cash-out margin", help: "How much is kept back from the fair value when a member cashes out. 10 means they are offered 90% of what the bet is worth.", unit: "%", min: 0, max: 50 },
   { key: "welcomeFreeBet", group: "Promotions", label: "Welcome free bet", help: "Given once, after a member's first deposit of at least the online payment minimum. If the free bet wins they keep the winnings, not the stake. 0 = off.", unit: "₦", min: 0, max: 1_000_000 },
   { key: "freeBetMinOdds", group: "Promotions", label: "Free bet minimum odds", help: "Total odds a bet needs before a free bet can be used on it. Enter the odds times 100: 150 means 1.50.", unit: "odds ×100", min: 101, max: 10_000 },

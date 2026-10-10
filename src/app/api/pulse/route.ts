@@ -2,6 +2,7 @@ import { getCurrentUser } from "@/server/auth";
 import { first, Q, ttl } from "@/server/appwrite";
 import { kickFeed } from "@/server/feedRunner";
 import { kickAutoRepair } from "@/server/autorepairRunner";
+import { kickLive } from "@/server/liveRunner";
 import { adminBadges } from "@/server/queries/admin";
 import { isAdminRole } from "@/server/rbac";
 
@@ -17,6 +18,8 @@ export async function GET() {
   kickFeed();
   // ...and auto-repair (at most every 10 minutes across all servers).
   kickAutoRepair();
+  // ...and live scores and live odds (at most every 40 seconds).
+  kickLive();
   if (!user) return Response.json({ v: "" }, { status: 401 });
   if (isAdminRole(user.role)) {
     const [badges, audit] = await Promise.all([adminBadges(), ttl("pulse:audit", 4_000, () => first<{ created_at: string }>("audit_log", [Q.desc("created_at")]))]);

@@ -185,7 +185,7 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
   // so if the odds moved or betting was paused in the meantime (a goal), the bet is refused.
   const early = await getMany<SelectionRow>("selections", ids);
   const earlyFixtures = await getMany<FixtureRow>("fixtures", [...early.values()].map((x) => x.fixture_id));
-  if ([...earlyFixtures.values()].some((f) => started(f))) await sleep(opts.inPlayDelayMs ?? IN_PLAY_DELAY_MS);
+  if ([...earlyFixtures.values()].some((f) => started(f))) await sleep(opts.inPlayDelayMs ?? limits.liveDelayMs ?? IN_PLAY_DELAY_MS);
 
   // Real money shares the lock withdrawals use, so a bet and a withdrawal can never spend the same balance.
   return withLock(real ? `funding:${spender}` : `play:${spender}`, async (): Promise<PlaceResult> => {
@@ -209,6 +209,9 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
       legs.push({ sel, label: `${name}: ${pickLabel(sel.market, sel.outcome, f.home, f.away, f.sport)}`, live: started(f, now) });
     }
     if (changed) return { ok: false, oddsChanged: true, error: "The odds changed while you were choosing. Check the new odds and place the bet again." };
+    // Live bets have their own (lower) maximum stake: live scores reach the site a little after TV.
+    if (legs.some((l) => l.live) && limits.liveMaxStake && !freeBetId && stake > limits.liveMaxStake)
+      return { ok: false, error: `The maximum stake on a match that has started is ${naira(limits.liveMaxStake)}.` };
 
     let builderOdds: number | null = null;
     if (opts.builder) {

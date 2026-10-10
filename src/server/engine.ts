@@ -15,7 +15,7 @@
  *
  * Predictions, never guarantees. Plain TypeScript with explicit .ts imports so it also runs from Node scripts and tests.
  */
-import { create, get, getMany, listAll, nowIso, Q, tableName, ttl, update } from "./appwrite.ts";
+import { create, forget, get, getMany, listAll, nowIso, Q, tableName, ttl, update } from "./appwrite.ts";
 import { isDemoFixture, type FixtureRow, type SelectionRow } from "./betting.ts";
 import { fdSeason, FREE_LEAGUES, historyEnabled, PAID_NAMES, sameTeam } from "./freefeed.ts";
 import { sql } from "./sql.ts";
@@ -26,15 +26,30 @@ export const VALUE_EDGE = 0.05;
 /** What the evidence allows: the model's share of the blend, and whether value picks are published. */
 export type Tuning = { weight: number; value: boolean; matches: number; picks: number; roi: number | null; at: string | null; note: string };
 const NO_TUNING: Tuning = { weight: 0, value: false, matches: 0, picks: 0, roi: null, at: null, note: "Not enough graded matches yet: published chances follow the bookmakers." };
+/** The tuner's view (engineTune), unless an admin set value picks or the model's share by hand (Admin → Developer API). */
 export const engineTuning = (): Promise<Tuning> =>
-  ttl("engine:tuning", 10 * 60_000, async () => {
-    const r = await get<{ value: string }>("settings", "engineTune").catch(() => null);
+  ttl("engine:tuning", 2 * 60_000, async () => {
+    const [r, modes] = await Promise.all([get<{ value: string }>("settings", "engineTune").catch(() => null), engineModes()]);
+    let t = NO_TUNING;
     try {
-      return r ? { ...NO_TUNING, ...(JSON.parse(r.value) as Partial<Tuning>) } : NO_TUNING;
-    } catch {
-      return NO_TUNING;
-    }
+      t = r ? { ...NO_TUNING, ...(JSON.parse(r.value) as Partial<Tuning>) } : NO_TUNING;
+    } catch {}
+    return { ...t, ...(modes.value !== "auto" ? { value: modes.value === "on" } : {}), ...(modes.weight !== "auto" ? { weight: Number(modes.weight) / 100 } : {}) };
   });
+
+/** Admin overrides: value picks auto | on | off, model share auto | 0 | 10 | … | 40 (percent). */
+export async function engineModes(): Promise<{ value: string; weight: string }> {
+  const [v, w] = await Promise.all([get<{ value: string }>("settings", "engineValueMode").catch(() => null), get<{ value: string }>("settings", "engineWeightMode").catch(() => null)]);
+  // Until an admin chooses, value picks are on and the model has a 20% share (the owner asked for them on; Auto lets the record decide).
+  return { value: v?.value ?? "on", weight: w?.value ?? "20" };
+}
+export async function setEngineModes(value: string, weight: string) {
+  for (const [k, v] of [["engineValueMode", value], ["engineWeightMode", weight]] as const) {
+    if (await get("settings", k)) await update("settings", k, { value: v, updated_at: nowIso() });
+    else await create("settings", k, { value: v, updated_by: null, updated_at: nowIso() });
+  }
+  forget("engine:tuning");
+}
 /** Leagues the model covers (cups like the Champions League mix leagues, so they use the market alone). */
 export const MODEL_LEAGUES = FREE_LEAGUES.filter((l) => l.fd !== "CL");
 const DAY = 86_400_000;
@@ -264,8 +279,8 @@ export async function engineRecord(days = 90, now = Date.now()) {
  * while 200+ graded candidates have returned over +3% at the prices we recorded.
  */
 export async function tuneEngine(now = Date.now(), force = false): Promise<Tuning> {
-  const cur = await engineTuning();
-  if (!force && cur.at && now - Date.parse(cur.at) < 7 * DAY) return cur;
+  const saved = await get<{ value: string; updated_at: string }>("settings", "engineTune").catch(() => null);
+  if (!force && saved && now - Date.parse(saved.updated_at) < 7 * DAY) return engineTuning();
   const rows = (await listAll<PredRow>("engine_preds", [Q.gt("starts_at", new Date(now - 180 * DAY).toISOString()), Q.limit(20_000)])).filter((r) => r.result && r.result !== "void");
   const withModel = rows.filter((r) => r.mo_home != null && r.mo_draw != null && r.mo_away != null);
   let weight = 0, best = Infinity, base = Infinity;

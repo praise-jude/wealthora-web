@@ -91,7 +91,7 @@ async function oddsFor(sport: string): Promise<{ events: OddsEvent[]; credits: n
   if (!res.ok) throw new Error(`The Odds API: ${res.status} ${(await res.text()).slice(0, 120)}`);
   return { events: (await res.json()) as OddsEvent[], credits: Number.isFinite(credits) ? credits : null };
 }
-async function fdMatches(from: string, to: string): Promise<FdMatch[]> {
+export async function fdMatches(from: string, to: string): Promise<FdMatch[]> {
   const res = await fetch(`${FD_API()}/v4/matches?dateFrom=${from}&dateTo=${to}&competitions=${FREE_LEAGUES.map((l) => l.fd).join(",")}`, {
     headers: { "X-Auth-Token": key("FOOTBALL_DATA_KEY") }, signal: AbortSignal.timeout(30_000),
   });
@@ -102,6 +102,24 @@ async function fdMatches(from: string, to: string): Promise<FdMatch[]> {
   }
   return ((await res.json()) as { matches?: FdMatch[] }).matches ?? [];
 }
+
+/** Our fixture's match on football-data.org: same league, kick-off within 3 hours, both names agree, one clear best match. */
+export function findFdMatch(f: { league: string; home: string; away: string; starts_at: string }, fd: FdMatch[]): FdMatch | undefined {
+  const ko = Date.parse(f.starts_at);
+  const code = FREE_LEAGUES.find((l) => l.name === f.league || PAID_NAMES[l.fd]?.includes(f.league))?.fd;
+  const cands = fd
+    .filter((x) => (!code || x.competition?.code === code) && Math.abs(Date.parse(x.utcDate) - ko) < 3 * HOUR)
+    .map((x) => {
+      const h = Math.max(sameTeam(f.home, x.homeTeam.name), sameTeam(f.home, x.homeTeam.shortName ?? ""));
+      const a = Math.max(sameTeam(f.away, x.awayTeam.name), sameTeam(f.away, x.awayTeam.shortName ?? ""));
+      return { x, ok: h >= 0.5 && a >= 0.5, s: h + a };
+    })
+    .filter((c) => c.ok)
+    .sort((a, b) => b.s - a.s);
+  return cands.length && (cands.length === 1 || cands[0]!.s > cands[1]!.s) ? cands[0]!.x : undefined;
+}
+/** Leagues whose live scores the free feed has. */
+export const liveCovered = (league: string) => FREE_LEAGUES.some((l) => l.name === league || PAID_NAMES[l.fd]?.includes(league));
 
 /** One competition's finished matches for one season (season = the year it starts), for the prediction engine's history. */
 export async function fdSeason(code: string, season: number): Promise<FdMatch[]> {
@@ -162,18 +180,7 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
     let settled = 0, voided = 0;
     for (const f of mine) {
       const ko = Date.parse(f.starts_at);
-      // Same league, kick-off within 3 hours, both teams' names agree, and one clear best match (else leave it for an admin).
-      const code = FREE_LEAGUES.find((l) => l.name === f.league || PAID_NAMES[l.fd]?.includes(f.league))?.fd;
-      const cands = fd
-        .filter((x) => (!code || x.competition?.code === code) && Math.abs(Date.parse(x.utcDate) - ko) < 3 * HOUR)
-        .map((x) => {
-          const h = Math.max(sameTeam(f.home, x.homeTeam.name), sameTeam(f.home, x.homeTeam.shortName ?? ""));
-          const a = Math.max(sameTeam(f.away, x.awayTeam.name), sameTeam(f.away, x.awayTeam.shortName ?? ""));
-          return { x, ok: h >= 0.5 && a >= 0.5, s: h + a };
-        })
-        .filter((c) => c.ok)
-        .sort((a, b) => b.s - a.s);
-      const m = cands.length && (cands.length === 1 || cands[0]!.s > cands[1]!.s) ? cands[0]!.x : undefined;
+      const m = findFdMatch(f, fd);
       if (!m) {
         // Not found two days after kick-off: leave it for an admin (Auto-repair warns about old matches without results).
         continue;

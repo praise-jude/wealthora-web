@@ -113,6 +113,14 @@ export default async function MatchPage({ params }: PageProps<"/matches/[slug]">
             <p className="m-0 text-sm text-body">
               Most likely scores: <strong>{c.likely.join(" · ")}</strong>
             </p>
+            {r.engine?.value && (
+              <p className="m-0 rounded-lg border border-orange bg-orange-tint px-3 py-2 text-sm text-body">
+                <strong>Model pick:</strong>{" "}
+                {{ home: m.home, draw: "Draw", away: m.away, over: "Over 2.5 goals", under: "Under 2.5 goals" }[r.engine.value.pick]} at {formatOdds(r.engine.value.odds)}. Our
+                own team-strength model rates it about {Math.round(r.engine.value.edge * 100)}% above its price. An experimental pick from our model, not a sure bet: it
+                loses often.
+              </p>
+            )}
             {odds["1x2:home"] && (
               <p className="m-0 text-xs text-muted">
                 Odds: {m.home} {formatOdds(odds["1x2:home"]!)} · Draw {formatOdds(odds["1x2:draw"]!)} · {m.away} {formatOdds(odds["1x2:away"]!)}

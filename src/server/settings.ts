@@ -64,6 +64,8 @@ export function defaultSettings(): Settings {
     transferMax: 50_000,
     transferDaily: 200_000,
     proWeekPrice: 500,
+    liveMaxStake: 5_000,
+    liveDelaySec: 10,
     proMonthPrice: 1_500,
     adHomeWeek: 15_000,
     adPageWeek: 7_500,
@@ -74,6 +76,7 @@ export function defaultSettings(): Settings {
     transfersWhilePaused: false,
     apiSales: false,
     liveVideoMembersOnly: false,
+    autoLive: false,
     accaBoost: true,
     accaInsurance: true,
     missions: true,
@@ -119,6 +122,7 @@ async function load(): Promise<Settings> {
   s.transfersWhilePaused = flag("transfersWhilePaused");
   s.apiSales = flag("apiSales");
   s.liveVideoMembersOnly = flag("liveVideoMembersOnly");
+  s.autoLive = flag("autoLive");
   s.maintenanceMessage = byKey.get("maintenanceMessage") ?? "";
   s.bannerText = byKey.get("bannerText") ?? "";
   s.streamHosts = byKey.get("streamHosts") ?? "";
@@ -136,7 +140,7 @@ export const clearSettingsCache = () => forget("settings");
 
 /** Stake and payout limits in kobo, in the shape the betting engine takes. */
 export function betLimits(s: Settings): BetLimits {
-  return { minStake: s.minStake * 100, maxStake: Math.max(s.minStake, s.maxStake) * 100, maxPayout: s.maxPayout * 100 };
+  return { minStake: s.minStake * 100, maxStake: Math.max(s.minStake, s.maxStake) * 100, maxPayout: s.maxPayout * 100, liveMaxStake: s.liveMaxStake > 0 ? s.liveMaxStake * 100 : undefined, liveDelayMs: s.liveDelaySec * 1000 };
 }
 
 /** What the win-target withdrawal needs from the settings. */

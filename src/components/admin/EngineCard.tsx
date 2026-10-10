@@ -1,12 +1,13 @@
 import { Card, CardTitle } from "@/components/ui/Card";
-import { engineBacktest, engineRecord, engineTuning, historyCoverage, VALUE_EDGE } from "@/server/engine";
+import { engineBacktest, engineModes, engineRecord, engineTuning, historyCoverage, VALUE_EDGE } from "@/server/engine";
+import { EngineControls } from "@/components/admin/EngineControls";
 import { formatDateTime } from "@/lib/format";
 
 const pc = (x: number) => `${(x * 100).toFixed(1)}%`;
 
 /** Admin → Developer API: what the prediction engine knows and how accurate it is (backtest and live). */
 export async function EngineCard() {
-  const [cov, bt, live, tune] = await Promise.all([historyCoverage().catch(() => null), engineBacktest().catch(() => null), engineRecord(90).catch(() => null), engineTuning().catch(() => null)]);
+  const [cov, bt, live, tune, modes] = await Promise.all([historyCoverage().catch(() => null), engineBacktest().catch(() => null), engineRecord(90).catch(() => null), engineTuning().catch(() => null), engineModes().catch(() => ({ value: "auto", weight: "auto" }))]);
   const rows: [string, { matches: number; logLoss: number; brier: number; hitRate: number } | null | undefined][] = [
     ["Published (blend)", live?.blend],
     ["Bookmakers", live?.market],
@@ -19,6 +20,7 @@ export async function EngineCard() {
         Our team-strength model (from {cov ? cov.leagues.reduce((s, l) => s + l.matches, 0).toLocaleString("en-US") : "–"} past results) blended {Math.round((tune?.weight ?? 0) * 100)}% with the
         bookmakers&apos; prices. Value pick = the blend rates an outcome at least {Math.round(VALUE_EDGE * 100)}% above its price. AI Tips, match pages and the API all use it. Value picks are {tune?.value ? "ON" : "off"}. {tune?.note}
       </p>
+      <EngineControls value={modes.value} weight={modes.weight} />
       {bt && (
         <div className="flex flex-col gap-2">
           <strong className="text-sm">Backtest: {bt.matches.toLocaleString("en-US")} past matches, each predicted only from earlier games</strong>

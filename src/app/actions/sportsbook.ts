@@ -6,6 +6,7 @@ import { auditOp } from "@/server/audit";
 import { clientIp, requireAdmin, type SessionUser } from "@/server/auth";
 import { parseHosts, toEmbed } from "@/lib/stream";
 import { getSettings } from "@/server/settings";
+import { repriceAfterManualScore } from "@/server/live";
 import { createFixture, finishSettlement, setBetting, setStream, setInPlay, setLiveScore, settleFixture, updateOdds, voidFixture, type AdminResult, type AuditFn } from "@/server/betting";
 
 export type SportsbookState = { error?: string; success?: string } | undefined;
@@ -104,7 +105,10 @@ export async function liveScoreAction(id: string, _prev: SportsbookState, form: 
   const [home, away] = [read("home"), read("away")];
   if (Number.isNaN(home) || Number.isNaN(away)) return { error: "Enter the current score as two whole numbers." };
   const note = String(form.get("note") ?? "").trim().replace(/\s+/g, " ").slice(0, 40);
-  return done(await setLiveScore(id, home, away, note, auditAs(admin, await clientIp())));
+  const r = await setLiveScore(id, home, away, note, auditAs(admin, await clientIp()));
+  // Re-price straight away from the new score and the clock (betting carries on) when the match has prices to start from.
+  if (r.ok && (await repriceAfterManualScore(id).catch(() => false))) return done({ ok: true, message: "Score saved. Prices updated for the new score; betting carries on." });
+  return done(r);
 }
 
 /** Save (or with an empty link, remove) a fixture's live video. Only show streams you have the rights to. */

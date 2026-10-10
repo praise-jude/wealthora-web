@@ -244,7 +244,7 @@ const SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 const toNumber = (n: bigint) => Number(n > SAFE ? SAFE : n);
 
 /** Stake and payout rules. Admins change them in Admin → Settings; these are the built-in starting values (kobo). */
-export type BetLimits = { minStake: number; maxStake: number; maxPayout: number };
+export type BetLimits = { minStake: number; maxStake: number; maxPayout: number; liveMaxStake?: number; liveDelayMs?: number };
 export const DEFAULT_LIMITS: BetLimits = { minStake: MIN_STAKE, maxStake: MAX_STAKE, maxPayout: MAX_PAYOUT };
 
 /** Combined decimal odds x100 of several legs (rounded down). No legs = 100 (1.00). */

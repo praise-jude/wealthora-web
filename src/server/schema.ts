@@ -145,6 +145,8 @@ export const tables: Record<string, TableDef> = {
     columns: [s("sport", 30, true), s("league", 100, true), s("home", 100, true), s("away", 100, true), d("starts_at", true), s("status", 10, true), i("home_score"), i("away_score"), b("featured"), s("created_by", 40), d("settled_at"), d("created_at", true),
       // Live (in-play) betting: bets are taken after kick-off while in_play is on. live_* is the score shown to members during the match.
       b("in_play"), i("live_home"), i("live_away"), s("live_note", 40),
+      // Pre-match expected goals (x1000), kept at kick-off for automatic live odds (live.ts).
+      i("pre_lh"), i("pre_la"),
       // Live video: an embeddable player link the admin has the rights to show (YouTube, Twitch, Vimeo or a licensed provider).
       s("stream_url", 400),
       // Half-time score, entered with the result when the fixture has first-half markets.

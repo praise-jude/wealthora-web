@@ -116,6 +116,18 @@ export function SettingsForm({ values }: { values: Settings }) {
           </span>
         </label>
         <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="autoLive" defaultChecked={values.autoLive} className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong>Live betting on every covered match.</strong>
+            <span className="block text-xs text-muted">
+              On: every match in the free-feed leagues (Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Championship, Eredivisie, Primeira Liga, Champions
+              League) takes live bets from kick-off. Scores come in automatically, prices move with the score and the clock, nearly-decided outcomes are suspended and
+              the match settles at full time. Live scores arrive about a minute after TV, so keep the live maximum stake low (Betting limits). Off: you switch live
+              betting on per match in Sportsbook (it is still priced automatically).
+            </span>
+          </span>
+        </label>
+        <label className="flex items-start gap-3 text-sm">
           <input type="checkbox" name="liveVideoMembersOnly" defaultChecked={values.liveVideoMembersOnly} className="mt-1 size-4 accent-orange" />
           <span>
             <strong>Live video for depositing members only.</strong>
