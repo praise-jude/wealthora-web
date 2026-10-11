@@ -53,6 +53,28 @@ for (const name of TARGETS) {
   console.log(`ready: ${prefix}${name} (${def.columns.length} columns, ${def.indexes.length} indexes)`);
 }
 
+// The engine's sync bookkeeping (engineSync) lives in settings.value as JSON and grows past the old 500-char cap, so
+// saveSync (engine.ts) needs the column wider or every sync run fails with "value too long for varchar(500)". Widen it
+// only if it is currently smaller than the schema says (safe to re-run; never shrinks).
+{
+  const def = tables.settings;
+  const valueCol = def.columns.find((c) => c.key === "value")!;
+  const want = valueCol.size ?? 255;
+  const t = q(prefix + "settings");
+  await driver.query(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS ${q("value")} ${SQL_TYPE[valueCol.type](valueCol)}`);
+  const cur = await driver.query<{ n: number | null }>(
+    `SELECT character_maximum_length AS n FROM information_schema.columns WHERE table_name = $1 AND column_name = 'value'`,
+    [prefix + "settings"],
+  );
+  const have = cur.rows[0]?.n;
+  if (!have || have < want) {
+    await driver.query(`ALTER TABLE ${t} ALTER COLUMN ${q("value")} TYPE varchar(${want})`);
+    console.log(`widened: ${prefix}settings.value -> varchar(${want})`);
+  } else {
+    console.log(`ok: ${prefix}settings.value already varchar(${have})`);
+  }
+}
+
 // Read the columns back from the live database, so we can be sure the xG and CLV fields really exist.
 const check = await driver.query<{ table_name: string; column_name: string; data_type: string }>(
   `SELECT table_name, column_name, data_type FROM information_schema.columns
