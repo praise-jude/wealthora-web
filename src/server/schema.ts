@@ -457,7 +457,14 @@ export const tables: Record<string, TableDef> = {
   },
   // Sign-in waiting for its two-step code. Row id = SHA-256 of the cookie token. Short-lived, limited attempts.
   // Prediction engine (engine.ts). Finished league matches from football-data.org. Row id = fd + their match id.
-  match_history: { columns: [s("comp", 10, true), i("season", true), s("home", 100, true), s("away", 100, true), i("hg", true), i("ag", true), d("at", true)], indexes: [k("comp"), k("at")] },
+  // xgh / xga: expected goals for each side (from understat), null where we have no xG for the match. The engine fits a second
+  // set of ratings on xG instead of goals (see xgmodel.ts): shot quality predicts future results better than the scoreline does,
+  // so an xG rating is less fooled by a fluke finish. Matches without xG still contribute to the goals-only model.
+  match_history: {
+    columns: [s("comp", 10, true), i("season", true), s("home", 100, true), s("away", 100, true), i("hg", true), i("ag", true), d("at", true),
+      i("xgh"), i("xga")],
+    indexes: [k("comp"), k("at")],
+  },
   // One prediction per upcoming fixture, kept up to date until kick-off, then graded on the result. Row id = fixture id.
   // Chances are per mille: m_ = bookmakers (margin removed), mo_ = our model, b_ = the blend we publish. value = the outcome
   // where the blend sees an edge over the price (home | draw | away | over | under), value_odds its price (x100).
@@ -465,7 +472,10 @@ export const tables: Record<string, TableDef> = {
     columns: [s("league", 100, true), s("home", 100, true), s("away", 100, true), d("starts_at", true),
       i("m_home"), i("m_draw"), i("m_away"), i("mo_home"), i("mo_draw"), i("mo_away"), i("b_home", true), i("b_draw", true), i("b_away", true),
       i("m_over"), i("mo_over"), i("b_over"), i("odds_home"), i("odds_draw"), i("odds_away"), i("odds_over"), i("odds_under"),
-      s("value", 10), i("value_odds"), i("value_edge"), s("result", 10), i("hg"), i("ag"), d("graded_at"), d("updated_at", true)],
+      s("value", 10), i("value_odds"), i("value_edge"), s("result", 10), i("hg"), i("ag"), d("graded_at"), d("updated_at", true),
+      // Closing-line value (see engineClv): the price when the prediction was first stored, and again just before kick-off.
+      // Beating the closing line is the industry's test of a real edge: it works on a far smaller sample than profit does.
+      i("open_odds"), i("close_odds"), d("open_at"), d("closed_at")],
     indexes: [k("starts_at"), k("result")],
   },
   // A member's own prediction slip (see picks.ts): they save the picks they agree with, free, and see how they did. One row per

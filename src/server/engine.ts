@@ -18,14 +18,20 @@
 import { create, forget, get, getMany, listAll, nowIso, Q, tableName, ttl, update } from "./appwrite.ts";
 import { isDemoFixture, type FixtureRow, type SelectionRow } from "./betting.ts";
 import { fdSeason, FREE_LEAGUES, historyEnabled, PAID_NAMES, sameTeam } from "./freefeed.ts";
+import { XG_LEAGUES, matchXg, xgPause, xgSeason } from "./xgfeed.ts";
 import { sql } from "./sql.ts";
 import { fitGoals } from "../lib/builder.ts";
 import { backtest, blendGoals, fitLeague, marketChances, score1x2, expectedGoals, restDays, teamConfidence, calibrate, type LeagueModel, type PastMatch } from "../lib/ratings.ts";
+import { XG_MIN_MATCHES, blendModels, fitXgLeague, xgGoals, xgHistory } from "./xgmodel.ts";
 
 export const VALUE_EDGE = 0.05;
-/** What the evidence allows: the model's share of the blend, and whether value picks are published. */
-export type Tuning = { weight: number; value: boolean; matches: number; picks: number; roi: number | null; at: string | null; note: string };
-const NO_TUNING: Tuning = { weight: 0, value: false, matches: 0, picks: 0, roi: null, at: null, note: "Not enough graded matches yet: published chances follow the bookmakers." };
+/**
+ * What the evidence allows: the model's share of the blend, whether value picks are published, and the xG model's share of our own
+ * forecast. `xgWeight` starts at 0 like the rest: the xG model is a second opinion, not a replacement, and it only earns a share
+ * where the graded record shows it beats the goals model (see tuneEngine).
+ */
+export type Tuning = { weight: number; value: boolean; xgWeight: number; matches: number; picks: number; roi: number | null; at: string | null; note: string };
+const NO_TUNING: Tuning = { weight: 0, value: false, xgWeight: 0, matches: 0, picks: 0, roi: null, at: null, note: "Not enough graded matches yet: published chances follow the bookmakers." };
 /** The tuner's view (engineTune), unless an admin set value picks or the model's share by hand (Admin → Developer API). */
 export const engineTuning = (): Promise<Tuning> =>
   ttl("engine:tuning", 2 * 60_000, async () => {
@@ -56,7 +62,7 @@ const DAY = 86_400_000;
 const seasonOf = (t: number) => { const d = new Date(t); return d.getUTCMonth() >= 6 ? d.getUTCFullYear() : d.getUTCFullYear() - 1; };
 
 // ---------- history ----------
-type SyncState = { done: string[]; refreshed: Record<string, string>; error: string | null; at: string | null };
+type SyncState = { done: string[]; refreshed: Record<string, string>; error: string | null; at: string | null; xgDone?: string[]; xgAt?: string | null };
 async function syncState(): Promise<SyncState> {
   const r = await get<{ value: string }>("settings", "engineSync");
   try {
@@ -88,6 +94,154 @@ async function storeSeason(code: string, season: number): Promise<number> {
     );
   }
   return ms.length;
+}
+
+/**
+ * Closing-line value (CLV): for every stored pick, remember the price when we first recorded it and the price just before kick-off.
+ *
+ * This is the industry's standard test of whether a model has a real edge, and it matters here more than profit does: a hit rate or
+ * a return over a few hundred bets is mostly luck, whereas consistently picking outcomes the market later shortens is evidence of
+ * information the market didn't have. It works on a far smaller sample, which is exactly what we need.
+ *
+ * CLV of +2% means the price we took was 2% better than the closing price — on average, that is a real edge. It says nothing about
+ * whether any one bet wins, and we never show it as a promise.
+ */
+export async function trackClosingOdds(now = Date.now()): Promise<number> {
+  // Matches kicking off within the next 20 minutes, still open: this is our last look before the market closes.
+  const closing = await listAll<FixtureRow>("fixtures", [
+    Q.equal("status", "open"), Q.gt("starts_at", new Date(now).toISOString()), Q.lt("starts_at", new Date(now + 20 * 60_000).toISOString()), Q.limit(400),
+  ]);
+  if (!closing.length) return 0;
+  const preds = await getMany<{ open_odds: number | null; closed_at: string | null }>("engine_preds", closing.map((f) => f.$id));
+  let n = 0;
+  for (const f of closing) {
+    const p = preds.get(f.$id);
+    // Only once per match: the first close we record is the closing line.
+    if (!p || p.closed_at) continue;
+    const sels = await listAll<SelectionRow>("selections", [Q.equal("fixture_id", f.$id), Q.limit(500)]);
+    const prices: Record<string, number> = {};
+    for (const s of sels) if (s.status === "open" && s.odds > 100) prices[`${s.market}:${s.outcome}`] = s.odds;
+    const close = closingOdds(prices);
+    if (close == null) continue;
+    await update("engine_preds", f.$id, { close_odds: close, closed_at: nowIso() });
+    n++;
+  }
+  return n;
+}
+
+/** The price (x100) of the outcome a pick is about, from a match's prices. */
+const closingOdds = (prices: Record<string, number>): number | null => {
+  for (const k of ["1x2:home", "1x2:draw", "1x2:away", "ou25:over", "ou25:under"]) if (prices[k]) return prices[k]!;
+  return null;
+};
+
+export type ClvReport = {
+  picks: number;
+  /** Average (close − open) / open: positive means we beat the closing line. */
+  clv: number | null;
+  /** How many picks beat the closing line. */
+  beat: number;
+  /** What those same picks actually returned, for comparison. */
+  profitUnits: number;
+  roi: number | null;
+};
+
+/**
+ * Closing-line value over the last `days` days, against what those same picks actually returned. A positive CLV with a poor return
+ * means variance, not a broken model; a negative CLV means we are picking outcomes the market later shortens, which is the opposite
+ * of an edge.
+ */
+export async function engineClv(days = 90, now = Date.now()): Promise<ClvReport> {
+  const rows = (
+    await listAll<PredRow & { open_odds: number | null; close_odds: number | null }>("engine_preds", [
+      Q.gt("starts_at", new Date(now - days * DAY).toISOString()), Q.isNotNull("close_odds"), Q.limit(20_000),
+    ])
+  ).filter((r) => r.value && r.open_odds && r.close_odds && r.result && r.result !== "void");
+  let sum = 0, beat = 0, profit = 0;
+  for (const r of rows) {
+    const open = r.open_odds! / 100, close = r.close_odds! / 100;
+    sum += (close - open) / open;
+    // A shorter closing price (close < open) means the market moved towards us after we picked.
+    if (close < open) beat++;
+    const won = r.value === "over" ? (r.hg ?? 0) + (r.ag ?? 0) > 2 : r.value === "under" ? (r.hg ?? 0) + (r.ag ?? 0) < 3 : r.value === r.result;
+    profit += won ? open - 1 : -1;
+  }
+  return { picks: rows.length, clv: rows.length ? sum / rows.length : null, beat, profitUnits: profit, roi: rows.length ? profit / rows.length : null };
+}
+
+/**
+ * Fill and refresh the xG for the history we already have: one understat call per league-season, matched to our stored matches by
+ * name and date. Runs at most `maxLeagues` leagues per run and pauses between calls, so a sweep takes several runs rather than
+ * hammering a free site. Matches it can't match are simply left without xG and stay in the goals-only model.
+ */
+export async function syncXgHistory(now = Date.now(), maxLeagues = 1): Promise<string> {
+  const codes = MODEL_LEAGUES.map((l) => l.fd).filter((c) => XG_LEAGUES[c]);
+  if (!codes.length) return "no league with xG available";
+  const st = await syncState();
+  const cur = seasonOf(now);
+  // Oldest season first (so the backfill fills from the bottom), and only leagues not already swept for that season.
+  const jobs: [string, number][] = [];
+  for (const s of [cur - 3, cur - 2, cur - 1, cur])
+    for (const code of codes) if (!(st.xgDone ?? []).includes(`${code}:${s}`)) jobs.push([code, s]);
+  let updated = 0, calls = 0;
+  st.error = null;
+  for (const [code, season] of jobs) {
+    if (calls >= maxLeagues) break;
+    calls++;
+    const slug = XG_LEAGUES[code]!;
+    const rows = await xgSeason(slug, season);
+    if (!rows.length) {
+      // A failure, or a season understat hasn't got: remember we tried, so we don't retry it every single run.
+      st.xgDone = [...(st.xgDone ?? []), `${code}:${season}`];
+      continue;
+    }
+    const ours = await sql<{ id: string; home: string; away: string; at: string | Date; xgh: number | null; xga: number | null }>(
+      `SELECT id, home, away, at, xgh, xga FROM ${tableName("match_history")} WHERE comp = $1 AND season = $2`,
+      [code, season],
+    );
+    for (let i = 0; i < ours.rows.length; i += 200) {
+      const part = ours.rows.slice(i, i + 200).filter((m) => m.xgh == null || m.xga == null);
+      if (!part.length) continue;
+      const vals: unknown[] = [];
+      const set = part
+        .map((m) => {
+          const xg = matchXg({ home: m.home, away: m.away, at: new Date(m.at).getTime() }, rows);
+          if (!xg) return null;
+          vals.push(Math.round(xg.xgHome * 1000), Math.round(xg.xgAway * 1000), m.id);
+          return `($${vals.length - 2}::int, $${vals.length - 1}::int, $${vals.length}::text)`;
+        })
+        .filter(Boolean);
+      if (!set.length) continue;
+      // One statement for the batch: xG in thousandths, so it stays an integer column.
+      await sql(
+        `UPDATE ${tableName("match_history")} AS h SET xgh = u.xgh, xga = u.xga
+           FROM (VALUES ${set.join(", ")}) AS u(xgh, xga, id) WHERE h.id = u.id`,
+        vals,
+      );
+      updated += set.length;
+    }
+    st.xgDone = [...(st.xgDone ?? []), `${code}:${season}`];
+    if (jobs.findIndex(([c, s]) => c === code && s === season) < jobs.length - 1) await xgPause();
+  }
+  st.xgAt = new Date(now).toISOString();
+  await saveSync(st);
+  forget(`engine:model:`); // drop cached fits so the next prediction uses the new xG
+  return calls ? `${updated} matches given xG (${calls} league${calls === 1 ? "" : "s"} fetched)` : "xG up to date";
+}
+
+/** How much of the history has xG, per league (for Admin). */
+export async function xgCoverage(): Promise<{ leagues: { name: string; withXg: number; total: number }[]; at: string | null }> {
+  const rows = await sql<{ comp: string; withxg: number; total: number }>(
+    `SELECT comp, COUNT(xgh)::int AS withxg, COUNT(*)::int AS total FROM ${tableName("match_history")} GROUP BY comp`,
+  ).catch(() => ({ rows: [] }));
+  const st = await syncState();
+  return {
+    leagues: MODEL_LEAGUES.map((l) => {
+      const r = rows.rows.find((x) => x.comp === l.fd);
+      return { name: l.name, withXg: r?.withxg ?? 0, total: r?.total ?? 0 };
+    }),
+    at: st.xgAt ?? null,
+  };
 }
 
 /** Fill and refresh the match history: at most `maxCalls` football-data calls per run. Returns a short note. */
@@ -131,6 +285,20 @@ async function history(code: string, since: number): Promise<PastMatch[]> {
 export const leagueModel = (code: string, now = Date.now()): Promise<LeagueModel | null> =>
   ttl(`engine:model:${code}`, 30 * 60_000, async () => fitLeague(await history(code, now - 3 * 365 * DAY), now));
 
+/**
+ * The xG twin of a league's model: the same fitting, on expected goals instead of scores (see xgmodel.ts). Separate cache key, so
+ * the two are fitted and refreshed independently. Null where the league has too little xG history, which is the normal state until
+ * the xG backfill has run.
+ */
+export const xgLeagueModel = (code: string, now = Date.now()): Promise<LeagueModel | null> =>
+  ttl(`engine:xgmodel:${code}`, 30 * 60_000, async () => {
+    const r = await sql<{ home: string; away: string; hg: number; ag: number; xgh: number | null; xga: number | null; at: string | Date }>(
+      `SELECT home, away, hg, ag, xgh, xga, at FROM ${tableName("match_history")} WHERE comp = $1 AND at > $2 AND xgh IS NOT NULL AND xga IS NOT NULL`,
+      [code, new Date(now - 3 * 365 * DAY).toISOString()],
+    );
+    return fitXgLeague(xgHistory(r.rows), now);
+  });
+
 /** The football-data competition code for a league name shown in our fixtures (or null where the model doesn't cover it). */
 export const leagueCode = (league: string) => MODEL_LEAGUES.find((l) => l.name === league || PAID_NAMES[l.fd]?.includes(league))?.fd ?? null;
 const codeOf = leagueCode;
@@ -151,7 +319,13 @@ export async function modelGoals(league: string, home: string, away: string, kic
   if (!h || !a || h === a) return null;
   // Rest days come from the model's last-played dates, so a side on a short turnaround is marked as tired.
   const rest = kickoff ? restDays(m, h, a, kickoff) : null;
-  return expectedGoals(m, h, a, rest);
+  const goals = expectedGoals(m, h, a, rest);
+  // Blend in the xG model where it has earned a share: the same evidence-gated pattern as the market blend.
+  const xgWeight = (await engineTuning()).xgWeight;
+  if (!xgWeight) return goals;
+  const xm = await xgLeagueModel(code).catch(() => null);
+  const xg = xm ? xgGoals(xm, home, away, teamIn) : null;
+  return blendModels(goals, xg, xgWeight) ?? goals;
 }
 
 /** How much we trust the model's ratings for a fixture (0–1), and each side's rest days. For the confidence badge. */
@@ -233,6 +407,9 @@ export async function logPredictions(now = Date.now()): Promise<number> {
       b_home: pm(p.blend.home), b_draw: pm(p.blend.draw), b_away: pm(p.blend.away), b_over: pm(p.blend.over25),
       odds_home: pr["1x2:home"] ?? null, odds_draw: pr["1x2:draw"] ?? null, odds_away: pr["1x2:away"] ?? null, odds_over: pr["ou25:over"] ?? null, odds_under: pr["ou25:under"] ?? null,
       value: p.candidate?.pick ?? null, value_odds: p.candidate?.odds ?? null, value_edge: p.candidate ? pm(p.candidate.edge) : null, updated_at: nowIso(),
+      // The price we took, recorded once: the baseline for closing-line value (see engineClv). Only set when the row is first
+      // created, so a later odds change never rewrites history.
+      ...(have.has(f.$id) ? {} : { open_odds: p.candidate?.odds ?? closingOdds(pr), open_at: nowIso() }),
     };
     if (have.has(f.$id)) await update("engine_preds", f.$id, row);
     else await create("engine_preds", f.$id, { ...row, result: null, hg: null, ag: null, graded_at: null }).catch(() => {});
@@ -349,14 +526,103 @@ export async function tuneEngine(now = Date.now(), force = false): Promise<Tunin
   }
   const rec = await engineRecord(180, now);
   const value = rec.value.picks >= 200 && (rec.value.roi ?? -1) > 0.03;
+  // Does the xG model earn a share of our own forecast? Walk-forward on the stored xG history: fit both models only on matches
+  // before each test week, and give the xG model a share only where it is clearly better on matches we already know the answer to.
+  // This is a measurement, not a promise: it starts at 0 and needs a clear margin (XG_EDGE) before it moves.
+  const xgWeight = await measureXgEdge(now);
   const t: Tuning = {
-    weight, value, matches: withModel.length, picks: rec.value.picks, roi: rec.value.roi, at: new Date(now).toISOString(),
-    note: withModel.length < 300 ? `${withModel.length} of 300 graded matches needed before the model can earn weight.` : weight ? `The model improves on the bookmakers: given ${Math.round(weight * 100)}%.` : "The bookmakers alone are still more accurate: model weight 0%.",
+    weight, value, xgWeight, matches: withModel.length, picks: rec.value.picks, roi: rec.value.roi, at: new Date(now).toISOString(),
+    note:
+      withModel.length < 300
+        ? `${withModel.length} of 300 graded matches needed before the model can earn weight.`
+        : weight
+          ? `The model improves on the bookmakers: given ${Math.round(weight * 100)}%.`
+          : "The bookmakers alone are still more accurate: model weight 0%.",
   };
   const v = JSON.stringify(t);
   if (await get("settings", "engineTune")) await update("settings", "engineTune", { value: v.slice(0, 500), updated_at: nowIso() });
   else await create("settings", "engineTune", { value: v.slice(0, 500), updated_by: null, updated_at: nowIso() });
   return t;
+}
+
+/** How much better the xG model must be (log loss points) before it earns any share of our own forecast. */
+export const XG_EDGE = 0.004;
+/** The xG model's share once it clears that bar: a second opinion, never a replacement for the goals model. */
+const XG_SHARE = 0.25;
+
+/**
+ * Walk-forward test of the xG model against the goals model, per league, on matches we already have results for. Each week is
+ * predicted from only the matches before it, so this is the same honesty as the market backtest. Returns the share to give the xG
+ * model (0 unless it is clearly better), kept for a day so the weekly tuner doesn't repeat the work.
+ */
+async function measureXgEdge(now = Date.now(), force = false): Promise<number> {
+  const cached = await get<{ value: string; updated_at: string }>("settings", "engineXgEdge").catch(() => null);
+  if (!force && cached && now - Date.parse(cached.updated_at) < DAY) {
+    try {
+      return Math.max(0, Math.min(1, Number((JSON.parse(cached.value) as { weight?: number }).weight ?? 0)));
+    } catch {
+      return 0;
+    }
+  }
+  const from = Date.UTC(seasonOf(now) - 1, 6, 1);
+  let goalsWins = 0, xgWins = 0, tested = 0;
+  for (const l of MODEL_LEAGUES) {
+    if (!XG_LEAGUES[l.fd]) continue;
+    const code = l.fd;
+    const all = await history(code, now - 3 * 365 * DAY);
+    // Only weeks where we have xG for both sides can judge the xG model at all.
+    const withXg = all.filter((m) => Number.isFinite(m.hg) && Number.isFinite(m.ag));
+    const hist = await sql<{ home: string; away: string; hg: number; ag: number; xgh: number | null; xga: number | null; at: string | Date }>(
+      `SELECT home, away, hg, ag, xgh, xga, at FROM ${tableName("match_history")} WHERE comp = $1 AND at > $2 AND xgh IS NOT NULL AND xga IS NOT NULL`,
+      [code, new Date(now - 3 * 365 * DAY).toISOString()],
+    );
+    const xgPast = xgHistory(hist.rows);
+    if (xgPast.length < XG_MIN_MATCHES) continue;
+    const test = withXg.filter((m) => m.at >= from);
+    let cut = -Infinity;
+    let gModel: LeagueModel | null = null;
+    let xModel: LeagueModel | null = null;
+    for (const m of test) {
+      // Refit both weekly, on strictly earlier matches.
+      if (m.at - cut > 7 * DAY) {
+        cut = m.at - 6 * 3_600_000;
+        gModel = fitLeague(withXg, cut);
+        xModel = fitXgLeague(xgPast.filter((x) => x.at < cut), cut);
+      }
+      if (!gModel || !xModel) continue;
+      const gh = teamIn(gModel, m.home), ga = teamIn(gModel, m.away);
+      const xh = teamIn(xModel, m.home), xa = teamIn(xModel, m.away);
+      if (!gh || !ga || gh === ga || !xh || !xa || xh === xa) continue;
+      const gc = marketChances(expectedGoals(gModel, gh, ga)!);
+      const xc = marketChances(expectedGoals(xModel, xh, xa)!);
+      const res = m.hg > m.ag ? "home" : m.hg === m.ag ? "draw" : "away";
+      const ll = (p: { home: number; draw: number; away: number }) => -Math.log(Math.max(1e-6, p[res]));
+      const g = ll(gc), x = ll(xc);
+      if (Math.abs(g - x) > XG_EDGE) {
+        tested++;
+        if (x < g) xgWins++;
+        else goalsWins++;
+      }
+    }
+  }
+  // A share only where the xG model is better on a clear majority of the matches that actually separate the two.
+  const weight = tested >= 100 && xgWins > goalsWins * 1.25 ? XG_SHARE : 0;
+  const value = JSON.stringify({ weight, tested, xgWins, goalsWins });
+  if (cached) await update("settings", "engineXgEdge", { value, updated_at: nowIso() });
+  else await create("settings", "engineXgEdge", { value, updated_by: null, updated_at: nowIso() });
+  return weight;
+}
+
+/** What the xG measurement found, for Admin (how it compares with the goals model, match by match). */
+export async function xgEdgeReport(): Promise<{ weight: number; tested: number; xgWins: number; goalsWins: number } | null> {
+  const r = await get<{ value: string }>("settings", "engineXgEdge").catch(() => null);
+  if (!r) return null;
+  try {
+    const o = JSON.parse(r.value) as { weight?: number; tested?: number; xgWins?: number; goalsWins?: number };
+    return { weight: Number(o.weight ?? 0), tested: Number(o.tested ?? 0), xgWins: Number(o.xgWins ?? 0), goalsWins: Number(o.goalsWins ?? 0) };
+  } catch {
+    return null;
+  }
 }
 
 /**

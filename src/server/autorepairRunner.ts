@@ -9,7 +9,7 @@ import { postTipsToTelegram, sendTipsDigest } from "./tipsposter";
 import { sweepAirtime } from "./airtime";
 import { gradeBattle, payBattlePrize } from "./battle";
 import { payAmbassadorPrizes } from "./ambassador";
-import { engineBacktest, gradePredictions, logPredictions, syncHistory, tuneEngine } from "./engine";
+import { engineBacktest, gradePredictions, logPredictions, syncHistory, syncXgHistory, trackClosingOdds, tuneEngine } from "./engine";
 import { settlePicks } from "./picks";
 
 const EVERY_MS = 10 * 60_000;
@@ -28,6 +28,10 @@ export async function autoRepairNow(): Promise<RepairRun> {
   await sweepAirtime(cfg).catch((e) => console.error("[airtime rewards]", e instanceof Error ? e.message : e));
   // Prediction engine: fill/refresh the results history, store upcoming predictions, grade finished ones, retest once a day.
   await syncHistory().then(() => logPredictions()).then(() => gradePredictions()).then(() => engineBacktest()).then(() => tuneEngine()).catch((e) => console.error("[engine]", e instanceof Error ? e.message : e));
+  // Expected goals from understat, for the xG twin of the team-strength model (one league per run: it is a free site).
+  await syncXgHistory().catch((e) => console.error("[xg history]", e instanceof Error ? e.message : e));
+  // Closing-line value: the price each pick was taken at, versus the price just before kick-off.
+  await trackClosingOdds().catch((e) => console.error("[closing odds]", e instanceof Error ? e.message : e));
   // Members' own saved picks: settled from the same results, so the record under My predictions is never stale.
   await settlePicks().catch((e) => console.error("[my picks]", e instanceof Error ? e.message : e));
   // Morning AI Tips to members who asked for them (in batches).

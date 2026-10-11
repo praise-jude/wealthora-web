@@ -6,6 +6,8 @@
 import { writeFileSync } from "node:fs";
 import { backtest, calibrate, expectedGoals, fitLeague, fullMarkets, marketChances, restDays, teamConfidence, type PastMatch } from "../src/lib/ratings.ts";
 import { pickOptions, previewFacts, writePreview } from "../src/server/preview.ts";
+import { XG_MIN_MATCHES, blendModels, compareForecasts, fitXgLeague, pickBestModel, xgHistory } from "../src/server/xgmodel.ts";
+import { XG_LEAGUES, matchXg, type XgMatch } from "../src/server/xgfeed.ts";
 
 let fails = 0;
 // Lines are collected and written to a file as well as the console: this runs headless, where stdout may not be a terminal.
@@ -124,6 +126,88 @@ const opts = pickOptions(facts, "Team A", "Team L");
 check("pick options are ranked best first", opts.every((o, i, a) => i === 0 || a[i - 1]!.chance >= o.chance));
 check("pick options all have a label and a chance", opts.every((o) => o.label.length > 0 && o.chance > 0 && o.chance < 1));
 check("preview works with no model (visitors, uncovered leagues)", writePreview(previewFacts({ lh: 1.2, la: 1.2 }), "A", "B").length > 0);
+
+// ---------- the xG model ----------
+// The same round-robin, but with xG that differs from the scoreline: a strong side that finishes badly. This is the case the xG
+// model exists for, so the checks use it rather than xG equal to goals.
+const xgRows = ms.map((m, i) => {
+  // The stronger side (earlier in the alphabet) creates far more than it scores above, which is the case the xG model is for.
+  const homeStrong = m.home < m.away;
+  return {
+    home: m.home, away: m.away, hg: m.hg, ag: m.ag,
+    xgh: Math.max(0.05, (homeStrong ? 2.1 : 0.7) + ((i % 7) / 10 - 0.3)),
+    xga: Math.max(0.05, (homeStrong ? 0.7 : 2.1) + ((i % 5) / 10 - 0.2)),
+    at: new Date(m.at),
+  };
+});
+const xgPast = xgHistory(xgRows);
+check("xgHistory keeps only matches with xG", xgPast.length === xgRows.length);
+check("xgHistory is sorted oldest first", xgPast.every((m, i, a) => i === 0 || a[i - 1]!.at <= m.at));
+check("xgHistory drops matches without xG", xgHistory([...xgRows.slice(0, 5), { ...xgRows[5]!, xgh: null, xga: null }]).length === 5);
+
+const xgModel = fitXgLeague(xgPast, Date.UTC(2026, 0, 1));
+check("the xG model fits where there is enough history", xgModel !== null, `${xgPast.length} matches`);
+check("the xG model needs its minimum before it says anything", fitXgLeague(xgPast.slice(0, XG_MIN_MATCHES - 1), Date.UTC(2026, 0, 1)) === null);
+if (xgModel) {
+  check("the xG model's ratings are normalised", Math.abs([...xgModel.teams.values()].reduce((s, t) => s + t.att, 0) / xgModel.teams.size - 1) < 0.02);
+  check("the xG model rates a strong side above a weak one", xgModel.teams.get("Team A")!.att > xgModel.teams.get("Team L")!.att);
+  const xgG = expectedGoals(xgModel, "Team A", "Team L")!;
+  check("the xG model's expected goals are sane", xgG.lh > xgG.la && xgG.lh > 0, `${xgG.lh.toFixed(2)}–${xgG.la.toFixed(2)}`);
+  // The point of the whole exercise: xG sees the strong side more clearly than the noisy scoreline did.
+  const goalsG = expectedGoals(model, "Team A", "Team L")!;
+  check("xG separates the teams more sharply than goals", xgG.lh - xgG.la > goalsG.lh - goalsG.la, `xG ${(xgG.lh - xgG.la).toFixed(2)} vs goals ${(goalsG.lh - goalsG.la).toFixed(2)}`);
+}
+
+check("blending falls back to either model alone", blendModels(null, xgModel && { lh: 1.5, la: 1 }, 0.5)?.lh === 1.5 && blendModels({ lh: 1.5, la: 1 }, null, 0.5)?.lh === 1.5);
+const both = blendModels({ lh: 1.5, la: 1 }, { lh: 2.5, la: 1 }, 0.5);
+check("blending sits between the two models", both!.lh > 1.5 && both!.lh < 2.5, `${both!.lh.toFixed(2)}`);
+check("blending at weight 0 is the goals model unchanged", blendModels({ lh: 1.5, la: 1 }, { lh: 9, la: 9 }, 0)!.lh === 1.5);
+check("blending with neither model is null", blendModels(null, null, 0.5) === null);
+const three = compareForecasts({ lh: 1.5, la: 1.1 }, { lh: 1.4, la: 1 }, { lh: 1.6, la: 0.9 });
+check("compareForecasts returns all three views", three.market !== null && three.goals !== null && three.xg !== null);
+check("compareForecasts handles a missing xG model", compareForecasts({ lh: 1.5, la: 1.1 }, { lh: 1.4, la: 1 }, null).xg === null);
+
+// The tuner's test: on matches where the models genuinely differ, who was right? Built so xG is clearly best overall.
+const graded = Array.from({ length: 300 }, (_, i) => {
+  const xgBetter = i % 10 < 7;
+  return {
+    result: "home" as const,
+    market: { home: 0.5, draw: 0.3, away: 0.2 },
+    goals: { home: xgBetter ? 0.55 : 0.6, draw: 0.25, away: 0.2 },
+    xg: { home: xgBetter ? 0.7 : 0.4, draw: xgBetter ? 0.2 : 0.3, away: 0.1 },
+  };
+});
+const best = pickBestModel(graded);
+check("the tuner names the better model when one is clearly better", best.winner === "xg", `winner ${best.winner}, margin ${best.margin?.toFixed(4)}`);
+check("the tuner reports a positive margin for the winner", (best.margin ?? 0) > 0);
+check("the tuner counts each model's matches", best.matches === 300);
+// And the other way round: when the goals model is clearly better, it must win, so this isn't hard-wired to xG.
+const goalsBest = Array.from({ length: 300 }, (_, i) => {
+  const goalsBetter = i % 10 < 7;
+  return {
+    result: "home" as const,
+    market: { home: 0.5, draw: 0.3, away: 0.2 },
+    goals: { home: goalsBetter ? 0.7 : 0.4, draw: goalsBetter ? 0.2 : 0.3, away: 0.1 },
+    xg: { home: goalsBetter ? 0.55 : 0.6, draw: 0.25, away: 0.2 },
+  };
+});
+check("the tuner also names the goals model when it is better", pickBestModel(goalsBest).winner === "goals");
+check("the tuner abstains without enough matches", pickBestModel(graded.slice(0, XG_MIN_MATCHES - 1)).winner === null);
+check("the tuner abstains when the models agree", pickBestModel(Array.from({ length: 300 }, () => ({ result: "home" as const, goals: { home: 0.5, draw: 0.3, away: 0.2 }, xg: { home: 0.5, draw: 0.3, away: 0.2 } }))).winner === null);
+
+// ---------- matching xG back to our stored matches ----------
+const feed: XgMatch[] = [
+  { home: "Arsenal", away: "Chelsea", at: Date.UTC(2024, 0, 15, 20, 0), xgHome: 2.1, xgAway: 0.8, goalsHome: 2, goalsAway: 1 },
+  { home: "Liverpool", away: "Everton", at: Date.UTC(2024, 0, 16, 19, 30), xgHome: 1.7, xgAway: 0.9, goalsHome: 1, goalsAway: 0 },
+];
+check("xG matches on names and date", matchXg({ home: "Arsenal", away: "Chelsea", at: Date.UTC(2024, 0, 15, 20, 0) }, feed)?.xgHome === 2.1);
+check("xG tolerates a small kick-off difference", matchXg({ home: "Arsenal", away: "Chelsea", at: Date.UTC(2024, 0, 16, 1, 0) }, feed)?.xgHome === 2.1);
+check("xG is refused for a far-off date", matchXg({ home: "Arsenal", away: "Chelsea", at: Date.UTC(2024, 1, 15, 20, 0) }, feed) === null);
+check("xG is refused when no team matches", matchXg({ home: "Real Madrid", away: "Barcelona", at: Date.UTC(2024, 0, 15, 20, 0) }, feed) === null);
+check("xG keeps the sides the right way round", matchXg({ home: "Arsenal", away: "Chelsea", at: Date.UTC(2024, 0, 15, 20, 0) }, feed)?.xgAway === 0.8);
+check("xG is refused when two matches tie", matchXg({ home: "Arsenal", away: "Chelsea", at: Date.UTC(2024, 0, 15, 20, 0) }, [feed[0]!, feed[0]!]) === null);
+check("the xG source covers the big five", ["PL", "PD", "BL1", "SA", "FL1"].every((c) => XG_LEAGUES[c]));
+check("the xG source only names real league slugs", Object.values(XG_LEAGUES).every((s) => /^[A-Za-z][A-Za-z0-9_]*$/.test(s)));
 
 finish();
 

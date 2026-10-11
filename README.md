@@ -159,6 +159,17 @@ The seed and reset scripts refuse to run against a live database, and `@wealthor
   normalised so the league's scoring rates stay the league's), **recent form** over its last 6 games against what the rating expected, and
   **fixture congestion** (a side on fewer than 6 days' rest loses a little sharpness). Form and home advantage are clamped so a hot streak
   or a small sample can never outweigh the long run.
+- **An xG twin** (`src/server/xgfeed.ts`, `src/server/xgmodel.ts`): a second, independent set of team ratings fitted on **expected goals**
+  instead of scores. A scoreline is mostly noise — a 3-0 win built on a 0.4 xG fluke looks the same as a dominant 2-1 — while xG measures the
+  chances a team actually made, so an xG rating is steadier and less fooled by a lucky finish. xG comes free from understat (no key, the big
+  five leagues plus the RFPL), one call per league-season, paced and matched to our stored matches by name and date; any failure simply leaves
+  those matches in the goals-only model. **The xG model is evidence-gated like everything else**: `measureXgEdge` refits both models weekly on
+  strictly earlier matches and gives xG a share of our own forecast (25%) only where it is clearly better on 100+ matches where the two disagree.
+  Until then it is 0%, and the engine behaves exactly as before.
+- **Closing-line value** (`engineClv`, `trackClosingOdds`): every pick records the price it was taken at and the price just before kick-off.
+  Beating the closing line is the industry's standard test of a real edge, and it works on a far smaller sample than profit does — a hit rate
+  over a few hundred bets is mostly luck, whereas consistently picking outcomes the market later shortens is evidence of information the market
+  didn't have. Read it with the return on the same picks: positive CLV with a poor return is variance, negative CLV is the opposite of an edge.
 - **Blending with the market**: the bookmakers' prices are turned into expected goals with the margin removed by Shin's method, and blended
   log-linearly with the model's. **The model's share and whether value picks are published are decided by the evidence** (`tuneEngine`): tested
   on 3,353 matches with real odds, the results-only model was less accurate than the bookmakers and its value picks lost money in every league,
