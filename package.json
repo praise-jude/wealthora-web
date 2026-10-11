@@ -24,7 +24,10 @@
     "db:seed-articles": "node scripts/seed-articles.ts",
     "db:seed-fixtures": "node scripts/seed-fixtures.ts",
     "check:engines": "node scripts/engine-check.ts",
-    "check:ratings": "node scripts/ratings-check.ts"
+    "check:ratings": "node scripts/ratings-check.ts",
+    "check:login": "node scripts/login-check.ts",
+    "recover-account": "node scripts/recover-admin.ts",
+    "db:migrate-engine": "node scripts/migrate-engine.ts"
   },
   "dependencies": {
     "next": "16.3.8",
