@@ -28,7 +28,8 @@
     "check:login": "node scripts/login-check.ts",
     "recover-account": "node scripts/recover-admin.ts",
     "db:migrate-engine": "node scripts/migrate-engine.ts",
-    "db:sync-xg": "node scripts/sync-xg.ts"
+    "db:sync-xg": "node scripts/sync-xg.ts",
+    "db:measure-engine": "node scripts/measure-engine.ts"
   },
   "dependencies": {
     "next": "16.3.8",

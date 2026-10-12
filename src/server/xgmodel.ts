@@ -22,11 +22,17 @@ export const XG_MIN_MATCHES = 60;
 /** A stored match as the xG model sees it: the same shape, with xG standing in for goals. */
 export type XgPastMatch = PastMatch & { xgh: number; xga: number };
 
-/** Read the xG history for one league, newest last, ready to fit. Matches without xG are left out entirely. */
+/**
+ * Read the xG history for one league, newest last, ready to fit. Matches without xG are left out entirely.
+ *
+ * xgh / xga are stored in thousandths (syncXgHistory writes Math.round(xG * 1000) so they fit an integer column), so
+ * divide by 1000 here to get real expected goals before fitting — otherwise the xG ratings come out ~1000x too big and
+ * every forecast overflows the market grid to NaN.
+ */
 export function xgHistory(rows: { home: string; away: string; xgh: number | null; xga: number | null; at: string | Date }[]): PastMatch[] {
   return rows
     .filter((m) => m.xgh != null && m.xga != null)
-    .map((m) => ({ home: m.home, away: m.away, hg: m.xgh!, ag: m.xga!, at: new Date(m.at).getTime() }))
+    .map((m) => ({ home: m.home, away: m.away, hg: m.xgh! / 1000, ag: m.xga! / 1000, at: new Date(m.at).getTime() }))
     .sort((a, b) => a.at - b.at);
 }
 

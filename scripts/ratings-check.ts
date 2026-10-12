@@ -132,11 +132,14 @@ check("preview works with no model (visitors, uncovered leagues)", writePreview(
 // model exists for, so the checks use it rather than xG equal to goals.
 const xgRows = ms.map((m, i) => {
   // The stronger side (earlier in the alphabet) creates far more than it scores above, which is the case the xG model is for.
+  // xgh / xga are stored in thousandths, exactly as syncXgHistory writes them (Math.round(xG * 1000)); xgHistory divides
+  // by 1000 when reading, so the fixtures must be in the same thousandths scale as the real database.
   const homeStrong = m.home < m.away;
+  const k = (v: number) => Math.round(v * 1000);
   return {
     home: m.home, away: m.away, hg: m.hg, ag: m.ag,
-    xgh: Math.max(0.05, (homeStrong ? 2.1 : 0.7) + ((i % 7) / 10 - 0.3)),
-    xga: Math.max(0.05, (homeStrong ? 0.7 : 2.1) + ((i % 5) / 10 - 0.2)),
+    xgh: k(Math.max(0.05, (homeStrong ? 2.1 : 0.7) + ((i % 7) / 10 - 0.3))),
+    xga: k(Math.max(0.05, (homeStrong ? 0.7 : 2.1) + ((i % 5) / 10 - 0.2))),
     at: new Date(m.at),
   };
 });
