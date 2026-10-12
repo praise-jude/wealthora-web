@@ -6,6 +6,7 @@ import type { SessionUser } from "../auth";
 import { can } from "../rbac";
 import { mailConfigured } from "../mail";
 import { paystackEnabled } from "../paystack";
+import { paybetaEnabled, paybetaIsTest } from "../paybeta";
 import { telegramWebhookInfo } from "../telegram";
 import { assistantStatus } from "@/server/assistant";
 import { repairHistory } from "@/server/autorepair";
@@ -127,6 +128,7 @@ async function probeHealth(): Promise<AdminOverview["health"]> {
       state: "ok",
     },
     { name: "Automatic ID checks", value: process.env.DOJAH_APP_ID && process.env.DOJAH_SECRET_KEY ? "Connected (Dojah)" : "Off (optional)", state: "ok" },
+    { name: "Paybeta (VTU/bills)", value: paybetaEnabled() ? (paybetaIsTest() ? "Sandbox key" : "Connected") : "Off (optional)", state: "ok" },
     { name: "Queue", value: "Inline", state: "ok" },
     await (async () => {
       // The latest auto-repair run: when, and whether anything needs a person.
