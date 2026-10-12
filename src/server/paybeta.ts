@@ -5,8 +5,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * Server-side only by convention (like bills.ts): it holds the secret key and spends the house wallet. This is NOT a
  * deposit gateway: member deposits still go through Paystack (see paystack.ts). Paybeta only ever spends our own wallet.
  *
- * Auth: the secret key goes in the `P-API-KEY` header. Test keys (PB_TEST_…) only work against the sandbox host, live
- * keys only against production, so we pick the host from the key prefix automatically (PAYBETA_URL overrides both).
+ * Auth: the API key (PAYBETA_API_KEY) goes in the `P-API-KEY` header; it also picks the host (PB_TEST_… -> sandbox,
+ * pb_live_… -> production; PAYBETA_URL overrides). The separate SECRET key (PAYBETA_SECRET_KEY) only signs webhooks.
  *
  * Every call returns a normalised result and never throws on a provider error — the caller decides what to do — so a
  * change in Paybeta's shape or a slow answer is "unknown", not a crash. Plain TypeScript so it also runs from scripts.
@@ -15,6 +15,8 @@ const SANDBOX = "https://api.sandbox.paybeta.ng";
 const LIVE = "https://api.paybeta.ng";
 
 const KEY = () => (process.env.PAYBETA_API_KEY ?? "").trim();
+/** The webhook signing key (Paybeta's "secret key") — distinct from the API key used in the P-API-KEY header. */
+const SECRET = () => (process.env.PAYBETA_SECRET_KEY ?? "").trim() || KEY();
 /** Test keys talk to the sandbox, live keys to production, unless PAYBETA_URL is set explicitly. */
 export const paybetaUrl = (): string => {
   const override = (process.env.PAYBETA_URL ?? "").trim();
@@ -134,8 +136,9 @@ export async function paybetaBalance(): Promise<{ ok: true; balanceKobo: number;
  * recompute it from the reference we parsed out of the body and compare in constant time.
  */
 export function validWebhookSignature(reference: string, signature: string | null): boolean {
-  if (!signature || !KEY()) return false;
-  const expected = createHmac("sha256", KEY()).update(reference).digest();
+  const secret = SECRET();
+  if (!signature || !secret) return false;
+  const expected = createHmac("sha256", secret).update(reference).digest();
   let given: Buffer;
   try {
     given = Buffer.from(signature.trim(), "hex");
