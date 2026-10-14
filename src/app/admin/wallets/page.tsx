@@ -5,15 +5,19 @@ import { cn } from "@/components/ui/cn";
 import { formatMoney, formatSigned } from "@/lib/format";
 import { requireAdmin } from "@/server/auth";
 import { walletsOverview } from "@/server/queries/adminMisc";
+import { AdjustWalletBox } from "@/components/admin/AdjustWalletBox";
 
 export const metadata: Metadata = { title: "Wallets" };
 
-export default async function AdminWalletsPage() {
-  await requireAdmin("payments.read");
+export default async function AdminWalletsPage({ searchParams }: { searchParams: Promise<{ adjust?: string }> }) {
+  const admin = await requireAdmin("payments.read");
   const w = await walletsOverview();
+  const superAdmin = admin.role === "super_admin";
+  const adjust = (await searchParams).adjust;
 
   return (
     <>
+      {superAdmin && <AdjustWalletBox key={adjust ?? ""} initialEmail={adjust} />}
       <section aria-label="Totals" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,210px),1fr))] gap-3">
         {[
           ["Held in Funding wallets", formatMoney(w.fundingTotal), `${w.holders} member${w.holders === 1 ? "" : "s"} with a balance`],
@@ -41,6 +45,11 @@ export default async function AdminWalletsPage() {
                     <span className="block truncate text-xs font-normal text-muted">{t.email}</span>
                   </Link>
                   <span className="font-bold">{formatMoney(t.balance)}</span>
+                  {superAdmin && (
+                    <Link prefetch={false} href={`/admin/wallets?adjust=${encodeURIComponent(t.email)}`} className="rounded-md border border-orange px-2 py-1 text-xs font-bold text-orange no-underline">
+                      Adjust
+                    </Link>
+                  )}
                 </li>
               ))}
             </ul>

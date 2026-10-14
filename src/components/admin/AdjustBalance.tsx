@@ -7,7 +7,7 @@ import { adjustBalanceAction } from "@/app/actions/adjust";
 const input = "h-10 rounded-lg border border-line bg-field px-3 text-sm text-ink focus:border-orange focus:outline-none";
 
 /** Super admin: add to or take from this member's Funding wallet, with a reason. */
-export function AdjustBalance({ userId, balance }: { userId: string; balance: string }) {
+export function AdjustBalance({ userId, balance, onDone }: { userId: string; balance: string; onDone?: () => void }) {
   const router = useRouter();
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
@@ -31,6 +31,7 @@ export function AdjustBalance({ userId, balance }: { userId: string; balance: st
               if (r.ok) {
                 setAmount("");
                 setReason("");
+                onDone?.();
               }
               router.refresh();
             })

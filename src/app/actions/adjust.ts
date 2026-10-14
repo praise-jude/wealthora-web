@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { audit } from "@/server/audit";
-import { get, newId, nowIso, op, transact, withLock } from "@/server/appwrite";
+import { first, get, newId, nowIso, op, Q, transact, withLock } from "@/server/appwrite";
 import { clientIp, requireAdmin } from "@/server/auth";
 import { realBalance } from "@/server/betting";
 import { notifyAdmins } from "@/server/telegram";
@@ -36,5 +36,17 @@ export async function adjustBalanceAction(userId: string, amountNaira: string, r
   await audit({ actor: admin, action: `${amount > 0 ? "added" : "removed"} ${naira(amount)} ${amount > 0 ? "to" : "from"} a Funding wallet`, target: userId, reason: why, ip: await clientIp() }).catch(() => {});
   await notifyAdmins("Wallet balance adjusted", `${admin.name} ${amount > 0 ? "added" : "removed"} ${naira(amount)} ${amount > 0 ? "to" : "from"} ${u.name}'s wallet. Reason: ${why}`).catch(() => {});
   revalidatePath(`/admin/users/${userId}`);
+  revalidatePath("/admin/wallets");
   return { ok: true, message: `${naira(amount)} ${amount > 0 ? "added to" : "removed from"} the wallet.` };
+}
+
+/** Super admin: find a member by email for the "Adjust a wallet" box (name and Funding balance). */
+export async function findWalletAction(email: string): Promise<{ ok: true; id: string; name: string; balance: number } | { ok: false; error: string }> {
+  const admin = await requireAdmin("settings.manage");
+  if (admin.role !== "super_admin") return { ok: false, error: "Only a super admin can adjust balances." };
+  const e = String(email ?? "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return { ok: false, error: "Enter the member's email address." };
+  const u = await first<{ name: string }>("users", [Q.equal("email", e)]);
+  if (!u) return { ok: false, error: "No member has that email." };
+  return { ok: true, id: u.$id, name: u.name, balance: await realBalance(u.$id) };
 }
