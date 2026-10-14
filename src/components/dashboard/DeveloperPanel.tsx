@@ -2,8 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { buyPlanAction, createKeyAction, requestBillsAction, revokeKeyAction } from "@/app/actions/developer";
-import type { ApiPlan } from "@/lib/api";
+import { buyProductPlanAction, createKeyAction, requestBillsAction, requestMessagingAction, revokeKeyAction } from "@/app/actions/developer";
+import type { ApiProduct, ProductKey } from "@/lib/api";
 import type { ApiAccount, ApiKeyView } from "@/server/apiplatform";
 
 const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US")}`;
@@ -11,10 +11,11 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { timeZone: 
 type Msg = { error?: string; success?: string } | null;
 const input = "h-10 min-w-0 flex-1 rounded-lg border border-line bg-field px-3 text-sm text-ink focus:border-orange focus:outline-none";
 
-export function DeveloperPanel({ keys, account, plans, salesOn }: { keys: ApiKeyView[]; account: ApiAccount; plans: ApiPlan[]; salesOn: boolean }) {
+export function DeveloperPanel({ keys, account, products, onSale, smsPrice }: { keys: ApiKeyView[]; account: ApiAccount; products: ApiProduct[]; onSale: ProductKey[]; smsPrice: number }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [company, setCompany] = useState(account.company ?? "");
+  const [use, setUse] = useState("");
   const [newKey, setNewKey] = useState<string | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, run] = useTransition();
@@ -74,38 +75,44 @@ export function DeveloperPanel({ keys, account, plans, salesOn }: { keys: ApiKey
         <p className="m-0 text-xs text-muted">Send your key in the <code>X-API-Key</code> header. Keep it secret: anyone with it can use your plan (and, with bills access, your wallet). Without a paid plan a key gets {account.perDay} calls a day.</p>
       </section>
 
-      <section className="flex flex-col gap-3 rounded-lg border border-line bg-card p-5">
-        <h2 className="m-0 text-lg font-extrabold">AI Tips API plan</h2>
-        <p className="m-0 text-sm text-body">
-          {account.active ? (
-            <>
-              Active: <strong>{plans.find((p) => p.key === account.plan)?.name}</strong> until {when(account.paidUntil!)} ({account.perDay.toLocaleString("en-US")} calls a day).
-            </>
-          ) : (
-            "No active plan. Tips, matches and record endpoints need one."
-          )}
-        </p>
-        {!salesOn && <p className="m-0 rounded-md bg-field px-3 py-2 text-xs text-muted">Paid plans open soon. Meanwhile, add our free tips widget to your site (see the docs).</p>}
-        <div className="grid gap-3 sm:grid-cols-2">
-          {plans.map((p) => (
-            <div key={p.key} className="flex flex-col gap-2 rounded-lg border border-line p-4">
-              <strong className="text-base">{p.name}</strong>
-              <span className="text-2xl font-extrabold">
-                {naira(p.price)} <span className="text-sm font-semibold text-muted">/ 30 days</span>
-              </span>
-              <span className="text-sm text-muted">{p.blurb}</span>
-              <button
-                type="button"
-                disabled={pending || !salesOn}
-                onClick={() => confirm(`Pay ${naira(p.price)} from your wallet for ${p.name} (30 days)?`) && act(() => buyPlanAction(p.key))}
-                className="mt-auto h-10 rounded-lg bg-orange text-sm font-bold text-white disabled:opacity-50"
-              >
-                {account.active && account.plan === p.key ? "Extend 30 days" : `Buy ${p.name}`}
-              </button>
+      {products.map((prod) => {
+        const sub = account.subs[prod.key];
+        const live = onSale.includes(prod.key);
+        return (
+          <section key={prod.key} className="flex flex-col gap-3 rounded-lg border border-line bg-card p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="m-0 text-lg font-extrabold">{prod.name} API</h2>
+              {sub?.active ? (
+                <span className="rounded-full bg-success-tint px-3 py-1 text-xs font-bold text-success">
+                  {prod.plans.find((p) => p.key === sub.plan)?.name} · until {when(sub.paidUntil)}
+                </span>
+              ) : (
+                !live && <span className="rounded-full bg-field px-3 py-1 text-xs font-bold text-muted">Coming soon</span>
+              )}
             </div>
-          ))}
-        </div>
-      </section>
+            <p className="m-0 text-sm text-body">{prod.tagline}</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {prod.plans.map((p) => (
+                <div key={p.key} className="flex flex-col gap-2 rounded-lg border border-line p-4">
+                  <strong className="text-base">{p.name}</strong>
+                  <span className="text-2xl font-extrabold">
+                    {naira(p.price)} <span className="text-sm font-semibold text-muted">/ 30 days</span>
+                  </span>
+                  <span className="text-sm text-muted">{p.blurb}</span>
+                  <button
+                    type="button"
+                    disabled={pending || !live}
+                    onClick={() => confirm(`Pay ${naira(p.price)} from your wallet for ${prod.name} ${p.name} (30 days)?`) && act(() => buyProductPlanAction(p.key))}
+                    className="mt-auto h-10 rounded-lg bg-orange text-sm font-bold text-white disabled:opacity-50"
+                  >
+                    {!live ? "Coming soon" : sub?.active && sub.plan === p.key ? "Extend 30 days" : `Buy ${p.name}`}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        );
+      })}
 
       <section className="flex flex-col gap-3 rounded-lg border border-line bg-card p-5">
         <h2 className="m-0 text-lg font-extrabold">Bills API (for businesses)</h2>
@@ -124,6 +131,29 @@ export function DeveloperPanel({ keys, account, plans, salesOn }: { keys: ApiKey
               </button>
             </div>
             {account.company && <span className="text-xs text-muted">Requested for &ldquo;{account.company}&rdquo;. We&apos;ll notify you when it&apos;s approved.</span>}
+          </>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-3 rounded-lg border border-line bg-card p-5">
+        <h2 className="m-0 text-lg font-extrabold">Messaging API (SMS, for businesses)</h2>
+        {account.messaging ? (
+          <p className="m-0 text-sm text-body">
+            <strong className="text-success">Approved.</strong> Send SMS through the API at ₦{smsPrice} per 160-character page, paid from your wallet: up to {account.smsDaily.toLocaleString("en-US")} pages a day. A message that
+            can&apos;t be sent is refunded at once.
+          </p>
+        ) : (
+          <>
+            <p className="m-0 text-sm text-body">
+              Send order updates, codes and receipts to your customers by SMS from your own app, at ₦{smsPrice} a page, paid from your wallet. For transactional messages only; every business is checked first.
+            </p>
+            <div className="flex flex-col gap-2">
+              <input value={company} onChange={(e) => setCompany(e.target.value)} maxLength={80} placeholder="Your business name" className={input} />
+              <input value={use} onChange={(e) => setUse(e.target.value)} maxLength={200} placeholder="What will you send? e.g. order confirmations, login codes" className={input} />
+              <button type="button" disabled={pending} onClick={() => act(() => requestMessagingAction(company, use))} className="h-10 w-fit rounded-lg border border-orange px-4 text-sm font-bold text-orange disabled:opacity-60">
+                Request messaging access
+              </button>
+            </div>
           </>
         )}
       </section>

@@ -24,7 +24,7 @@ export async function sendSms(phone: string, text: string): Promise<boolean> {
 }
 
 /** Same as sendSms, but also returns what the provider said, for the test button in Admin → System Health. */
-export async function sendSmsDetailed(phone: string, text: string, via?: { channel: string; from: string }): Promise<{ ok: boolean; detail: string }> {
+export async function sendSmsDetailed(phone: string, text: string, via?: { channel: string; from: string }, maxChars = 300): Promise<{ ok: boolean; detail: string }> {
   if (!via && !smsConfigured()) return { ok: false, detail: "SMS isn't set up: the API key or the sender name is missing." };
   const to = phone.replace(/[^0-9]/g, "");
   if (to.length < 8) return { ok: false, detail: "That phone number isn't valid." };
@@ -34,7 +34,7 @@ export async function sendSmsDetailed(phone: string, text: string, via?: { chann
     const res = await fetch(`${base}/api/sms/send`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ api_key: process.env.TERMII_API_KEY, to, from: via?.from ?? process.env.TERMII_SENDER_ID, sms: text.slice(0, 300), type: "plain", channel }),
+      body: JSON.stringify({ api_key: process.env.TERMII_API_KEY, to, from: via?.from ?? process.env.TERMII_SENDER_ID, sms: text.slice(0, maxChars), type: "plain", channel }),
       signal: AbortSignal.timeout(8_000),
     });
     const body = (await res.text().catch(() => "")).slice(0, 300);

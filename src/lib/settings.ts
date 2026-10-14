@@ -59,6 +59,7 @@ export type NumberKey =
   | "proMonthPrice"
   | "adHomeWeek"
   | "adPageWeek"
+  | "apiSmsPrice"
   | "transferDaily";
 
 export type Settings = Record<NumberKey, number> & {
@@ -170,6 +171,7 @@ export const SETTING_DEFS: SettingDef[] = [
   { key: "proMonthPrice", group: "Business", label: "AI Tips Pro: price for 30 days", help: "The same for 30 days. 0 = the monthly plan isn't sold. With both at 0, Pro can't be bought.", unit: "₦", min: 0, max: 1_000_000 },
   { key: "adHomeWeek", group: "Business", label: "Adverts: home page, price per week", help: "What a business pays (from its wallet) for one week of its banner on the home page. You approve every advert before it shows; rejected ones are refunded. 0 = this spot isn't sold.", unit: "₦", min: 0, max: 10_000_000 },
   { key: "adPageWeek", group: "Business", label: "Adverts: match pages or AI Tips page, price per week", help: "One week of a banner on the match pages, or on the AI Tips page. 0 = these spots aren't sold.", unit: "₦", min: 0, max: 10_000_000 },
+  { key: "apiSmsPrice", group: "Business", label: "Messaging API: price per SMS page", help: "What an approved business pays from its wallet for each 160-character SMS page sent through the Messaging API. Keep it above your Termii cost per SMS.", unit: "₦", min: 1, max: 100 },
   { key: "agentMaxTransfer", group: "Agents", label: "Most an agent can send or pay out at once", help: "The limit on one transfer from an agent to a customer, and on one cash collection by a customer.", unit: "₦", min: 100, max: 100_000_000 },
   { key: "agentDailyTransfer", group: "Agents", label: "Most an agent can send to customers in 24 hours", help: "Caps how much one agent can move to customers' wallets in a day.", unit: "₦", min: 100, max: 1_000_000_000 },
   { key: "agentRate", group: "Agents", label: "Agent commission for new agents", help: "Share of net revenue (stakes less payouts) from the members an agent referred. You can set a different rate for each agent.", unit: "%", min: 0, max: 50 },

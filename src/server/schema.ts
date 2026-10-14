@@ -394,7 +394,12 @@ export const tables: Record<string, TableDef> = {
   // Developer API (see apiplatform.ts). Keys are stored only as SHA-256 hashes; prefix = the first characters, to recognise a key.
   api_keys: { columns: [s("user_id", 40, true), s("name", 40, true), s("key_hash", 64, true), s("prefix", 20, true), s("status", 10, true), d("created_at", true), d("last_used_at")], indexes: [k("user_id"), u("key_hash")] },
   // One row per API customer (row id = user id): paid plan, and bills (reseller) access with its limits (kobo).
-  api_accounts: { columns: [s("plan", 20), d("paid_until"), b("bills"), i("bills_max"), i("bills_daily"), s("company", 80), d("updated_at", true)], indexes: [] },
+  // messaging: approved to send SMS through the API (paid per page from the wallet), up to sms_daily pages a day.
+  api_accounts: { columns: [s("plan", 20), d("paid_until"), b("bills"), i("bills_max"), i("bills_daily"), s("company", 80), d("updated_at", true), b("messaging"), i("sms_daily")], indexes: [] },
+  // Product subscriptions (analytics, ai, markets, sports). Row id = user id + ":" + product. plan = a key from lib/api.ts.
+  api_subs: { columns: [s("user_id", 40, true), s("product", 20, true), s("plan", 30, true), d("paid_until", true), d("updated_at", true)], indexes: [k("user_id")] },
+  // API text messages sent for businesses: what each cost (kobo, from the wallet) and Termii's answer. status: sent, failed (refunded).
+  api_sms: { columns: [s("user_id", 40, true), s("to", 20, true), i("pages", true), i("cost", true), s("status", 10, true), s("note", 200), d("created_at", true)], indexes: [k("user_id"), k("created_at")] },
   // Calls per key per day. Row id = au + key id + YYYYMMDD.
   api_usage: { columns: [s("key_id", 40, true), s("user_id", 40, true), s("day", 10, true), i("n", true), d("updated_at", true)], indexes: [k("user_id"), k("day")] },
   // "Games for partners" enquiries from other operators.

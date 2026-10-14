@@ -71,6 +71,7 @@ export function defaultSettings(): Settings {
     proMonthPrice: 1_500,
     adHomeWeek: 15_000,
     adPageWeek: 7_500,
+    apiSmsPrice: 6,
     signupsOpen: true,
     realBetting: false,
     virtualReal: false,

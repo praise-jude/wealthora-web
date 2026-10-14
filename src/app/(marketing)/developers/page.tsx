@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
 import { ButtonLink } from "@/components/ui/Button";
-import { API_PLANS } from "@/lib/api";
+import { API_PRODUCTS, type ProductKey } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
 import { site } from "@/lib/site";
 import { engineBacktest, engineRecord } from "@/server/engine";
+import { onSaleProducts } from "@/server/apiplatform";
+import { getPartners } from "@/server/partners";
+import { getSettings } from "@/server/settings";
 
 export const metadata: Metadata = {
-  title: "Developer API and tips widget",
-  description: `Add free AI football tips to your website with one line of code, or use the ${site.name} API for predictions and for selling airtime and bills.`,
+  title: "Developer APIs: predictions, analytics, AI chat, markets, sports, SMS and bills",
+  description: `${site.name} APIs for Nigerian businesses: AI football tips and predictions, football analytics, an AI chat assistant, naira exchange rates and crypto, sports data, SMS and airtime / bills, paid in naira from your wallet.`,
   alternates: { canonical: `${site.url}/developers` },
 };
 
@@ -19,13 +22,25 @@ const pc = (x: number) => `${(x * 100).toFixed(1)}%`;
 
 export default async function DevelopersPage() {
   const host = site.url;
-  const [bt, live] = await Promise.all([engineBacktest().catch(() => null), engineRecord(90).catch(() => null)]);
+  const [bt, live, cfg, partners] = await Promise.all([engineBacktest().catch(() => null), engineRecord(90).catch(() => null), getSettings(), getPartners()]);
+  const onSale = await onSaleProducts(cfg.apiSales);
+  const product = (k: ProductKey) => API_PRODUCTS.find((p) => p.key === k)!;
+  const plans = (k: ProductKey) => (
+    <p className="m-0 flex flex-wrap items-center gap-2 text-sm text-body">
+      {onSale.has(k) ? <span className="rounded-full bg-success-tint px-2.5 py-0.5 text-xs font-bold text-success">On sale</span> : <span className="rounded-full bg-field px-2.5 py-0.5 text-xs font-bold text-muted">Coming soon</span>}
+      {product(k).plans.map((p) => `${p.name} ${formatMoney(p.price / 100)} / 30 days (${p.perDay.toLocaleString("en-US")} calls a day)`).join(" · ")}
+    </p>
+  );
+  const groups = [...new Set(partners.map((p) => p.category))];
   return (
     <section className="bg-page px-[clamp(16px,4vw,80px)] py-[clamp(32px,6vw,64px)]">
       <div className="mx-auto flex max-w-[860px] flex-col gap-8">
         <div className="flex flex-col gap-2">
           <h1 className="m-0 text-[clamp(26px,4vw,40px)] font-extrabold">Developers</h1>
-          <p className="m-0 text-body">Free AI football tips for your website, a predictions API for apps and bots, and a bills API for businesses that sell airtime and utilities.</p>
+          <p className="m-0 text-body">
+            APIs for Nigerian apps and businesses, paid in naira from your Wealthora wallet: AI football tips and predictions, football analytics, an AI chat assistant, naira
+            markets and currency conversion, sports data, SMS, and airtime and bills. One key works for every product you subscribe to.
+          </p>
           <div className="flex flex-wrap gap-2">
             <ButtonLink href="/dashboard/developer" shape="lg">
               Get an API key
@@ -85,11 +100,8 @@ export default async function DevelopersPage() {
         </div>
 
         <div className="flex flex-col gap-3">
-          <h2 className={h2}>2. AI Tips API</h2>
-          <p className="m-0 text-sm text-body">
-            Plans: {API_PLANS.map((p) => `${p.name} ${formatMoney(p.price / 100)} per 30 days (${p.perDay.toLocaleString("en-US")} calls a day)`).join(" · ")}. Pay from your wallet in Dashboard →
-            Developer API. Send your key in the <code>X-API-Key</code> header.
-          </p>
+          <h2 className={h2}>2. AI Tips &amp; Predictions API</h2>
+          {plans("tips")}
           <code className={code}>{`curl -H "X-API-Key: wb_live_..." ${host}/api/v1/tips
 
 GET /api/v1/tips[?day=YYYY-MM-DD]   today's tips: match, tip, chance (0-1), odds, expected goals, reason, result
@@ -100,22 +112,93 @@ GET /api/v1/record                   tips record, the engine's live accuracy (vs
         </div>
 
         <div className="flex flex-col gap-3">
-          <h2 className={h2}>3. Bills API (approved businesses)</h2>
+          <h2 className={h2}>3. Football Analytics API</h2>
+          <p className="m-0 text-sm text-body">{product("analytics").tagline}</p>
+          {plans("analytics")}
+          <code className={code}>{`GET /api/v1/analytics/leagues                               leagues rated, teams, matches fitted, average goals
+GET /api/v1/analytics/teams?league=PL                       every team: attack, defence, strength, home advantage, form
+GET /api/v1/analytics/match?league=PL&home=Arsenal&away=Chelsea
+                                                            expected goals and chances in every market for any pairing`}</code>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <h2 className={h2}>4. AI Chat API</h2>
+          <p className="m-0 text-sm text-body">{product("ai").tagline} Tell it about your app in <code>context</code> and it answers your users in your voice.</p>
+          {plans("ai")}
+          <code className={code}>{`POST /api/v1/ai/chat
+{"message": "What does odds of 2.50 mean?", "context": "You are the helper inside QuickBet Tips, a Telegram tips channel."}
+→ {"reply": "Odds of 2.50 mean ..."}`}</code>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <h2 className={h2}>5. Markets &amp; Currency API</h2>
+          <p className="m-0 text-sm text-body">{product("markets").tagline}</p>
+          {plans("markets")}
+          <code className={code}>{`GET /api/v1/markets/rates                              naira for 1 USD, GBP, EUR, CAD, AED, CNY, ZAR, GHS, XOF, INR
+GET /api/v1/markets/convert?from=USD&to=NGN&amount=100 any of 160 currencies, or a top-20 coin (from=BTC&to=NGN)
+GET /api/v1/markets/crypto                             top 20 coins in naira: price, 24h change, market cap
+GET /api/v1/markets/gold                               gold per ounce and per gram, in naira and US dollars`}</code>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <h2 className={h2}>6. Sports Data API</h2>
+          <p className="m-0 text-sm text-body">{product("sports").tagline}</p>
+          {plans("sports")}
+          <code className={code}>{`GET /api/v1/sports/fixtures[?league=Premier&live=1]   matches on offer now, live first: live score and odds per market
+GET /api/v1/sports/scores[?days=1]                     results and live scores from the last 1-3 days, fixtures 3 days ahead`}</code>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <h2 className={h2}>7. Messaging API (SMS, approved businesses)</h2>
           <p className="m-0 text-sm text-body">
-            Sell airtime, data, DStv/GOtv/StarTimes, electricity (AEDC, IKEDC, EKEDC and more) and WAEC/JAMB PINs from your Wealthora wallet. Request access in Dashboard → Developer API; every
-            business is checked first and gets its own limits. A failed payment is refunded to your wallet at once.
+            Send order updates, login codes and receipts by SMS from your app, at ₦{cfg.apiSmsPrice} per 160-character page from your wallet. A message that can&apos;t be sent is refunded at once.
+            Request access in Dashboard → Developer API; transactional messages only.
+          </p>
+          <code className={code}>{`POST /api/v1/messaging/sms  {"to": "2348031234567", "message": "Your order #1234 is on its way"}
+→ {"status": "sent", "id": "...", "pages": 1, "cost": ${cfg.apiSmsPrice}, "currency": "NGN"}`}</code>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <h2 className={h2}>8. Bills API (approved businesses)</h2>
+          <p className="m-0 text-sm text-body">
+            Sell airtime, data, DStv/GOtv/StarTimes and electricity (AEDC, IKEDC, EKEDC and more) from your Wealthora wallet. Request access in Dashboard → Developer API; every business is checked first and
+            gets its own limits. A failed payment is refunded to your wallet at once.
           </p>
           <code className={code}>{`GET  /api/v1/bills/services                       service ids and your limits
-GET  /api/v1/bills/variations?service=mtn-data     bundles / packages / PIN types with prices
+GET  /api/v1/bills/variations?service=mtn-data     bundles / packages with prices
 POST /api/v1/bills/verify  {"service":"ikeja-electric","number":"4501234567","type":"prepaid"}
 POST /api/v1/bills/pay     {"service":"mtn","target":"08031234567","amount":500}
-POST /api/v1/bills/pay     {"service":"mtn-data","target":"08031234567","variation":"mtn-10mb-100"}
-GET  /api/v1/bills/status/{ref}                     pending | delivered | refunded, with token or PIN`}</code>
+POST /api/v1/bills/pay     {"service":"mtn-data","target":"08031234567","variation":"..."}
+GET  /api/v1/bills/status/{ref}                     pending | delivered | refunded, with token`}</code>
         </div>
+
+        {partners.length > 0 && (
+          <div className="flex flex-col gap-3 rounded-xl border border-line bg-card p-5">
+            <h2 className={h2}>Payments and identity checks</h2>
+            <p className="m-0 text-sm text-body">
+              Taking payments and checking NIN / BVN are licensed services in Nigeria, so we connect you with licensed partners we work with. Sign up through these links:
+            </p>
+            {groups.map((g) => (
+              <div key={g} className="flex flex-col gap-2">
+                <strong className="text-sm">{g}</strong>
+                <ul className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2">
+                  {partners.filter((p) => p.category === g).map((p) => (
+                    <li key={p.name} className="flex flex-col gap-1 rounded-lg bg-field p-3 text-sm">
+                      <a href={p.url} target="_blank" rel="noopener sponsored" className="font-bold">
+                        {p.name} →
+                      </a>
+                      {p.blurb && <span className="text-xs text-muted">{p.blurb}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        )}
 
         <div className="flex flex-col gap-2 text-sm text-body">
           <h2 className={h2}>Answers and limits</h2>
-          <p className="m-0">Every answer is JSON. Errors come with an HTTP status and {`{"error": "..."}`}: 401 bad key, 402 no plan, 403 no bills access, 429 daily limit reached (resets at midnight UTC).</p>
+          <p className="m-0">Every answer is JSON. Errors come with an HTTP status and {`{"error": "..."}`}: 401 bad key, 402 no plan for that product, 403 no bills / messaging access, 429 daily limit reached (resets at midnight UTC). Each product has its own daily allowance.</p>
           <p className="m-0 text-xs text-muted">Predictions are statistical estimates, never guarantees; show them as such, with an 18+ notice, wherever you publish them.</p>
         </div>
       </div>

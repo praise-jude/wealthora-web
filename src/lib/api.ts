@@ -1,9 +1,73 @@
-/** Wealthora developer API plans (shared by the dashboard, admin and the API itself). Prices in kobo, per 30 days. */
+/** Wealthora developer API products and plans (shared by the dashboard, admin, the docs and the API itself). Prices in kobo, per 30 days. */
 export type ApiPlan = { key: string; name: string; price: number; perDay: number; blurb: string };
-export const API_PLANS: ApiPlan[] = [
-  { key: "starter", name: "Starter", price: 5_000_00, perDay: 1_000, blurb: "Daily AI tips, match predictions and the record. 1,000 calls a day." },
-  { key: "pro", name: "Pro", price: 15_000_00, perDay: 10_000, blurb: "Everything in Starter with 10,000 calls a day, for apps and busy bots." },
+
+/**
+ * Products sold by subscription. Each has its own plans and is put on sale (or taken off) in Admin → Developer API.
+ * "tips" is the original AI Tips plan (kept in api_accounts.plan with the keys "starter" / "pro"); the others are in api_subs.
+ * Messaging and bills aren't subscriptions: an admin approves the business and each message or payment is paid from its wallet.
+ */
+export type ProductKey = "tips" | "analytics" | "ai" | "markets" | "sports";
+export type ApiProduct = { key: ProductKey; name: string; tagline: string; plans: ApiPlan[]; needs: string };
+
+const plan = (key: string, name: string, naira: number, perDay: number, blurb: string): ApiPlan => ({ key, name, price: naira * 100, perDay, blurb });
+
+export const API_PRODUCTS: ApiProduct[] = [
+  {
+    key: "tips", name: "AI Tips & Predictions", tagline: "Daily AI football tips, full match predictions, value picks and our graded record.",
+    needs: "Football data licence that allows reselling predictions.",
+    plans: [
+      plan("starter", "Starter", 5_000, 1_000, "Daily AI tips, match predictions and the record. 1,000 calls a day."),
+      plan("pro", "Pro", 15_000, 10_000, "Everything in Starter with 10,000 calls a day, for apps and busy bots."),
+    ],
+  },
+  {
+    key: "analytics", name: "Football Analytics", tagline: "Team attack and defence ratings, form, home advantage, and any match's chances in every market.",
+    needs: "Football results licence that allows commercial use.",
+    plans: [
+      plan("analytics_starter", "Starter", 7_500, 1_000, "Team ratings and match model for the top European leagues. 1,000 calls a day."),
+      plan("analytics_pro", "Pro", 20_000, 10_000, "Everything in Starter with 10,000 calls a day."),
+    ],
+  },
+  {
+    key: "ai", name: "AI Chat", tagline: "A ready AI assistant for your app: football, betting maths, money and bills questions, in English and Pidgin.",
+    needs: "An AI key in Vercel (ANTHROPIC_API_KEY, GEMINI_API_KEY or GROQ_API_KEY) on a paid plan.",
+    plans: [
+      plan("ai_starter", "Starter", 10_000, 300, "300 AI answers a day."),
+      plan("ai_pro", "Pro", 30_000, 2_000, "2,000 AI answers a day."),
+    ],
+  },
+  {
+    key: "markets", name: "Markets & Currency", tagline: "Naira exchange rates, a convert endpoint, the top 20 crypto in naira and gold.",
+    needs: "Commercial plans from your market and exchange-rate data providers that allow redistribution.",
+    plans: [
+      plan("markets_starter", "Starter", 5_000, 2_000, "Rates, convert, crypto and gold. 2,000 calls a day."),
+      plan("markets_pro", "Pro", 15_000, 20_000, "Everything in Starter with 20,000 calls a day."),
+    ],
+  },
+  {
+    key: "sports", name: "Sports Data", tagline: "Fixtures, live scores, results and our odds for every match we cover.",
+    needs: "Sports data licence that allows redistribution (fixtures, scores, odds).",
+    plans: [
+      plan("sports_starter", "Starter", 10_000, 2_000, "Fixtures, live scores, results and odds. 2,000 calls a day."),
+      plan("sports_pro", "Pro", 30_000, 20_000, "Everything in Starter with 20,000 calls a day."),
+    ],
+  },
 ];
+
+export const productOf = (key: string | null | undefined) => API_PRODUCTS.find((p) => p.key === key) ?? null;
+/** The plan with this key, and its product. */
+export function planInfo(key: string | null | undefined): { product: ApiProduct; plan: ApiPlan } | null {
+  for (const product of API_PRODUCTS) {
+    const p = product.plans.find((x) => x.key === key);
+    if (p) return { product, plan: p };
+  }
+  return null;
+}
+/** The original AI Tips plans (api_accounts.plan). */
+export const API_PLANS: ApiPlan[] = API_PRODUCTS[0]!.plans;
 export const planOf = (key: string | null | undefined) => API_PLANS.find((p) => p.key === key) ?? null;
 /** Calls a day for a key with no paid plan (bills-only resellers still need to read services and prices). */
 export const FREE_CALLS = 200;
+/** Most characters in one API text message (3 SMS pages); each started 160 characters is one page. */
+export const SMS_MAX_CHARS = 480;
+export const smsPages = (text: string) => Math.max(1, Math.ceil(text.length / 160));
