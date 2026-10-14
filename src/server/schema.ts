@@ -341,6 +341,11 @@ export const tables: Record<string, TableDef> = {
       s("token", 200), s("customer", 100), s("note", 200), d("created_at", true), d("updated_at", true)],
     indexes: [k("user_id"), u("request_id"), k("status"), k("created_at")],
   },
+  // Markets price alerts (markets.ts): asset = fx:USD / crypto:bitcoin / gold; target and price_at in kobo. status: active, triggered, removed.
+  market_alerts: {
+    columns: [s("user_id", 40, true), s("asset", 40, true), s("direction", 6, true), i("target", true), s("status", 10, true), d("created_at", true), d("triggered_at"), i("price_at")],
+    indexes: [k("user_id"), k("status")],
+  },
   // Wealthora AI Tips (free public predictions, see aitips.ts). Row id = tp + fixture id (one tip per match). chance = per mille.
   // result: pending, won, lost, void. xg = model's expected goals "1.6–0.9".
   ai_tips: {
