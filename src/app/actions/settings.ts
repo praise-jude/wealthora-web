@@ -84,7 +84,7 @@ export async function saveSettings(_prev: SettingsState, form: FormData): Promis
   const proLink = textChange("proTelegramLink", "AI Tips Pro Telegram invite link");
   if (proLink && !/^https:\/\/t\.me\/[\w+/-]{3,120}$/.test(proLink)) return { error: "The Pro Telegram link must be a Telegram invite link, like https://t.me/+AbCdEf123." };
   const adminWa = textChange("adminWhatsapp", "Admin WhatsApp numbers");
-  if (adminWa && adminWa.split(/[,;]+/).some((x) => x.trim() && !waNumber(x))) return { error: "Admin WhatsApp numbers: enter phone numbers like +2348036305562, separated by commas." };
+  if (adminWa && adminWa.split(/[,;]+/).some((x) => x.trim() && !waNumber(x))) return { error: "Admin WhatsApp numbers: enter phone numbers like +2348053774667, separated by commas." };
   if (maint.length > 300 || banner.length > 300) return { error: "Notices can be up to 300 characters." };
   const level = form.get("bannerLevel") === "warning" ? "warning" : "info";
   if (level !== current.bannerLevel) changes.push({ key: "bannerLevel", label: "Site notice style", from: current.bannerLevel, to: level, value: level });

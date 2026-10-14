@@ -147,7 +147,7 @@ export function SettingsForm({ values }: { values: Settings }) {
         </label>
         <label className="flex flex-col gap-1.5 text-sm font-semibold">
           Admin WhatsApp numbers
-          <input name="adminWhatsapp" defaultValue={values.adminWhatsapp} maxLength={120} className={input} placeholder="+2348036305562" autoComplete="off" />
+          <input name="adminWhatsapp" defaultValue={values.adminWhatsapp} maxLength={120} className={input} placeholder="+2348053774667" autoComplete="off" />
           <span className="text-xs font-normal text-muted">
             These numbers get the admin alerts on WhatsApp (deposits and withdrawals to approve, payment and health warnings), through your WhatsApp Cloud API number.
             Separate several with commas. Leave empty to stop. Test it in Admin → System Health.

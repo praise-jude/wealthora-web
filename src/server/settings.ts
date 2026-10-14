@@ -91,7 +91,7 @@ export function defaultSettings(): Settings {
     bannerText: "",
     streamHosts: "",
     proTelegramLink: "",
-    adminWhatsapp: "2348036305562",
+    adminWhatsapp: "2348053774667",
     bannerLevel: "info",
     heroImage: "",
     bannerImages: [],

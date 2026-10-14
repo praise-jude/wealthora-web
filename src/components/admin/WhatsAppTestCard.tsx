@@ -34,7 +34,7 @@ export function WhatsAppTestCard({ ready, template, numbers, canSend }: { ready:
         <form onSubmit={onSubmit} className="flex flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1 text-xs font-semibold">
             Send a test alert to
-            <input name="phone" type="tel" required defaultValue={numbers[0] ? `+${numbers[0]}` : ""} placeholder="+2348036305562" className="h-10 w-56 rounded-lg border border-line bg-field px-3 text-sm font-normal text-ink focus:border-orange focus:outline-none" />
+            <input name="phone" type="tel" required defaultValue={numbers[0] ? `+${numbers[0]}` : ""} placeholder="+2348053774667" className="h-10 w-56 rounded-lg border border-line bg-field px-3 text-sm font-normal text-ink focus:border-orange focus:outline-none" />
           </label>
           <button type="submit" disabled={pending} className="h-10 rounded-lg bg-orange px-5 text-sm font-bold text-white hover:bg-blue disabled:opacity-60">
             {pending ? "Sending…" : "Send test WhatsApp"}

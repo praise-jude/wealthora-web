@@ -86,7 +86,7 @@ export async function sendTestSms(_prev: TelegramState, form: FormData): Promise
 export async function sendTestWhatsApp(_prev: TelegramState, form: FormData): Promise<TelegramState> {
   const admin = await requireAdmin("settings.manage");
   const phone = waNumber(String(form.get("phone") ?? ""));
-  if (!phone) return { error: "Enter a valid phone number, for example +2348036305562." };
+  if (!phone) return { error: "Enter a valid phone number, for example +2348053774667." };
   const r = await sendWhatsAppAlert(phone, "Test alert", "WhatsApp admin alerts are working.");
   await audit({ actor: admin, action: r.ok ? `sent a test WhatsApp alert to +${phone.slice(0, 6)}…` : `test WhatsApp alert failed: ${r.error}`.slice(0, 300), ip: await clientIp() });
   if (r.ok) return { success: `Meta accepted it for +${phone}. It should arrive within a minute.${process.env.WHATSAPP_ALERT_TEMPLATE ? "" : " Without an alert template it only arrives if this number messaged your WhatsApp business number in the last 24 hours."}` };
