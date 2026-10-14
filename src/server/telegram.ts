@@ -79,10 +79,27 @@ export async function telegramChannelCheck(chat: string): Promise<{ found: boole
 
 /** Alert the admin chat. Safe to call anywhere; does nothing until Telegram is set up. Details are kept short and never include secrets. */
 export async function notifyAdmins(title: string, detail = ""): Promise<void> {
+  await Promise.allSettled([notifyAdminsTelegram(title, detail), notifyAdminsWhatsApp(title, detail)]);
+}
+
+async function notifyAdminsTelegram(title: string, detail: string): Promise<void> {
   const chat = process.env.TELEGRAM_ADMIN_CHAT_ID;
   if (!chat || !telegramConfigured()) return;
   const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
   await sendTelegram(chat, `<b>${esc(title)}</b>${detail ? `\n${esc(detail)}` : ""}${site ? `\n${site}/admin` : ""}`);
+}
+
+/**
+ * The same alerts on WhatsApp to the numbers in Admin → Settings → "Admin WhatsApp numbers". The "Activity:" copies of every
+ * audit-log line stay on Telegram only, so WhatsApp gets the alerts that need a person, not a message for every click.
+ */
+async function notifyAdminsWhatsApp(title: string, detail: string): Promise<void> {
+  if (title.startsWith("Activity:")) return;
+  const { adminWhatsappNumbers, sendWhatsAppAlert, whatsappCloudConfigured } = await import("./whatsapp");
+  if (!whatsappCloudConfigured()) return;
+  const { getSettings } = await import("./settings");
+  const numbers = adminWhatsappNumbers((await getSettings().catch(() => null))?.adminWhatsapp ?? "");
+  await Promise.allSettled(numbers.map((n) => sendWhatsAppAlert(n, title, detail.slice(0, 900))));
 }
 
 export async function setTelegramWebhook(url: string): Promise<{ ok: boolean; message: string }> {

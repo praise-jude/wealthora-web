@@ -91,6 +91,7 @@ export function defaultSettings(): Settings {
     bannerText: "",
     streamHosts: "",
     proTelegramLink: "",
+    adminWhatsapp: "2348036305562",
     bannerLevel: "info",
     heroImage: "",
     bannerImages: [],
@@ -131,6 +132,7 @@ async function load(): Promise<Settings> {
   s.bannerText = byKey.get("bannerText") ?? "";
   s.streamHosts = byKey.get("streamHosts") ?? "";
   s.proTelegramLink = byKey.get("proTelegramLink") ?? "";
+  s.adminWhatsapp = byKey.get("adminWhatsapp") ?? s.adminWhatsapp;
   s.bannerLevel = byKey.get("bannerLevel") === "warning" ? "warning" : "info";
   const photo = (v: string | undefined) => (v && /^\/media\/[a-f0-9]{20}$/.test(v) ? v : "");
   s.heroImage = photo(byKey.get("landingHero"));

@@ -146,6 +146,14 @@ export function SettingsForm({ values }: { values: Settings }) {
           </span>
         </label>
         <label className="flex flex-col gap-1.5 text-sm font-semibold">
+          Admin WhatsApp numbers
+          <input name="adminWhatsapp" defaultValue={values.adminWhatsapp} maxLength={120} className={input} placeholder="+2348036305562" autoComplete="off" />
+          <span className="text-xs font-normal text-muted">
+            These numbers get the admin alerts on WhatsApp (deposits and withdrawals to approve, payment and health warnings), through your WhatsApp Cloud API number.
+            Separate several with commas. Leave empty to stop. Test it in Admin → System Health.
+          </span>
+        </label>
+        <label className="flex flex-col gap-1.5 text-sm font-semibold">
           Licensed video providers
           <input name="streamHosts" defaultValue={values.streamHosts} maxLength={500} className={input} placeholder="e.g. player.myprovider.com" autoComplete="off" />
           <span className="text-xs font-normal text-muted">

@@ -10,6 +10,7 @@ import { sendMailDetailed } from "@/server/mail";
 import { sendTelegram, setTelegramWebhook } from "@/server/telegram";
 import { postTipsToTelegram } from "@/server/tipsposter";
 import { newProConnectCode, proChatId } from "@/server/prochannel";
+import { sendWhatsAppAlert, waNumber } from "@/server/whatsapp";
 
 export type TelegramState = { error?: string; success?: string } | undefined;
 
@@ -79,4 +80,15 @@ export async function sendTestSms(_prev: TelegramState, form: FormData): Promise
   const r = await sendSmsDetailed(phone, "Wealthora Bet: this is a test message. SMS alerts are working.");
   await audit({ actor: admin, action: r.ok ? `sent a test SMS to ${phone.slice(0, 7)}…` : `test SMS failed: ${r.detail}`.slice(0, 300), ip: await clientIp() });
   return r.ok ? { success: `Sent to ${phone}. It should arrive within a minute. Termii said: ${r.detail}` } : { error: r.detail };
+}
+
+/** Send one test admin alert on WhatsApp (WhatsApp Cloud API), showing exactly what Meta replied when it fails. Super admin only. */
+export async function sendTestWhatsApp(_prev: TelegramState, form: FormData): Promise<TelegramState> {
+  const admin = await requireAdmin("settings.manage");
+  const phone = waNumber(String(form.get("phone") ?? ""));
+  if (!phone) return { error: "Enter a valid phone number, for example +2348036305562." };
+  const r = await sendWhatsAppAlert(phone, "Test alert", "WhatsApp admin alerts are working.");
+  await audit({ actor: admin, action: r.ok ? `sent a test WhatsApp alert to +${phone.slice(0, 6)}…` : `test WhatsApp alert failed: ${r.error}`.slice(0, 300), ip: await clientIp() });
+  if (r.ok) return { success: `Meta accepted it for +${phone}. It should arrive within a minute.${process.env.WHATSAPP_ALERT_TEMPLATE ? "" : " Without an alert template it only arrives if this number messaged your WhatsApp business number in the last 24 hours."}` };
+  return { error: /131047|re-engage|24 hours/i.test(r.error) ? `${r.error}. This number hasn't messaged your WhatsApp business number in the last 24 hours: send it any message (e.g. "hi") and try again, or set up an alert template (WHATSAPP_ALERT_TEMPLATE).` : r.error };
 }

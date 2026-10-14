@@ -7,6 +7,7 @@ import { auditOp } from "@/server/audit";
 import { clientIp, requireAdmin } from "@/server/auth";
 import { openDemoFixtures, voidFixture } from "@/server/betting";
 import { clearSettingsCache, getSettings } from "@/server/settings";
+import { waNumber } from "@/server/whatsapp";
 
 export type SettingsState = { error?: string; success?: string } | undefined;
 
@@ -71,7 +72,7 @@ export async function saveSettings(_prev: SettingsState, form: FormData): Promis
     return { error: "Set up two-step login on your own account first (Dashboard → Settings), or you would lock yourself out of the Admin Centre." };
   }
   flagChange("adminTwoStep", "Two-step login required for admins", "required", "optional");
-  const textChange = (key: "maintenanceMessage" | "bannerText" | "streamHosts" | "proTelegramLink", label: string) => {
+  const textChange = (key: "maintenanceMessage" | "bannerText" | "streamHosts" | "proTelegramLink" | "adminWhatsapp", label: string) => {
     const next = String(form.get(key) ?? "").trim().replace(/\s+/g, " ");
     if (next !== current[key]) changes.push({ key, label, from: current[key] ? "“" + current[key].slice(0, 60) + "”" : "none", to: next ? "“" + next.slice(0, 60) + "”" : "none", value: next });
     return next;
@@ -82,6 +83,8 @@ export async function saveSettings(_prev: SettingsState, form: FormData): Promis
   if (hosts.length > 500) return { error: "Licensed video providers can be up to 500 characters." };
   const proLink = textChange("proTelegramLink", "AI Tips Pro Telegram invite link");
   if (proLink && !/^https:\/\/t\.me\/[\w+/-]{3,120}$/.test(proLink)) return { error: "The Pro Telegram link must be a Telegram invite link, like https://t.me/+AbCdEf123." };
+  const adminWa = textChange("adminWhatsapp", "Admin WhatsApp numbers");
+  if (adminWa && adminWa.split(/[,;]+/).some((x) => x.trim() && !waNumber(x))) return { error: "Admin WhatsApp numbers: enter phone numbers like +2348036305562, separated by commas." };
   if (maint.length > 300 || banner.length > 300) return { error: "Notices can be up to 300 characters." };
   const level = form.get("bannerLevel") === "warning" ? "warning" : "info";
   if (level !== current.bannerLevel) changes.push({ key: "bannerLevel", label: "Site notice style", from: current.bannerLevel, to: level, value: level });

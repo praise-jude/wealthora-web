@@ -97,6 +97,8 @@ export type Settings = Record<NumberKey, number> & {
   bannerText: string;
   /** Invite link to the private AI Tips Pro Telegram channel, shown only to Pro members. */
   proTelegramLink: string;
+  /** WhatsApp numbers that get the admin alerts (comma-separated), through the WhatsApp Cloud API. */
+  adminWhatsapp: string;
   /** Licensed live video providers (player host names, comma-separated) whose links the stream box accepts. */
   streamHosts: string;
   bannerLevel: "info" | "warning";

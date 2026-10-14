@@ -9,6 +9,9 @@ import { TelegramCard } from "@/components/admin/TelegramCard";
 import { TipsChannelCard } from "@/components/admin/TipsChannelCard";
 import { tipsChannelStatus } from "@/server/tipsposter";
 import { SmsTestCard } from "@/components/admin/SmsTestCard";
+import { WhatsAppTestCard } from "@/components/admin/WhatsAppTestCard";
+import { adminWhatsappNumbers, whatsappCloudConfigured } from "@/server/whatsapp";
+import { getSettings } from "@/server/settings";
 import { EmailTestCard } from "@/components/admin/EmailTestCard";
 import { ProChannelCard } from "@/components/admin/ProChannelCard";
 import { proChannelState } from "@/server/prochannel";
@@ -48,6 +51,7 @@ export default async function SystemHealthPage() {
         }}
       />
       <EmailTestCard ready={mailConfigured()} from={(process.env.MAIL_FROM || process.env.SMTP_USER || "").replace(/^.*<|>$/g, "")} canSend={can(admin.role, "settings.manage")} defaultTo={admin.email} />
+      <WhatsAppTestCard ready={whatsappCloudConfigured()} template={process.env.WHATSAPP_ALERT_TEMPLATE?.trim() ?? ""} numbers={adminWhatsappNumbers((await getSettings()).adminWhatsapp)} canSend={can(admin.role, "settings.manage")} />
       <SmsTestCard ready={smsConfigured()} sender={process.env.TERMII_SENDER_ID ?? ""} canSend={can(admin.role, "settings.manage")} defaultPhone={admin.phone ?? ""} />
     </Card>
   );
