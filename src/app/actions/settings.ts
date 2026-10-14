@@ -36,7 +36,7 @@ export async function saveSettings(_prev: SettingsState, form: FormData): Promis
   const cryptoTwo = form.get("cryptoTwoApprovers") === "on";
   if (cryptoTwo !== current.cryptoTwoApprovers) changes.push({ key: "cryptoTwoApprovers", label: "Second approver for large crypto credits", from: current.cryptoTwoApprovers ? "required" : "not required", to: cryptoTwo ? "required" : "not required", value: String(cryptoTwo) });
 
-  const flagChange = (key: "realBetting" | "virtualReal" | "maintenanceMode" | "cashOut" | "accaBoost" | "accaInsurance" | "missions" | "instantPayouts" | "adminTwoStep" | "transfersWhilePaused" | "apiSales" | "liveVideoMembersOnly" | "autoLive", label: string, on: string, off: string) => {
+  const flagChange = (key: "realBetting" | "virtualReal" | "maintenanceMode" | "cashOut" | "accaBoost" | "accaInsurance" | "missions" | "instantPayouts" | "adminTwoStep" | "transfersWhilePaused" | "billsKyc" | "apiSales" | "liveVideoMembersOnly" | "autoLive", label: string, on: string, off: string) => {
     const next = form.get(key) === "on";
     if (next !== current[key]) changes.push({ key, label, from: current[key] ? on : off, to: next ? on : off, value: String(next) });
   };
@@ -62,6 +62,7 @@ export async function saveSettings(_prev: SettingsState, form: FormData): Promis
   flagChange("liveVideoMembersOnly", "Live video for depositing members only", "ON", "off");
   flagChange("autoLive", "Live betting on every covered match (automatic live odds)", "ON", "off");
   flagChange("transfersWhilePaused", "Send money between members while betting is paused", "ON", "off");
+  flagChange("billsKyc", "Airtime & Bills only with verified ID (KYC)", "required", "not required");
   flagChange("accaBoost", "Accumulator boost", "on", "off");
   flagChange("accaInsurance", "Acca insurance", "on", "off");
   flagChange("missions", "Daily missions", "on", "off");

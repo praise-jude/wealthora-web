@@ -37,6 +37,8 @@ export type NumberKey =
   | "sportsThird"
   | "referralGamesPct"
   | "withdrawTurnoverPct"
+  | "billsTurnoverPct"
+  | "billsDailyMax"
   | "loginRewardBase"
   | "accaBoostTop"
   | "giftMax"
@@ -69,6 +71,8 @@ export type Settings = Record<NumberKey, number> & {
   cashOut: boolean;
   /** Send money between members also while real-money betting is off (it is always on while betting is on). */
   transfersWhilePaused: boolean;
+  /** Airtime & Bills only for members with verified ID (KYC). */
+  billsKyc: boolean;
   /** Paid developer API plans can be bought (off until the data licences allow reselling predictions). */
   apiSales: boolean;
   /** Live match video only for members who have deposited (off: anyone can watch on the public match pages). */
@@ -116,6 +120,8 @@ export const SETTING_DEFS: SettingDef[] = [
   { key: "transferMax", group: "Money rules", label: "Send money: most per transfer", help: "Members can send money from their wallet to another member's Wallet ID. This is the most one transfer can be. 0 switches member transfers off (admins can always send). Senders need verified KYC, and money received must be played through once before it can be withdrawn.", unit: "₦", min: 0, max: 100_000_000 },
   { key: "transferDaily", group: "Money rules", label: "Send money: most a member can send in 24 hours", help: "Caps how much one member can send to others in a day.", unit: "₦", min: 0, max: 1_000_000_000 },
   { key: "withdrawTurnoverPct", group: "Money rules", label: "Deposits to stake before withdrawing", help: "Anti-money-laundering rule: members must stake this share of what they deposited (last 60 days) in bets or games before they can withdraw. 100% = each deposit played once. Winnings never need staking again. 0 switches it off.", unit: "%", min: 0, max: 300 },
+  { key: "billsTurnoverPct", group: "Money rules", label: "Deposits to stake before paying bills", help: "Like the withdrawal rule, but for Airtime & Bills only: members must stake this share of what they deposited (last 60 days) before deposits can pay bills. 0 lets members pay bills with deposits straight away (withdrawals keep their own rule). Winnings can always pay bills.", unit: "%", min: 0, max: 300 },
+  { key: "billsDailyMax", group: "Money rules", label: "Airtime & Bills: most a member can pay in 24 hours", help: "Caps how much one member can spend on airtime, data, TV and electricity in a day (each payment is at most ₦50,000). Keep it low if deposits can pay bills straight away.", unit: "₦", min: 1_000, max: 100_000_000 },
   { key: "minWithdrawal", group: "Money rules", label: "Minimum withdrawal", help: "Members can't request less than this.", unit: "₦", min: 100, max: 1_000_000 },
   { key: "maxOpenDeposits", group: "Money rules", label: "Deposits waiting for review, per member", help: "Stops one member flooding the review queue with claims.", unit: "count", min: 1, max: 50 },
   { key: "instantPayoutMax", group: "Money rules", label: "Instant payouts up to", help: "With instant payouts on, approved bank withdrawals up to this amount are sent through Paystack automatically. Larger ones wait for an admin to press Pay now.", unit: "₦", min: 0, max: 100_000_000 },

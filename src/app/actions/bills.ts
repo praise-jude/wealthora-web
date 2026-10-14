@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { audit } from "@/server/audit";
 import { clientIp, requireUser } from "@/server/auth";
-import { payBill, variations, verifyCustomer, type PayResult, type Variation } from "@/server/bills";
+import { first, Q } from "@/server/appwrite";
+import { BILL_MAX, payBill, variations, verifyCustomer, type PayResult, type Variation } from "@/server/bills";
 import { gameBlock } from "@/server/gamecontrols";
 import { getSettings } from "@/server/settings";
 
@@ -27,9 +28,18 @@ export async function payBillAction(input: { service: string; target: string; am
   if (closed) return { ok: false, error: "Airtime and bills are closed for now." };
   if (!okService(String(input?.service ?? ""))) return { ok: false, error: "Pick a network or provider." };
   const amount = Math.round(Number(String(input.amount ?? "").replace(/[,\s₦]/g, "")) * 100) || 0;
-  // The owner (super admin) can test bills without playing deposits through; every other account keeps the rule.
+  // The owner (super admin) can test bills without playing deposits through; every other account follows Admin → Settings.
   const owner = user.role === "super_admin";
-  const r = await payBill(user.id, { service: input.service, target: String(input.target ?? ""), amount, variation: input.variation ?? null, meterType: input.meterType, phone: input.phone ?? user.phone }, owner ? 0 : cfg.withdrawTurnoverPct);
+  if (cfg.billsKyc && !owner) {
+    const kyc = await first<{ status: string }>("kyc_submissions", [Q.equal("user_id", user.id), Q.desc("created_at")]);
+    if (kyc?.status !== "verified") return { ok: false, error: "Verify your identity (KYC) in your Profile before paying bills." };
+  }
+  const r = await payBill(
+    user.id,
+    { service: input.service, target: String(input.target ?? ""), amount, variation: input.variation ?? null, meterType: input.meterType, phone: input.phone ?? user.phone },
+    owner ? 0 : cfg.billsTurnoverPct,
+    { max: BILL_MAX, daily: cfg.billsDailyMax * 100 },
+  );
   if (r.ok) await audit({ actor: user, action: `paid ${input.service} for ${String(input.target).slice(0, 20)} (${r.status})${owner ? " [owner: play-through rule skipped]" : ""}`, ip: await clientIp() }).catch(() => {});
   revalidatePath("/dashboard/bills");
   return r;

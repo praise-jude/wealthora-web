@@ -164,6 +164,16 @@ export function SettingsForm({ values }: { values: Settings }) {
           </span>
         </label>
         <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="billsKyc" defaultChecked={values.billsKyc} className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong>Airtime &amp; Bills only with verified ID (KYC).</strong>
+            <span className="block text-xs text-muted">
+              Members must have their identity verified before they can pay bills. Recommended if &quot;Deposits to stake before paying bills&quot; is low or 0, so a stolen card
+              or someone else&apos;s money can&apos;t be turned straight into airtime and tokens.
+            </span>
+          </span>
+        </label>
+        <label className="flex items-start gap-3 text-sm">
           <input type="checkbox" name="transfersWhilePaused" defaultChecked={values.transfersWhilePaused} className="mt-1 size-4 accent-orange" />
           <span>
             <strong>Send money between members while betting is paused.</strong>

@@ -48,6 +48,8 @@ export function defaultSettings(): Settings {
     sportsThird: 5_000,
     referralGamesPct: 50,
     withdrawTurnoverPct: 100,
+    billsTurnoverPct: 100,
+    billsDailyMax: 200_000,
     loginRewardBase: 20,
     accaBoostTop: 200,
     giftMax: 10_000,
@@ -74,6 +76,7 @@ export function defaultSettings(): Settings {
     virtualReal: false,
     cashOut: true,
     transfersWhilePaused: false,
+    billsKyc: false,
     apiSales: false,
     liveVideoMembersOnly: false,
     autoLive: false,
@@ -120,6 +123,7 @@ async function load(): Promise<Settings> {
   s.missions = byKey.get("missions") !== "false";
   s.instantPayouts = flag("instantPayouts");
   s.transfersWhilePaused = flag("transfersWhilePaused");
+  s.billsKyc = flag("billsKyc");
   s.apiSales = flag("apiSales");
   s.liveVideoMembersOnly = flag("liveVideoMembersOnly");
   s.autoLive = flag("autoLive");

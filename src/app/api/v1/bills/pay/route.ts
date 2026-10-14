@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   const r = await payBill(
     g.auth.userId,
     { service: String(b.service), target: String(b.target ?? ""), amount: Math.round(Number(b.amount ?? 0) * 100), variation: b.variation ?? null, meterType: b.type, phone: b.phone ?? null },
-    cfg.withdrawTurnoverPct,
+    cfg.billsTurnoverPct,
     { max: g.auth.account.billsMax, daily: g.auth.account.billsDaily },
   );
   if (!r.ok) return json({ status: "failed", error: r.error, ref: r.ref ?? null }, 400);
