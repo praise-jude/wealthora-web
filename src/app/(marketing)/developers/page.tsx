@@ -92,6 +92,19 @@ export default async function DevelopersPage() {
           </p>
         </div>
 
+        <div className="flex flex-col gap-3 rounded-xl border border-orange bg-orange-tint p-5">
+          <h2 className={h2}>Try everything free: sandbox keys</h2>
+          <p className="m-0 text-sm text-body">
+            Create a free sandbox key (<code>wb_test_…</code>) in Dashboard → Developer API. It works on every API below with no plan and no approval: data endpoints answer with
+            real data (50 calls a day each, AI Chat 10), and money endpoints are simulated, so bills payments and SMS answer as if done while nothing is charged, bought or sent.
+            Sandbox answers carry <code>&quot;sandbox&quot;: true</code>. Switch to a live key (<code>wb_live_…</code>) when you go live.
+          </p>
+          <code className={code}>{`curl -H "X-API-Key: wb_test_..." ${host}/api/v1/markets/rates
+curl -X POST -H "X-API-Key: wb_test_..." -H "Content-Type: application/json" \\
+     -d '{"service":"mtn","target":"08031234567","amount":500}' ${host}/api/v1/bills/pay
+→ {"status":"delivered","ref":"test...","sandbox":true}`}</code>
+        </div>
+
         <div className="flex flex-col gap-3">
           <h2 className={h2}>1. Free tips widget</h2>
           <p className="m-0 text-sm text-body">Paste this where the tips should show. Free, no key needed; it updates by itself every day and links back to us.</p>
