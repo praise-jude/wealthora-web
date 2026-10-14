@@ -13,11 +13,11 @@ import { notifyAdmins } from "@/server/telegram";
 
 type R = { ok: true; message: string; key?: string } | { ok: false; error: string };
 
-export async function createKeyAction(name: string): Promise<R> {
+export async function createKeyAction(name: string, test = false): Promise<R> {
   const user = await requireUser();
-  const r = await createKey(user.id, String(name ?? ""));
+  const r = await createKey(user.id, String(name ?? ""), Boolean(test));
   if (!r.ok) return r;
-  await audit({ actor: user, action: "created a developer API key", ip: await clientIp() }).catch(() => {});
+  await audit({ actor: user, action: `created a developer API ${test ? "sandbox " : ""}key`, ip: await clientIp() }).catch(() => {});
   revalidatePath("/dashboard/developer");
   return { ok: true, message: "Key created. Copy it now: it won't be shown again.", key: r.key };
 }

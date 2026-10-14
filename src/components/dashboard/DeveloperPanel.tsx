@@ -46,7 +46,10 @@ export function DeveloperPanel({ keys, account, products, onSale, smsPrice }: { 
         <div className="flex flex-wrap gap-2">
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Key name, e.g. My Telegram bot" className={input} />
           <button type="button" disabled={pending} onClick={() => act(() => createKeyAction(name))} className="h-10 rounded-lg bg-orange px-4 text-sm font-bold text-white disabled:opacity-60">
-            Create key
+            Create live key
+          </button>
+          <button type="button" disabled={pending} onClick={() => act(() => createKeyAction(name || "Sandbox", true))} className="h-10 rounded-lg border border-orange px-4 text-sm font-bold text-orange disabled:opacity-60">
+            Create free sandbox key
           </button>
         </div>
         {keys.length === 0 ? (
@@ -72,7 +75,8 @@ export function DeveloperPanel({ keys, account, products, onSale, smsPrice }: { 
             ))}
           </ul>
         )}
-        <p className="m-0 text-xs text-muted">Send your key in the <code>X-API-Key</code> header. Keep it secret: anyone with it can use your plan (and, with bills access, your wallet). Without a paid plan a key gets {account.perDay} calls a day.</p>
+        <p className="m-0 text-xs text-muted">Send your key in the <code>X-API-Key</code> header. Keep it secret: anyone with it can use your plan (and, with bills access, your wallet). Without a paid plan a key gets {account.perDay} calls a day.
+          {" "}<strong>Sandbox keys</strong> (<code>wb_test_…</code>) are free: every product answers, 50 calls a day each (AI Chat 10), and bills payments and SMS are simulated, so nothing is charged or sent.</p>
       </section>
 
       {products.map((prod) => {

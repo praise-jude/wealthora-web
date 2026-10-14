@@ -72,6 +72,8 @@ export function defaultSettings(): Settings {
     adHomeWeek: 15_000,
     adPageWeek: 7_500,
     apiSmsPrice: 6,
+    tipMarketCutPct: 30,
+    resellerDiscountPct: 2,
     signupsOpen: true,
     realBetting: false,
     virtualReal: false,

@@ -10,6 +10,9 @@
  *    taken off sale.
  *  - Messaging API (scope "messaging"): approved businesses send SMS, paid per page from their wallet (apimessaging.ts).
  *  - Every call is counted per key per day and product, and refused above that product's daily calls.
+ *  - Sandbox keys ("wb_test_…"): free, for trying every product before buying. Data endpoints answer as usual but only
+ *    SANDBOX_CALLS a day per product (SANDBOX_AI_CALLS for AI Chat); money endpoints (bills payments, SMS) are simulated:
+ *    nothing is charged, bought or sent.
  *
  * Plain TypeScript with explicit .ts imports so it also runs from Node scripts and tests.
  */
@@ -58,11 +61,13 @@ export async function myKeys(userId: string): Promise<ApiKeyView[]> {
   return rows.map((r) => ({ id: r.$id, name: r.name, prefix: r.prefix, status: r.status, createdAt: r.created_at, lastUsedAt: r.last_used_at, today: use.rows.filter((u) => u.key_id === r.$id).reduce((t, u) => t + Number(u.n), 0) }));
 }
 
-/** Make a key. The full key is returned once and never stored. */
-export async function createKey(userId: string, name: string): Promise<{ ok: true; key: string } | { ok: false; error: string }> {
+export const SANDBOX_CALLS = 50, SANDBOX_AI_CALLS = 10;
+
+/** Make a key (live, or a free sandbox key with `test`). The full key is returned once and never stored. */
+export async function createKey(userId: string, name: string, test = false): Promise<{ ok: true; key: string } | { ok: false; error: string }> {
   const live = (await listAll<KeyRow>("api_keys", [Q.equal("user_id", userId), Q.equal("status", "active"), Q.limit(10)])).length;
   if (live >= 5) return { ok: false, error: "You can have 5 active keys. Revoke one first." };
-  const raw = `wb_live_${randomBytes(24).toString("hex")}`;
+  const raw = `wb_${test ? "test" : "live"}_${randomBytes(24).toString("hex")}`;
   await transact([op.create("api_keys", newId(), { user_id: userId, name: name.trim().slice(0, 40) || "My key", key_hash: hash(raw), prefix: raw.slice(0, 14), status: "active", created_at: nowIso(), last_used_at: null })]);
   return { ok: true, key: raw };
 }
@@ -168,7 +173,7 @@ export async function setBillsAccess(userId: string, on: boolean, max: number, d
   return true;
 }
 
-export type ApiAuth = { ok: true; userId: string; keyId: string; account: ApiAccount } | { ok: false; status: number; error: string };
+export type ApiAuth = { ok: true; userId: string; keyId: string; account: ApiAccount; test: boolean } | { ok: false; status: number; error: string };
 
 /** Wrong or missing keys from one address: 30 in 15 minutes and it is refused until they age out. */
 const BAD_KEY_WINDOW = 15 * 60_000, BAD_KEY_MAX = 30;
@@ -184,17 +189,18 @@ export type ApiScope = ProductKey | "bills" | "messaging" | "any";
 
 /** Check an API key and count the call. A product scope needs that product's active plan; "bills" / "messaging" need approval. */
 export async function authenticate(raw: string | null, scope: ApiScope): Promise<ApiAuth> {
-  if (!raw || !/^wb_live_[a-f0-9]{48}$/.test(raw)) return { ok: false, status: 401, error: "Missing or malformed API key. Send it in the X-API-Key header." };
+  if (!raw || !/^wb_(live|test)_[a-f0-9]{48}$/.test(raw)) return { ok: false, status: 401, error: "Missing or malformed API key. Send it in the X-API-Key header." };
+  const test = raw.startsWith("wb_test_");
   const k = await first<KeyRow>("api_keys", [Q.equal("key_hash", hash(raw))]);
   if (!k || k.status !== "active") return { ok: false, status: 401, error: "This API key isn't valid (revoked or unknown)." };
   const account = await apiAccount(k.user_id);
-  if (scope === "tips" && !account.active) return { ok: false, status: 402, error: "Tips endpoints need an active plan. Buy one in Dashboard → Developer API." };
-  if (scope === "bills" && !account.bills) return { ok: false, status: 403, error: "Bills access isn't approved for this account yet. Request it in Dashboard → Developer API." };
-  if (scope === "messaging" && !account.messaging) return { ok: false, status: 403, error: "Messaging access isn't approved for this account yet. Request it in Dashboard → Developer API." };
+  if (!test && scope === "tips" && !account.active) return { ok: false, status: 402, error: "Tips endpoints need an active plan. Buy one in Dashboard → Developer API." };
+  if (!test && scope === "bills" && !account.bills) return { ok: false, status: 403, error: "Bills access isn't approved for this account yet. Request it in Dashboard → Developer API." };
+  if (!test && scope === "messaging" && !account.messaging) return { ok: false, status: 403, error: "Messaging access isn't approved for this account yet. Request it in Dashboard → Developer API." };
   const product = API_PRODUCTS.find((p) => p.key === scope && p.key !== "tips");
-  if (product && !account.subs[product.key]?.active) return { ok: false, status: 402, error: `${product.name} endpoints need an active ${product.name} plan. Buy one in Dashboard → Developer API.` };
-  const perDay = product ? account.subs[product.key]!.perDay : account.perDay;
-  const bucket = product ? product.key : "";
+  if (!test && product && !account.subs[product.key]?.active) return { ok: false, status: 402, error: `${product.name} endpoints need an active ${product.name} plan. Buy one in Dashboard → Developer API.` };
+  const perDay = test ? (scope === "ai" ? SANDBOX_AI_CALLS : SANDBOX_CALLS) : product ? account.subs[product.key]!.perDay : account.perDay;
+  const bucket = `${product ? product.key : ""}${test ? (product ? "" : String(scope)) : ""}`;
   const day = new Date().toISOString().slice(0, 10);
   const r = await sql<{ n: number }>(
     `INSERT INTO ${tableName("api_usage")} (id, key_id, user_id, day, n, updated_at) VALUES ($1, $2, $3, $4, 1, now())
@@ -203,7 +209,7 @@ export async function authenticate(raw: string | null, scope: ApiScope): Promise
   );
   if (Number(r.rows[0]?.n ?? 0) > perDay) return { ok: false, status: 429, error: `Daily limit of ${perDay.toLocaleString("en-US")} calls reached. It resets at midnight UTC.` };
   if (!k.last_used_at || Date.now() - Date.parse(k.last_used_at) > 60_000) await update("api_keys", k.$id, { last_used_at: nowIso() }).catch(() => {});
-  return { ok: true, userId: k.user_id, keyId: k.$id, account };
+  return { ok: true, userId: k.user_id, keyId: k.$id, account, test };
 }
 
 export type ApiCustomer = { userId: string; name: string; email: string; plan: string | null; paidUntil: string | null; bills: boolean; company: string | null; keys: number; callsToday: number; calls30: number; billsMax: number; billsDaily: number; messaging: boolean; smsDaily: number; subs: string[] };

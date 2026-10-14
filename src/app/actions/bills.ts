@@ -5,6 +5,7 @@ import { audit } from "@/server/audit";
 import { clientIp, requireUser } from "@/server/auth";
 import { first, Q } from "@/server/appwrite";
 import { BILL_MAX, payBill, variations, verifyCustomer, type PayResult, type Variation } from "@/server/bills";
+import { apiAccount } from "@/server/apiplatform";
 import { gameBlock } from "@/server/gamecontrols";
 import { getSettings } from "@/server/settings";
 
@@ -38,7 +39,11 @@ export async function payBillAction(input: { service: string; target: string; am
     user.id,
     { service: input.service, target: String(input.target ?? ""), amount, variation: input.variation ?? null, meterType: input.meterType, phone: input.phone ?? user.phone },
     owner ? 0 : cfg.billsTurnoverPct,
-    { max: BILL_MAX, daily: cfg.billsDailyMax * 100 },
+    // Approved resellers (bills businesses) get their own limits and the reseller discount on airtime and data.
+    await apiAccount(user.id).then(
+      (a) => (a.bills ? { max: a.billsMax, daily: a.billsDaily, discountPct: cfg.resellerDiscountPct } : { max: BILL_MAX, daily: cfg.billsDailyMax * 100 }),
+      () => ({ max: BILL_MAX, daily: cfg.billsDailyMax * 100 }),
+    ),
   );
   if (r.ok) await audit({ actor: user, action: `paid ${input.service} for ${String(input.target).slice(0, 20)} (${r.status})${owner ? " [owner: play-through rule skipped]" : ""}`, ip: await clientIp() }).catch(() => {});
   revalidatePath("/dashboard/bills");

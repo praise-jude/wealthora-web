@@ -40,6 +40,8 @@ export const GAMES: { key: string; name: string; group: "Live and crash" | "Draw
   { key: "duels", name: "Challenge a friend (duels)", group: "Sports" },
   { key: "coins", name: "Wealth Coins shop", group: "Sports" },
   { key: "bills", name: "Airtime and bills", group: "Sports" },
+  { key: "tipmarket", name: "Tipster marketplace (paid slips)", group: "Sports" },
+  { key: "giftcards", name: "Gift cards and e-PINs", group: "Sports" },
   { key: "fantasy", name: "Naija Fantasy 5", group: "Sports" },
   { key: "battle", name: "Tipster Battle (free weekly tipping contest)", group: "Sports" },
   { key: "ambassador", name: "Ambassador programme", group: "Platform" },

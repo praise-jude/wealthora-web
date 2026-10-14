@@ -338,9 +338,15 @@ export const tables: Record<string, TableDef> = {
   // token = electricity token / provider code shown to the member.
   bill_payments: {
     columns: [s("user_id", 40, true), s("kind", 10, true), s("service", 30, true), s("target", 30, true), s("variation", 60), i("amount", true), s("request_id", 60, true), s("status", 10, true),
-      s("token", 200), s("customer", 100), s("note", 200), d("created_at", true), d("updated_at", true)],
+      // charged: what the wallet paid when that differs from amount (reseller discount); refunds give back charged.
+      s("token", 200), s("customer", 100), s("note", 200), d("created_at", true), d("updated_at", true), i("charged")],
     indexes: [k("user_id"), u("request_id"), k("status"), k("created_at")],
   },
+  // Tipster marketplace (tipmarket.ts): slips tipsters sell. legs = JSON list of selection ids; price in kobo; odds ×100.
+  // status: open, won, lost, void.
+  paid_tips: { columns: [s("tipster_id", 40, true), s("title", 80, true), s("note", 300), i("price", true), t("legs"), i("odds", true), d("starts_at", true), s("status", 10, true), i("sales"), d("created_at", true), d("settled_at")], indexes: [k("tipster_id"), k("status"), k("starts_at")] },
+  // One purchase per buyer per slip. Row id = tip id + ":" + buyer id. cut = our share (kobo).
+  tip_sales: { columns: [s("tip_id", 40, true), s("buyer_id", 40, true), s("tipster_id", 40, true), i("price", true), i("cut", true), d("created_at", true)], indexes: [k("tip_id"), k("buyer_id"), k("tipster_id")] },
   // Match reminders (reminders.ts). Row id = user id + ":" + fixture id.
   match_follows: { columns: [s("user_id", 40, true), s("fixture_id", 60, true), b("kickoff_sent"), b("result_sent"), d("created_at", true)], indexes: [k("user_id"), k("fixture_id"), k("result_sent")] },
   // Markets price alerts (markets.ts): asset = fx:USD / crypto:bitcoin / gold; target and price_at in kobo. status: active, triggered, removed.

@@ -72,7 +72,7 @@ export function billServices(): Record<BillKind, { id: string; name: string }[]>
 const offered = (service: string) => Object.values(billServices()).flat().some((x) => x.id === service);
 
 type BillRow = {
-  user_id: string; kind: string; service: string; target: string; variation: string | null; amount: number; request_id: string; status: string;
+  user_id: string; kind: string; service: string; target: string; variation: string | null; amount: number; charged?: number | null; request_id: string; status: string;
   token: string | null; customer: string | null; note: string | null; created_at: string; updated_at: string;
 };
 
@@ -181,8 +181,8 @@ async function finish(id: string, a: ReturnType<typeof readAnswer>): Promise<voi
       try {
         await transact([
           op.update("bill_payments", id, { status: "refunded", note: a.note || "Failed at the provider", updated_at: at }),
-          op.create("ledger_entries", `vr${id}`, { user_id: b.user_id, wallet: "funding", amount: b.amount, kind: "bill_refund", status: "completed", ref: `BILL-${b.request_id}-R`, description: `Refund: ${serviceName(b.service)} for ${b.target} didn't go through`.slice(0, 290), provider: isPb(b.request_id) ? "paybeta" : "vtpass", created_at: at }),
-          op.create("notifications", newId(), { user_id: b.user_id, title: "Payment refunded", body: `${serviceName(b.service)} for ${b.target} didn't go through, so ${naira(b.amount)} is back in your wallet.`, read_at: null, created_at: at }),
+          op.create("ledger_entries", `vr${id}`, { user_id: b.user_id, wallet: "funding", amount: b.charged ?? b.amount, kind: "bill_refund", status: "completed", ref: `BILL-${b.request_id}-R`, description: `Refund: ${serviceName(b.service)} for ${b.target} didn't go through`.slice(0, 290), provider: isPb(b.request_id) ? "paybeta" : "vtpass", created_at: at }),
+          op.create("notifications", newId(), { user_id: b.user_id, title: "Payment refunded", body: `${serviceName(b.service)} for ${b.target} didn't go through, so ${naira(b.charged ?? b.amount)} is back in your wallet.`, read_at: null, created_at: at }),
         ]);
       } catch (e) {
         if (!isConflict(e)) throw e;
@@ -195,8 +195,11 @@ export async function payBill(
   userId: string,
   input: { service: string; target: string; amount: number; variation?: string | null; meterType?: string; phone?: string | null },
   turnoverPct: number,
-  /** Approved business (reseller API) accounts: their own per-payment and daily limits. */
-  business?: { max: number; daily: number },
+  /**
+   * Approved business (reseller) accounts: their own per-payment and daily limits, and discountPct off face value for airtime and
+   * data (the provider still gets the full amount; the discount comes out of our provider commission).
+   */
+  business?: { max: number; daily: number; discountPct?: number },
 ): Promise<PayResult> {
   const maxPay = business?.max ?? BILL_MAX, daily = business?.daily ?? BILL_DAILY;
   const provider = billsProvider();
@@ -238,6 +241,9 @@ export async function payBill(
   const phone = byPhone ? target : (input.phone ?? "").replace(/\s+/g, "");
   if (!/^0[789][01]\d{8}$/.test(phone)) return { ok: false, error: "Enter your phone number for the receipt." };
 
+  // Resellers pay less than face value for airtime and data (never below 90%).
+  const pct = kind === "airtime" || kind === "data" ? Math.min(10, Math.max(0, business?.discountPct ?? 0)) : 0;
+  const charged = amount - Math.floor((amount * pct) / 100);
   const id = newId();
   const rid = provider === "paybeta" ? `PB${requestId()}` : requestId();
   const taken = await withLock(`funding:${userId}`, async (): Promise<string | null> => {
@@ -245,11 +251,11 @@ export async function payBill(
     const day = await sql<{ n: number }>(`SELECT COALESCE(SUM(amount), 0)::bigint AS n FROM ${tableName("bill_payments")} WHERE user_id = $1 AND created_at > $2 AND status <> 'refunded'`, [userId, since]);
     if (Number(day.rows[0]!.n) + amount > daily) return `You can pay up to ${naira(daily)} of bills a day.`;
     const balance = await realBalance(userId);
-    if (balance < amount) return `Your wallet has ${naira(balance)}, which is less than ${naira(amount)}.`;
+    if (balance < charged) return `Your wallet has ${naira(balance)}, which is less than ${naira(charged)}.`;
     const at = nowIso();
     await transact([
-      op.create("bill_payments", id, { user_id: userId, kind, service: input.service, target, variation, amount, request_id: rid, status: "pending", token: null, customer: customer?.name ?? null, note: null, created_at: at, updated_at: at }),
-      op.create("ledger_entries", `vp${id}`, { user_id: userId, wallet: "funding", amount: -amount, kind: "bill_payment", status: "completed", ref: `BILL-${rid}`, description: `${label} · ${target}`.slice(0, 290), provider, created_at: at }),
+      op.create("bill_payments", id, { user_id: userId, kind, service: input.service, target, variation, amount, request_id: rid, status: "pending", token: null, customer: customer?.name ?? null, note: null, created_at: at, updated_at: at, charged }),
+      op.create("ledger_entries", `vp${id}`, { user_id: userId, wallet: "funding", amount: -charged, kind: "bill_payment", status: "completed", ref: `BILL-${rid}`, description: `${label} · ${target}${charged < amount ? ` · reseller price ${naira(charged)}` : ""}`.slice(0, 290), provider, created_at: at }),
     ]);
     return null;
   });
