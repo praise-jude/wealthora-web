@@ -28,6 +28,7 @@ import { savingsRules } from "@/server/settings";
 import { sweepSavings } from "@/server/savings";
 import { RoyalInventraAd } from "@/components/RoyalInventraAd";
 import { BillsPromo } from "@/components/BillsPromo";
+import { ApiPromo } from "@/components/ApiPromo";
 import { ReviewForm } from "@/components/Reviews";
 import { TelegramJoin } from "@/components/TelegramJoin";
 import { StartTour } from "@/components/dashboard/StartTour";
@@ -97,6 +98,7 @@ export default async function DashboardPage() {
         </section>
       )}
       {!(await gameOff("bills")) && <BillsPromo live={billsEnabled()} pins={billServices().education.length > 0} signedIn compact />}
+      {!(await gameOff("apipromo")) && !(await gameOff("api")) && <ApiPromo signedIn compact />}
       <TelegramJoin compact />
       <RoyalInventraAd compact />
       <section aria-label="Rate Wealthora" className="flex flex-col gap-2 rounded-lg border border-line bg-card p-4">
