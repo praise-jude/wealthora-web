@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { MemberControls } from "@/components/admin/MemberControls";
+import { AdjustBalance } from "@/components/admin/AdjustBalance";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { StatusBadge, type Tone } from "@/components/ui/StatusBadge";
 import { cn } from "@/components/ui/cn";
@@ -92,6 +93,7 @@ export default async function AdminMemberPage({ params }: PageProps<"/admin/user
             <Link prefetch={false} href="/admin/crypto" className="font-semibold">Crypto wallet pairing →</Link>
             <Link prefetch={false} href={`/admin/search?q=${encodeURIComponent(m.email)}`} className="font-semibold">Find in search →</Link>
           </div>
+          {admin.role === "super_admin" && <AdjustBalance userId={m.id} balance={formatMoney(m.balances.funding)} />}
           {m.kyc.reason && <p className="m-0 rounded-md bg-field px-3 py-2 text-xs text-body">Last KYC note: {m.kyc.reason}</p>}
           {m.referredBy && <p className="m-0 text-xs text-muted">Referred by {m.referredBy}.</p>}
         </Card>
