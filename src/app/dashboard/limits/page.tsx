@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { FaClock, FaHand, FaSliders } from "react-icons/fa6";
 import { BreakForm, LimitRow } from "@/components/dashboard/RgForms";
+import { RealityForm } from "@/components/dashboard/RealityForm";
 import { RgNotice } from "@/components/dashboard/RgNotice";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { requireUser } from "@/server/auth";
-import { EXCLUSION_DAYS, getRg, LIMIT_KEYS, LIMIT_LABEL, TIMEOUT_DAYS, type LimitKey } from "@/server/rg";
+import { EXCLUSION_DAYS, getRg, LIMIT_KEYS, LIMIT_LABEL, realityMinutes, TIMEOUT_DAYS, type LimitKey } from "@/server/rg";
 
 export const metadata: Metadata = { title: "Safer Gambling" };
 
@@ -22,7 +23,7 @@ const money = (kobo: number) => formatMoney(kobo / 100);
 
 export default async function LimitsPage() {
   const user = await requireUser();
-  const rg = await getRg(user.id);
+  const [rg, reality] = await Promise.all([getRg(user.id), realityMinutes(user.id)]);
 
   return (
     <>
@@ -54,6 +55,15 @@ export default async function LimitsPage() {
             );
           })}
         </ul>
+      </Card>
+
+      <Card className="flex flex-col gap-3 p-[22px]">
+        <CardTitle className="flex items-center gap-2">
+          <FaClock className="text-orange" aria-hidden />
+          Reality check
+        </CardTitle>
+        <p className="m-0 text-sm text-body">A reminder pops up while you play, showing how long you&apos;ve been on and what today has won or cost you. Pick how often:</p>
+        <RealityForm minutes={reality} />
       </Card>
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,360px),1fr))] items-start gap-4">

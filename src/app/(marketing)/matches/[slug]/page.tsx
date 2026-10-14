@@ -9,6 +9,8 @@ import { confidenceNote, pickOptions } from "@/server/preview";
 import { SavePicks } from "@/components/landing/SavePicks";
 import { pickFor } from "@/server/picks";
 import { MatchAsk } from "@/components/landing/MatchAsk";
+import { RemindButton } from "@/components/RemindButton";
+import { isFollowing } from "@/server/reminders";
 import { AdSlot } from "@/components/AdSlot";
 import { LivePlayer } from "@/components/landing/LivePlayer";
 import { getSettings } from "@/server/settings";
@@ -183,6 +185,12 @@ export default async function MatchPage({ params }: PageProps<"/matches/[slug]">
             mine={(saved?.picks ?? []).map((k) => `${k.market}:${k.outcome}`)}
             locked={Date.parse(m.startsAt) <= now || m.status === "settled"}
           />
+        )}
+
+        {m.status !== "settled" && m.status !== "void" && (
+          <div>
+            <RemindButton fixtureId={m.id} signedIn={Boolean(me)} following={me ? await isFollowing(me.id, m.id) : false} />
+          </div>
         )}
 
         {c && !(await aiOff("assistant")) && <MatchAsk fixtureId={m.id} home={m.home} away={m.away} />}

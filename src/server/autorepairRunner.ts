@@ -12,6 +12,7 @@ import { payAmbassadorPrizes } from "./ambassador";
 import { engineBacktest, gradePredictions, logPredictions, syncHistory, syncXgHistory, trackClosingOdds, tuneEngine } from "./engine";
 import { settlePicks } from "./picks";
 import { checkAlerts } from "./markets";
+import { sendMatchReminders } from "./reminders";
 
 const EVERY_MS = 10 * 60_000;
 const ALERT_EVERY_MS = 6 * 3_600_000;
@@ -35,6 +36,8 @@ export async function autoRepairNow(): Promise<RepairRun> {
   await trackClosingOdds().catch((e) => console.error("[closing odds]", e instanceof Error ? e.message : e));
   // Members' own saved picks: settled from the same results, so the record under My predictions is never stale.
   await settlePicks().catch((e) => console.error("[my picks]", e instanceof Error ? e.message : e));
+  // Match reminders: kick-off in 15 minutes, and the final score.
+  await sendMatchReminders().catch((e) => console.error("[match reminders]", e instanceof Error ? e.message : e));
   // Markets price alerts: tell members whose price was crossed.
   await checkAlerts().catch((e) => console.error("[price alerts]", e instanceof Error ? e.message : e));
   // Morning AI Tips to members who asked for them (in batches).

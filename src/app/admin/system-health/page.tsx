@@ -9,6 +9,8 @@ import { TelegramCard } from "@/components/admin/TelegramCard";
 import { TipsChannelCard } from "@/components/admin/TipsChannelCard";
 import { tipsChannelStatus } from "@/server/tipsposter";
 import { SmsTestCard } from "@/components/admin/SmsTestCard";
+import { LaunchCard } from "@/components/admin/LaunchCard";
+import { launchChecklist } from "@/server/launch";
 import { WhatsAppTestCard } from "@/components/admin/WhatsAppTestCard";
 import { adminWhatsappNumbers, whatsappCloudConfigured } from "@/server/whatsapp";
 import { getSettings } from "@/server/settings";
@@ -26,10 +28,11 @@ export const metadata: Metadata = { title: "System Health" };
 
 export default async function SystemHealthPage() {
   const admin = await requireAdmin("health.read");
-  const [items, hook, repairs, tipsChannel] = await Promise.all([systemHealth(), telegramWebhookInfo(), repairHistory(12).catch(() => []), tipsChannelStatus().catch(() => null)]);
+  const [items, hook, repairs, tipsChannel, checks, cfgNow] = await Promise.all([systemHealth(), telegramWebhookInfo(), repairHistory(12).catch(() => []), tipsChannelStatus().catch(() => null), launchChecklist().catch(() => []), getSettings()]);
 
   return (
     <Card className="flex flex-col gap-4 p-5">
+      <LaunchCard checks={checks} bettingOn={cfgNow.realBetting} canManage={can(admin.role, "settings.manage")} />
       <SystemHealthGrid items={items} />
       <p className="m-0 text-xs leading-relaxed text-muted">
         &quot;Not configured&quot; means the provider&apos;s key is missing from the server environment (see .env.example). Payment providers also show

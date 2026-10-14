@@ -182,34 +182,7 @@ export async function rgBetBlock(userId: string, mode: "real" | "demo", stake: n
   }
   if (s.limits.loss_week !== null) {
     // Money put on bets in the last 7 days, less what those bets have paid back. Open bets count as at risk.
-    const r = await sql<{ n: number }>(
-      `SELECT (
-         (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("bets")} WHERE user_id = $1 AND COALESCE(wallet, 'demo') = $2 AND free_bet_id IS NULL AND group_id IS NULL AND created_at > $3)
-       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(amount), 0) FROM ${tableName("group_shares")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
-       + (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("virtual_bets")} WHERE user_id = $1 AND wallet = $2 AND created_at > $3)
-       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("crash_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
-       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("jet_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
-       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("danfo_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
-       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - payout), 0) FROM ${tableName("game_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
-       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("mines_games")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
-       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("card_games")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
-       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("lotto_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
-       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("bb_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
-       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("vr_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
-       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("cup_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
-       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("keno_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
-       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("wheel_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
-       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("tn_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
-       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("l90_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
-       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("bx_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
-       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("ay_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
-       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("sp_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
-       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(fee - COALESCE(payout, 0)), 0) FROM ${tableName("fantasy_entries")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
-       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("iv_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
-       )::bigint AS n`,
-      [userId, mode, new Date(Date.now() - 7 * DAY).toISOString()],
-    );
-    const lost = Number(r.rows[0]?.n ?? 0);
+    const lost = await lossSince(userId, mode, new Date(Date.now() - 7 * DAY).toISOString());
     if (lost + stake > s.limits.loss_week) {
       const left = Math.max(0, s.limits.loss_week - lost);
       return `This stake would take you over your weekly loss limit of ${naira(s.limits.loss_week)}. ${left > 0 ? `You can still stake ${naira(left)}.` : "You have reached it for these 7 days."}`;
@@ -240,4 +213,53 @@ export async function rgDepositBlock(userId: string, amount: number | null): Pro
     }
   }
   return null;
+}
+
+/**
+ * What bets and games cost the member since `since` (stakes less what they paid back; open bets count as at risk), over every
+ * product. Negative means they are up. Used by the weekly loss limit and the reality check.
+ */
+export async function lossSince(userId: string, mode: string, since: string): Promise<number> {
+  const r = await sql<{ n: number }>(
+      `SELECT (
+         (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("bets")} WHERE user_id = $1 AND COALESCE(wallet, 'demo') = $2 AND free_bet_id IS NULL AND group_id IS NULL AND created_at > $3)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(amount), 0) FROM ${tableName("group_shares")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
+       + (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("virtual_bets")} WHERE user_id = $1 AND wallet = $2 AND created_at > $3)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("crash_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("jet_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("danfo_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - payout), 0) FROM ${tableName("game_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("mines_games")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("card_games")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("lotto_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("bb_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("vr_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("cup_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("keno_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("wheel_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("tn_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("l90_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("bx_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("ay_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("sp_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(fee - COALESCE(payout, 0)), 0) FROM ${tableName("fantasy_entries")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
+       + (CASE WHEN $2 = 'real' THEN (SELECT COALESCE(SUM(stake - COALESCE(payout, 0)), 0) FROM ${tableName("iv_bets")} WHERE user_id = $1 AND created_at > $3) ELSE 0 END)
+       )::bigint AS n`,
+    [userId, mode, since],
+  );
+  return Number(r.rows[0]?.n ?? 0);
+}
+
+/** Reality check: how often (minutes) a reminder of time played and today's result pops up. 0 = off. */
+export const REALITY_MINUTES = [0, 15, 30, 60] as const;
+export async function realityMinutes(userId: string): Promise<number> {
+  const row = (await get<{ reality_min?: number | null }>("rg_limits", userId).catch(() => null)) as { reality_min?: number | null } | null;
+  // On by default every 60 minutes, as regulators expect; members can make it more frequent or turn it off.
+  return row?.reality_min ?? 60;
+}
+export async function setRealityMinutes(userId: string, minutes: number): Promise<boolean> {
+  if (!(REALITY_MINUTES as readonly number[]).includes(minutes)) return false;
+  await load(userId);
+  await update("rg_limits", userId, { reality_min: minutes, updated_at: nowIso() });
+  return true;
 }

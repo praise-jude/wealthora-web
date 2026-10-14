@@ -341,6 +341,8 @@ export const tables: Record<string, TableDef> = {
       s("token", 200), s("customer", 100), s("note", 200), d("created_at", true), d("updated_at", true)],
     indexes: [k("user_id"), u("request_id"), k("status"), k("created_at")],
   },
+  // Match reminders (reminders.ts). Row id = user id + ":" + fixture id.
+  match_follows: { columns: [s("user_id", 40, true), s("fixture_id", 60, true), b("kickoff_sent"), b("result_sent"), d("created_at", true)], indexes: [k("user_id"), k("fixture_id"), k("result_sent")] },
   // Markets price alerts (markets.ts): asset = fx:USD / crypto:bitcoin / gold; target and price_at in kobo. status: active, triggered, removed.
   market_alerts: {
     columns: [s("user_id", 40, true), s("asset", 40, true), s("direction", 6, true), i("target", true), s("status", 10, true), d("created_at", true), d("triggered_at"), i("price_at")],
@@ -464,7 +466,8 @@ export const tables: Record<string, TableDef> = {
   // Safer-gambling settings a member chose for themselves. Row id = user id. Amounts are kobo; empty = no limit.
   // pending = JSON of increases waiting out the 24-hour cooling-off. exclude_* = time-out or self-exclusion (no betting or deposits until then).
   rg_limits: {
-    columns: [i("deposit_day"), i("deposit_week"), i("deposit_month"), i("stake_day"), i("loss_week"), t("pending"), d("exclude_until"), s("exclude_kind", 12), d("updated_at", true)],
+    // reality_min: reality-check reminder every N minutes (0 = off, null = the default 60).
+    columns: [i("deposit_day"), i("deposit_week"), i("deposit_month"), i("stake_day"), i("loss_week"), t("pending"), d("exclude_until"), s("exclude_kind", 12), d("updated_at", true), i("reality_min")],
     indexes: [k("exclude_until")],
   },
   // Sign-in waiting for its two-step code. Row id = SHA-256 of the cookie token. Short-lived, limited attempts.

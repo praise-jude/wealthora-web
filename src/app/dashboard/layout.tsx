@@ -20,6 +20,8 @@ import { getDict } from "@/server/lang";
 import { menuFor } from "@/lib/i18n/menu";
 import { LanguageSwitch } from "@/components/landing/LanguageSwitch";
 import { getGameControls } from "@/server/gamecontrols";
+import { RealityCheck } from "@/components/dashboard/RealityCheck";
+import { realityMinutes } from "@/server/rg";
 
 export const metadata: Metadata = {
   title: { default: "Dashboard", template: "%s · Wealthora Bet" },
@@ -28,7 +30,7 @@ export const metadata: Metadata = {
 
 export default async function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
   const user = await requireUser();
-  const [unread, pairings, lite, { lang, t }, controls] = await Promise.all([getHasUnread(user.id), pendingPairingsFor(user).catch(() => []), isLite(), getDict(), getGameControls().catch(() => ({}))]);
+  const [unread, pairings, lite, { lang, t }, controls, reality] = await Promise.all([getHasUnread(user.id), pendingPairingsFor(user).catch(() => []), isLite(), getDict(), getGameControls().catch(() => ({})), realityMinutes(user.id).catch(() => 60)]);
   // Menu links for features switched off in Admin → Games → Game controls are hidden (their pages are closed too).
   const hidden = Object.entries(controls).filter(([, c]) => (c as { off?: boolean }).off).map(([k]) => k);
   // The "ALL AI" master switch hides every AI feature.
@@ -42,6 +44,7 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
       <LivePulse every={lite ? 60_000 : 10_000} />
       <PairingPrompt pairings={pairings} />
       <SupportChat />
+      <RealityCheck minutes={reality} />
       <DashboardSidebar labels={labels} hidden={hidden} />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between gap-3 border-b border-line bg-card px-[clamp(16px,3vw,32px)] py-3.5">
