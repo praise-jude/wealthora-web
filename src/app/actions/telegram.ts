@@ -31,8 +31,10 @@ export async function postTipsNowAction(): Promise<TelegramState> {
   const admin = await requireAdmin("settings.manage");
   const r = await postTipsToTelegram(Date.now(), true);
   await audit({ actor: admin, action: `posted AI tips to the Telegram channel: ${r.join(", ") || "nothing"}`.slice(0, 300), ip: await clientIp() }).catch(() => {});
-  if (r.includes("tips")) return { success: "Today's tips are posted in your channel. Open Telegram to see them." };
-  return { error: r.length ? r.filter((x) => x !== "results").join(". ") : "Nothing posted: check that TELEGRAM_TIPS_CHAT is set and AI Tips are switched on." };
+  const posted = [r.includes("tips") && "your tips channel", r.includes("pro tips") && "the Pro channel"].filter(Boolean);
+  const problems = r.filter((x) => x !== "results" && x !== "tips" && x !== "pro tips");
+  if (posted.length) return { success: `Today's tips are posted in ${posted.join(" and ")}. Open Telegram to see them.${problems.length ? ` (${problems.join(". ")})` : ""}` };
+  return { error: problems.length ? problems.join(". ") : "Nothing posted: check that TELEGRAM_TIPS_CHAT is set and AI Tips are switched on." };
 }
 
 /** Connect the AI Tips Pro channel: a fresh 6-digit code to post in it, and the webhook re-registered so the bot hears channel posts. */

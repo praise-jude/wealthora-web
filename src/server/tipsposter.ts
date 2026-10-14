@@ -4,11 +4,11 @@ import { mailConfigured, sendMail } from "./mail";
 import { pushToUser } from "./push";
 import { sql } from "./sql";
 import { proAcca, tipsDay, tipsFor, tipsRecord } from "./aitips";
-import { proChatId } from "./prochannel";
+import { proChatTargets } from "./prochannel";
 import { formatOdds } from "@/lib/betting";
 import { aiOff, gameOff } from "./gamecontrols";
 import { site } from "@/lib/site";
-import { sendTelegram, sendTelegramPhoto, telegramChannelCheck, telegramConfigured } from "./telegram";
+import { alertAdmins, sendTelegram, sendTelegramPhoto, telegramChannelCheck, telegramConfigured } from "./telegram";
 
 /**
  * Posts AI Tips to a Telegram channel by itself, so the channel grows without anyone posting:
@@ -34,14 +34,14 @@ async function claim(key: string): Promise<boolean> {
 /** `force` (admin "Post now"): post today's tips even before 08:00; still only once a day. Returns what was posted, or why not. */
 export async function postTipsToTelegram(now = Date.now(), force = false): Promise<string[]> {
   const chat = process.env.TELEGRAM_TIPS_CHAT?.trim();
-  const proChat = await proChatId();
-  if ((!chat && !proChat) || !telegramConfigured() || (await aiOff("tips")) || (await gameOff("telegram"))) return [];
+  const proChats = await proChatTargets();
+  if ((!chat && !proChats.length) || !telegramConfigured() || (await aiOff("tips")) || (await gameOff("telegram"))) return [];
   const done: string[] = [];
   const link = `${site.url}/tips`;
   const day = tipsDay(now);
 
   // Pro channel: all of today's tips and the Pro accumulator.
-  if (proChat && (force || lagosHour(now) >= 8)) {
+  if (proChats.length && (force || lagosHour(now) >= 8)) {
     const all = (await tipsFor(day, true)).filter((t) => t.result === "pending");
     const key = `tgPro${day.replace(/-/g, "")}`;
     if (all.length >= 3 && (await claim(key))) {
@@ -53,10 +53,14 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
         ...(acca ? ["", `🎯 <b>Pro accumulator</b> (all four win together about ${Math.round(acca.chance * 100)}% of the time${acca.odds ? `, odds about ${formatOdds(acca.odds)}` : ""}):`, ...acca.legs.map((t) => `   ${esc(t.match)}: ${esc(t.label)}`)] : []),
         "", "💎 = Pro-only tip", `Reasons and results: ${link}#pro`, "18+ · predictions, not guarantees. Please don't share this channel.",
       ].join("\n");
-      if (await sendTelegram(proChat, text.slice(0, 4000))) done.push("pro tips");
-      else {
+      let sent: string | null = null;
+      for (const id of proChats) if (await sendTelegram(id, text.slice(0, 3900))) { sent = id; break; }
+      if (sent) {
+        done.push("pro tips");
+        if (sent !== proChats[0]) alertAdmins("AI Tips Pro: TELEGRAM_PRO_CHAT is wrong", `Telegram refused ${proChats[0]} (TELEGRAM_PRO_CHAT in Vercel), so today's Pro tips went to the channel connected with /pro instead. Remove or fix TELEGRAM_PRO_CHAT in Vercel.`);
+      } else {
         await remove("settings", key).catch(() => {});
-        done.push("Telegram refused the Pro post (check TELEGRAM_PRO_CHAT and the bot's admin rights there)");
+        done.push(`Telegram refused the Pro post to ${proChats.join(" and ")} (check TELEGRAM_PRO_CHAT and the bot's admin rights there)`);
       }
     }
   }

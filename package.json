@@ -27,6 +27,7 @@
     "check:ratings": "node scripts/ratings-check.ts",
     "check:login": "node scripts/login-check.ts",
     "check:paybeta": "node scripts/paybeta-check.ts",
+    "check:protips": "node scripts/protips-check.ts",
     "recover-account": "node scripts/recover-admin.ts",
     "db:migrate-engine": "node scripts/migrate-engine.ts",
     "db:sync-xg": "node scripts/sync-xg.ts",

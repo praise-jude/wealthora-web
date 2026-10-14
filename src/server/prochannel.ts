@@ -28,6 +28,12 @@ export async function proChatId(): Promise<string | null> {
   return process.env.TELEGRAM_PRO_CHAT?.trim() || (await read("proChatId").catch(() => null));
 }
 
+/** Where to try the Pro post, in order: TELEGRAM_PRO_CHAT, then the channel connected with /pro (so a stale Vercel id never blocks it). */
+export async function proChatTargets(): Promise<string[]> {
+  const ids = [process.env.TELEGRAM_PRO_CHAT?.trim(), await read("proChatId").catch(() => null)].filter((x): x is string => Boolean(x));
+  return [...new Set(ids)];
+}
+
 export async function proChannelState() {
   const [id, title, link] = await Promise.all([proChatId(), read("proChatTitle"), read("proTelegramLink")]);
   return { chatId: id, title, link, fromEnv: Boolean(process.env.TELEGRAM_PRO_CHAT?.trim()) };
