@@ -27,8 +27,10 @@ export async function payBillAction(input: { service: string; target: string; am
   if (closed) return { ok: false, error: "Airtime and bills are closed for now." };
   if (!okService(String(input?.service ?? ""))) return { ok: false, error: "Pick a network or provider." };
   const amount = Math.round(Number(String(input.amount ?? "").replace(/[,\s₦]/g, "")) * 100) || 0;
-  const r = await payBill(user.id, { service: input.service, target: String(input.target ?? ""), amount, variation: input.variation ?? null, meterType: input.meterType, phone: input.phone ?? user.phone }, cfg.withdrawTurnoverPct);
-  if (r.ok) await audit({ actor: user, action: `paid ${input.service} for ${String(input.target).slice(0, 20)} (${r.status})`, ip: await clientIp() }).catch(() => {});
+  // The owner (super admin) can test bills without playing deposits through; every other account keeps the rule.
+  const owner = user.role === "super_admin";
+  const r = await payBill(user.id, { service: input.service, target: String(input.target ?? ""), amount, variation: input.variation ?? null, meterType: input.meterType, phone: input.phone ?? user.phone }, owner ? 0 : cfg.withdrawTurnoverPct);
+  if (r.ok) await audit({ actor: user, action: `paid ${input.service} for ${String(input.target).slice(0, 20)} (${r.status})${owner ? " [owner: play-through rule skipped]" : ""}`, ip: await clientIp() }).catch(() => {});
   revalidatePath("/dashboard/bills");
   return r;
 }
