@@ -11,7 +11,7 @@
  */
 export const whatsappCloudConfigured = () => Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_ID);
 
-/** "+234 803 630 5562", "08036305562" or "2348053774667" → "2348053774667"; null when it isn't a phone number. */
+/** "+234 805 377 4667", "08053774667" or "2348053774667" → "2348053774667"; null when it isn't a phone number. */
 export function waNumber(raw: string): string | null {
   const d = raw.replace(/[^\d]/g, "");
   if (/^0[789][01]\d{8}$/.test(d)) return `234${d.slice(1)}`;
