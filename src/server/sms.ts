@@ -8,9 +8,11 @@ import "server-only";
  *   TERMII_BASE_URL    the base URL Termii shows on your dashboard (defaults to https://v3.api.termii.com)
  *   TERMII_CHANNEL     generic (default), dnd (delivers to do-not-disturb numbers) or whatsapp
  *   TERMII_WHATSAPP_ID your Termii WhatsApp device/sender ID: switches on WhatsApp alerts as a separate channel from SMS
+ * Without an approved sender ID, texts still go out through Termii's Number API (from Termii's own numbers, no sender name):
+ * used when TERMII_SENDER_ID is empty, and automatically whenever Termii refuses the sender ID (e.g. still awaiting approval).
  * Best-effort: a failed message never affects the action that caused it.
  */
-export const smsConfigured = () => Boolean(process.env.TERMII_API_KEY && process.env.TERMII_SENDER_ID);
+export const smsConfigured = () => Boolean(process.env.TERMII_API_KEY);
 export const whatsappConfigured = () => Boolean(process.env.TERMII_API_KEY && process.env.TERMII_WHATSAPP_ID);
 
 /** A WhatsApp alert through Termii's WhatsApp channel (needs TERMII_WHATSAPP_ID). */
@@ -25,9 +27,46 @@ export async function sendSms(phone: string, text: string): Promise<boolean> {
 
 /** Same as sendSms, but also returns what the provider said, for the test button in Admin → System Health. */
 export async function sendSmsDetailed(phone: string, text: string, via?: { channel: string; from: string }, maxChars = 300): Promise<{ ok: boolean; detail: string }> {
-  if (!via && !smsConfigured()) return { ok: false, detail: "SMS isn't set up: the API key or the sender name is missing." };
+  if (!via && !smsConfigured()) return { ok: false, detail: "SMS isn't set up: TERMII_API_KEY is missing." };
   const to = phone.replace(/[^0-9]/g, "");
   if (to.length < 8) return { ok: false, detail: "That phone number isn't valid." };
+  if (!via && !process.env.TERMII_SENDER_ID?.trim()) return sendByNumber(to, text.slice(0, maxChars));
+  const first = await sendWithSender(to, text, via, maxChars);
+  // Sender ID not approved (or not registered) yet: send it from a Termii number instead, so the message still arrives.
+  if (!first.ok && !via && /sender/i.test(first.detail)) {
+    const second = await sendByNumber(to, text.slice(0, maxChars));
+    return second.ok ? { ok: true, detail: `Sent from a Termii number (sender ID not approved yet). ${second.detail}` } : { ok: false, detail: `${first.detail} · Number API: ${second.detail}` };
+  }
+  return first;
+}
+
+/** Termii's Number API: no sender ID needed (the text comes from one of Termii's numbers). */
+async function sendByNumber(to: string, sms: string): Promise<{ ok: boolean; detail: string }> {
+  const base = (process.env.TERMII_BASE_URL || "https://v3.api.termii.com").replace(/\/$/, "");
+  try {
+    const res = await fetch(`${base}/api/sms/number/send`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ api_key: process.env.TERMII_API_KEY, to, sms }),
+      signal: AbortSignal.timeout(8_000),
+    });
+    const body = (await res.text().catch(() => "")).slice(0, 300);
+    let said = body;
+    try {
+      const j = JSON.parse(body) as { message?: unknown };
+      if (typeof j.message === "string") said = j.message;
+    } catch {
+      // not JSON
+    }
+    if (!res.ok) console.error("[sms] Termii Number API refused:", res.status, said);
+    return { ok: res.ok, detail: res.ok ? said || "Accepted." : `Termii refused it (${res.status}): ${said || "no reason given"}` };
+  } catch (e) {
+    console.error("[sms] number send failed:", e instanceof Error ? e.message : e);
+    return { ok: false, detail: "Couldn't reach Termii. Try again." };
+  }
+}
+
+async function sendWithSender(to: string, text: string, via: { channel: string; from: string } | undefined, maxChars: number): Promise<{ ok: boolean; detail: string }> {
   const base = (process.env.TERMII_BASE_URL || "https://v3.api.termii.com").replace(/\/$/, "");
   const channel = via?.channel ?? (["generic", "dnd", "whatsapp"].includes(process.env.TERMII_CHANNEL ?? "") ? process.env.TERMII_CHANNEL : "generic");
   try {

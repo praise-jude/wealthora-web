@@ -55,7 +55,7 @@ export default async function SystemHealthPage() {
       />
       <EmailTestCard ready={mailConfigured()} from={(process.env.MAIL_FROM || process.env.SMTP_USER || "").replace(/^.*<|>$/g, "")} canSend={can(admin.role, "settings.manage")} defaultTo={admin.email} />
       <WhatsAppTestCard ready={whatsappCloudConfigured()} template={process.env.WHATSAPP_ALERT_TEMPLATE?.trim() ?? ""} numbers={adminWhatsappNumbers((await getSettings()).adminWhatsapp)} canSend={can(admin.role, "settings.manage")} />
-      <SmsTestCard ready={smsConfigured()} sender={process.env.TERMII_SENDER_ID ?? ""} canSend={can(admin.role, "settings.manage")} defaultPhone={admin.phone ?? ""} />
+      <SmsTestCard ready={smsConfigured()} sender={process.env.TERMII_SENDER_ID || "Termii number"} canSend={can(admin.role, "settings.manage")} defaultPhone={admin.phone ?? ""} />
     </Card>
   );
 }
