@@ -32,7 +32,7 @@ import { ReviewForm } from "@/components/Reviews";
 import { TelegramJoin } from "@/components/TelegramJoin";
 import { StartTour } from "@/components/dashboard/StartTour";
 import { myReview } from "@/server/proof";
-import { billsEnabled } from "@/server/bills";
+import { billServices, billsEnabled } from "@/server/bills";
 import { aiOff, gameOff } from "@/server/gamecontrols";
 
 const txIcons: Record<TxKind, ReactNode> = {
@@ -96,7 +96,7 @@ export default async function DashboardPage() {
           ))}
         </section>
       )}
-      {!(await gameOff("bills")) && <BillsPromo live={billsEnabled()} signedIn compact />}
+      {!(await gameOff("bills")) && <BillsPromo live={billsEnabled()} pins={billServices().education.length > 0} signedIn compact />}
       <TelegramJoin compact />
       <RoyalInventraAd compact />
       <section aria-label="Rate Wealthora" className="flex flex-col gap-2 rounded-lg border border-line bg-card p-4">

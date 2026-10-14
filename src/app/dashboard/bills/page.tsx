@@ -6,7 +6,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { requireUser } from "@/server/auth";
 import { realBalance } from "@/server/betting";
-import { billsEnabled, myBills, SERVICES, sweepBills } from "@/server/bills";
+import { billServices, billsEnabled, myBills, sweepBills } from "@/server/bills";
 import { gameOff } from "@/server/gamecontrols";
 
 export const metadata: Metadata = { title: "Airtime & Bills" };
@@ -31,7 +31,7 @@ export default async function BillsPage() {
         <Card className="p-5 text-sm text-muted">Airtime and bills are coming soon. Check back shortly.</Card>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
-          <BillsForm services={SERVICES} balance={balance} phone={user.phone ?? ""} />
+          <BillsForm services={billServices()} balance={balance} phone={user.phone ?? ""} />
           <Card className="flex flex-col gap-3 self-start p-5">
             <CardTitle>Recent payments</CardTitle>
             {bills.length === 0 ? (

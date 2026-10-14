@@ -63,8 +63,8 @@ export function BillsForm({ services, balance, phone }: { services: Record<Kind,
 
   return (
     <div className="flex flex-col gap-4 rounded-2xl border border-line bg-card p-5">
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-5" role="tablist" aria-label="What to pay for">
-        {TABS.map((t) => (
+      <div className={cn("grid gap-2", services.education?.length ? "grid-cols-3 sm:grid-cols-5" : "grid-cols-2 sm:grid-cols-4")} role="tablist" aria-label="What to pay for">
+        {TABS.filter((t) => services[t.k]?.length).map((t) => (
           <button key={t.k} type="button" role="tab" aria-selected={kind === t.k} onClick={() => pickKind(t.k)} className={cn("flex flex-col items-center gap-1 rounded-lg py-2 text-xs font-bold", kind === t.k ? "bg-orange text-white" : "bg-field hover:bg-orange-tint")}>
             <span className="text-lg" aria-hidden>
               {t.icon}

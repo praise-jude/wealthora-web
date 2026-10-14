@@ -4,7 +4,7 @@ import { FaBolt, FaGraduationCap, FaMobileScreen, FaShieldHalved, FaTv, FaWifi }
 const ITEMS = [
   { icon: <FaMobileScreen />, name: "Airtime", line: "MTN · Glo · Airtel · 9mobile" },
   { icon: <FaWifi />, name: "Data", line: "All networks, every bundle" },
-  { icon: <FaBolt />, name: "Electricity", line: "AEDC · IKEDC · EKEDC · IBEDC · PHED +7 more" },
+  { icon: <FaBolt />, name: "Electricity", line: "AEDC · IKEDC · EKEDC · IBEDC · PHED and more" },
   { icon: <FaTv />, name: "TV", line: "DStv · GOtv · StarTimes" },
   { icon: <FaGraduationCap />, name: "WAEC & JAMB", line: "Result checker · Registration · UTME PINs" },
 ];
@@ -13,7 +13,9 @@ const ITEMS = [
  * Advert for Airtime & Bills. `live` = VTpass keys are set (otherwise it says "coming soon" and only collects sign-ups).
  * `signedIn` sends members straight to the page; visitors go to sign-up first. `compact` = a slimmer card for the dashboard.
  */
-export function BillsPromo({ live, signedIn, compact }: { live: boolean; signedIn: boolean; compact?: boolean }) {
+export function BillsPromo({ live, signedIn, compact, pins = true }: { live: boolean; signedIn: boolean; compact?: boolean; pins?: boolean }) {
+  // `pins` = WAEC/JAMB PINs are on sale (VTpass only).
+  const items = pins ? ITEMS : ITEMS.filter((it) => it.name !== "WAEC & JAMB");
   const href = signedIn ? "/dashboard/bills" : "/sign-up";
   const cta = live ? (signedIn ? "Pay a bill now" : "Create free account to pay") : signedIn ? "See what's coming" : "Create free account";
   return (
@@ -26,16 +28,16 @@ export function BillsPromo({ live, signedIn, compact }: { live: boolean; signedI
         </div>
         <div className="flex flex-col gap-2">
           <h2 id="bills-ad" className={`m-0 font-extrabold leading-tight ${compact ? "text-xl" : "text-[clamp(24px,3.4vw,38px)]"}`}>
-            Airtime, light, TV and WAEC PINs: pay all your bills in one place
+            {pins ? "Airtime, light, TV and WAEC PINs: pay all your bills in one place" : "Airtime, data, light and TV: pay all your bills in one place"}
           </h2>
           <p className="m-0 max-w-[720px] text-sm leading-relaxed text-white/85 sm:text-base">
-            Top up any network, buy your AEDC or IKEDC prepaid token, renew DStv or GOtv, or get your WAEC result checker and JAMB PIN in seconds, straight from your
+            Top up any network, buy your AEDC or IKEDC prepaid token, renew DStv or GOtv{pins ? ", or get your WAEC result checker and JAMB PIN" : ""} in seconds, straight from your
             Wealthora wallet. If a payment fails, your money comes straight back.
           </p>
         </div>
-        <ul className={`m-0 grid list-none gap-2 p-0 ${compact ? "grid-cols-2 sm:grid-cols-5" : "grid-cols-2 md:grid-cols-5"}`}>
-          {ITEMS.map((it) => (
-            <li key={it.name} className="flex min-w-0 flex-col gap-1 rounded-xl bg-white/10 p-3 ring-1 ring-white/15 backdrop-blur-sm last:col-span-2 md:last:col-span-1">
+        <ul className={`m-0 grid list-none gap-2 p-0 ${compact ? (pins ? "grid-cols-2 sm:grid-cols-5" : "grid-cols-2 sm:grid-cols-4") : pins ? "grid-cols-2 md:grid-cols-5" : "grid-cols-2 md:grid-cols-4"}`}>
+          {items.map((it) => (
+            <li key={it.name} className={`flex min-w-0 flex-col gap-1 rounded-xl bg-white/10 p-3 ring-1 ring-white/15 backdrop-blur-sm ${pins ? "last:col-span-2 md:last:col-span-1" : ""}`}>
               <span className="flex items-center gap-2 font-extrabold">
                 <span aria-hidden className="text-yellow-300">
                   {it.icon}

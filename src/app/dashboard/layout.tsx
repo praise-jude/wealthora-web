@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FaRegBell } from "react-icons/fa6";
+import { FaBolt, FaRegBell } from "react-icons/fa6";
 import { DashboardMobileNav, DashboardSidebar } from "@/components/dashboard/DashboardNav";
 import { LivePulse } from "@/components/LivePulse";
 import { PairingPrompt } from "@/components/dashboard/PairingPrompt";
@@ -53,6 +53,20 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
             <div className="hidden sm:block">
               <LanguageSwitch current={lang} label={t.nav.language} />
             </div>
+            {!hidden.includes("bills") && (
+              <Link
+                prefetch={false}
+                href="/dashboard/bills"
+                aria-label="Pay bills: airtime, data, TV and electricity"
+                className="inline-flex h-10 items-center gap-1.5 rounded-full bg-yellow-300 px-3.5 text-sm font-extrabold text-black no-underline hover:bg-yellow-200"
+              >
+                <FaBolt aria-hidden />
+                <span>
+                  <span className="sm:hidden">Bills</span>
+                  <span className="hidden sm:inline">Pay Bills</span>
+                </span>
+              </Link>
+            )}
             <Link
               prefetch={false}
               href="/dashboard/notifications"

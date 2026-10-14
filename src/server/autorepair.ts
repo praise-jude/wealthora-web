@@ -22,7 +22,8 @@ import { settleBoxing } from "./vboxing.ts";
 import { settleAyo } from "./vayo.ts";
 import { finishSpecials } from "./specials.ts";
 import { sweepDuels } from "./duels.ts";
-import { sweepBills, vtpassHealth } from "./bills.ts";
+import { billsProvider, sweepBills, vtpassHealth } from "./bills.ts";
+import { paybetaBalance, paybetaEnabled, paybetaIsTest } from "./paybeta.ts";
 import { aiOff, gameOff } from "./gamecontrols.ts";
 import { tipsDay } from "./aitips.ts";
 import { settleFantasy } from "./fantasy.ts";
@@ -220,8 +221,18 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
     return { state: "ok", detail: `${total.toLocaleString("en-US")} past results across ${c.leagues.filter((l) => l.matches).length} leagues.${stale.length ? ` Not updated in 3 weeks (break or off-season?): ${stale.map((l) => l.name).join(", ")}.` : ""}` };
   });
   // 9. The newer features: anything a person needs to act on.
-  await step("Airtime and bills (VTpass)", async () => {
+  await step("Airtime and bills", async () => {
     if (await gameOff("bills")) return { state: "ok", detail: "Switched off in Game controls." };
+    if (billsProvider() === "paybeta") {
+      const b = await paybetaBalance();
+      const stuck = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("bill_payments")} WHERE status = 'pending' AND created_at < $1`, [new Date(now - 3_600_000).toISOString()]);
+      if (!b.ok) return { state: "warn", detail: `Paybeta didn't answer (${b.error.slice(0, 80)}). Members' payments will fail and be refunded: check PAYBETA_API_KEY in Vercel, or switch "Airtime and bills" off.` };
+      const parts: string[] = [];
+      if (b.balanceKobo < 10_000 * 100) parts.push(`Paybeta wallet is low: ₦${(b.balanceKobo / 100).toLocaleString("en-US")}. Fund it at console.paybeta.ng or payments will fail.`);
+      if (n(stuck)) parts.push(`${n(stuck)} payment${n(stuck) === 1 ? " has" : "s have"} waited over an hour for Paybeta. They finish or refund by themselves; check them on console.paybeta.ng if they stay.`);
+      return parts.length ? { state: "warn", detail: parts.join(" ") } : { state: "ok", detail: `Paybeta connected${paybetaIsTest() ? " (sandbox)" : ""} · wallet ₦${(b.balanceKobo / 100).toLocaleString("en-US")}.` };
+    }
+    if (paybetaEnabled() && paybetaIsTest() && !billsProvider()) return { state: "warn", detail: "Only a Paybeta sandbox key (PB_TEST_) is set, so Airtime & Bills stays off on the live site. Put the live key (pb_live_…) in PAYBETA_API_KEY in Vercel." };
     const h = await vtpassHealth();
     if (!h) return { state: "ok", detail: "Not in use (VTpass keys not set)." };
     const stuck = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("bill_payments")} WHERE status = 'pending' AND created_at < $1`, [new Date(now - 3_600_000).toISOString()]);

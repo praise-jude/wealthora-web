@@ -16,7 +16,7 @@ import { PredictPromo } from "@/components/landing/PredictPromo";
 import { currentRound } from "@/server/predict";
 import { getCurrentUser } from "@/server/auth";
 import { getSettings } from "@/server/settings";
-import { billsEnabled } from "@/server/bills";
+import { billServices, billsEnabled } from "@/server/bills";
 import { aiOff, gameOff } from "@/server/gamecontrols";
 
 export const dynamic = "force-dynamic";
@@ -263,7 +263,7 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
         )}
 
         {round?.editable && <PredictPromo round={round} signedIn={Boolean(viewer)} />}
-        {!(await gameOff("bills")) && <BillsPromo live={billsEnabled()} signedIn={false} compact />}
+        {!(await gameOff("bills")) && <BillsPromo live={billsEnabled()} pins={billServices().education.length > 0} signedIn={false} compact />}
 
         <div className="flex flex-col items-start gap-3 rounded-xl bg-[linear-gradient(135deg,#1e1b4b,#7c2d12)] p-6 text-white">
           <strong className="text-xl">Get the tips first</strong>

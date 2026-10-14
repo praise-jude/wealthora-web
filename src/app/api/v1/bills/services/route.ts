@@ -1,4 +1,4 @@
-import { billsEnabled, SERVICES } from "@/server/bills";
+import { billServices, billsEnabled } from "@/server/bills";
 import { guard, json, preflight } from "../../_lib/http";
 
 export const dynamic = "force-dynamic";
@@ -9,5 +9,5 @@ export async function GET(request: Request) {
   const g = await guard(request, "bills");
   if (!g.ok) return g.res;
   if (!billsEnabled()) return json({ error: "Bill payments are not available right now." }, 503);
-  return json({ services: SERVICES, limits: { perPayment: g.auth.account.billsMax / 100, perDay: g.auth.account.billsDaily / 100, currency: "NGN" } });
+  return json({ services: billServices(), limits: { perPayment: g.auth.account.billsMax / 100, perDay: g.auth.account.billsDaily / 100, currency: "NGN" } });
 }

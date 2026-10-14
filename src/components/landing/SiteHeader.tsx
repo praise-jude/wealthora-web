@@ -1,14 +1,14 @@
 import Link from "next/link";
-import { FaBars } from "react-icons/fa6";
+import { FaBars, FaBolt } from "react-icons/fa6";
 import { LanguageSwitch } from "@/components/landing/LanguageSwitch";
 import { MenuCloser } from "@/components/landing/MenuCloser";
 import { ButtonLink } from "@/components/ui/Button";
 import { Logo } from "@/components/ui/Logo";
 import { getDict } from "@/server/lang";
-import { aiOff } from "@/server/gamecontrols";
+import { aiOff, gameOff } from "@/server/gamecontrols";
 
 export async function SiteHeader() {
-  const [{ lang, t }, tipsOff] = await Promise.all([getDict(), aiOff("tips").catch(() => false)]);
+  const [{ lang, t }, tipsOff, billsOff] = await Promise.all([getDict(), aiOff("tips").catch(() => false), gameOff("bills").catch(() => false)]);
   // On wide screens the "main" links also show in the bar; every link is always in the ☰ menu.
   const links = [
     { href: "/#how", label: t.nav.how, main: true },
@@ -40,6 +40,18 @@ export async function SiteHeader() {
           <div className="hidden sm:block">
             <LanguageSwitch current={lang} label={t.nav.language} />
           </div>
+          {/* Pay Bills: its own button (airtime, data, TV, electricity); visitors are asked to sign in first. */}
+          {!billsOff && (
+            <Link
+              href="/dashboard/bills"
+              prefetch={false}
+              aria-label="Pay bills: airtime, data, TV and electricity"
+              className="inline-flex h-9 flex-none items-center gap-1.5 whitespace-nowrap rounded-lg bg-yellow-300 px-2.5 text-[13px] font-extrabold text-black no-underline hover:bg-yellow-200 sm:px-3"
+            >
+              <FaBolt aria-hidden />
+              <span className="hidden min-[400px]:inline">Pay Bills</span>
+            </Link>
+          )}
           {/* On phones Sign in sits in the menu, so the header fits. */}
           <span className="hidden sm:contents">
             <ButtonLink href="/sign-in" size="sm" shape="lg" variant="outline-dark" className="border">

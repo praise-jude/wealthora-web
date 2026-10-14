@@ -1,3 +1,4 @@
+import { refreshBill } from "@/server/bills";
 import { validWebhookSignature } from "@/server/paybeta";
 
 export const dynamic = "force-dynamic";
@@ -7,9 +8,8 @@ export const dynamic = "force-dynamic";
  *   https://<your-site>/api/webhooks/paybeta
  *
  * Paybeta signs each callback: the `Signature` header is HMAC-SHA256 of the transaction reference (data.reference), keyed
- * with our secret key. We verify that first and reject anything unsigned — we never trust the body. Paybeta sends
- * transaction.successful / transaction.pending / transaction.failed; we log the outcome here and can settle our own
- * paybeta_payments row against it (the purchase call and transactionStatus() remain the source of truth for crediting).
+ * with our secret key. We verify that first and reject anything unsigned. Even a signed body is only a nudge: the payment is
+ * finished (delivered, or refunded to the member) from Paybeta's own transaction query (refreshBill), never from the body.
  */
 export async function POST(request: Request) {
   const raw = await request.text();
@@ -26,9 +26,8 @@ export async function POST(request: Request) {
   // Authenticity before anything else: recompute HMAC-SHA256(reference) and compare in constant time.
   if (!validWebhookSignature(reference, request.headers.get("Signature"))) return new Response("invalid signature", { status: 401 });
 
-  // The wallet debit / delivery for a Paybeta purchase is decided by our own purchase call and transactionStatus()
-  // re-check (see paybeta.ts); this callback is confirmation. Record it for the audit trail.
-  console.log(`[paybeta webhook] ${event.eventType ?? "event"} ${event.type ?? ""} ref=${reference} status=${event.data?.status ?? ""} txn=${event.data?.transactionId ?? ""}`);
+  const done = await refreshBill(reference.slice(0, 64)).catch(() => false);
+  console.log(`[paybeta webhook] ${event.eventType ?? "event"} ${event.type ?? ""} ref=${reference} status=${event.data?.status ?? ""} finished=${done}`);
   return Response.json({ status: "success" });
 }
 

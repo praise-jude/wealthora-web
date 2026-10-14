@@ -70,7 +70,8 @@ export function readPb(r: Record<string, unknown>, reference: string): PbResult 
     : String(d.paymentStatus ?? "").toLowerCase() === "failed" ? "failed"
     : String(d.paymentStatus ?? "").toLowerCase() === "pending" ? "pending"
     : "unknown";
-  const token = (d.token ?? d.voucher ?? d.pin ?? null) as string | null;
+  const rawToken = (d.token ?? d.voucher ?? d.pin ?? null) as string | null;
+  const token = rawToken && String(rawToken) !== "0" && d.unit ? `${rawToken} (${/[a-z]/i.test(String(d.unit)) ? String(d.unit) : `${String(d.unit)} units`})` : rawToken;
   return {
     status: state,
     message: String(r.message ?? "").slice(0, 200),
@@ -82,6 +83,54 @@ export function readPb(r: Record<string, unknown>, reference: string): PbResult 
     token: token && token !== "0" ? String(token).slice(0, 200) : null,
     raw: r,
   };
+}
+
+async function pbGet(path: string): Promise<Record<string, unknown>> {
+  const res = await fetch(paybetaUrl() + path, {
+    method: "GET",
+    headers: { Accept: "application/json", "Content-Type": "application/json", "P-API-KEY": KEY() },
+    cache: "no-store",
+    signal: AbortSignal.timeout(30_000),
+  });
+  return ((await res.json().catch(() => ({}))) as Record<string, unknown>) ?? {};
+}
+
+/** A data bundle or TV package: code, name and price in naira. */
+export type PbPackage = { code: string; name: string; price: number };
+const packages = (r: Record<string, unknown>): PbPackage[] => {
+  const list = ((r.data ?? {}) as { packages?: { code?: unknown; description?: unknown; price?: unknown }[] }).packages ?? [];
+  return list
+    .map((x) => ({ code: String(x.code ?? ""), name: String(x.description ?? "").slice(0, 120), price: Number(String(x.price ?? "").replace(/,/g, "")) }))
+    .filter((x) => x.code && x.name && Number.isFinite(x.price) && x.price > 0);
+};
+/** Data bundles for a network (service e.g. mtn_data). GET /v2/data-bundle/list?service=… */
+export const dataBundles = (service: string) => pbGet(`/v2/data-bundle/list?service=${encodeURIComponent(service)}`).then(packages);
+/** TV packages for dstv / gotv / startimes. POST /v2/cable/bouquet */
+export const cableBouquets = (service: string) => pb("/v2/cable/bouquet", { service }).then(packages);
+
+/** Check a meter before paying: the customer's name and address (both needed to pay) and the smallest amount the DisCo takes. */
+export async function validateMeter(service: string, meterNumber: string, meterType: "prepaid" | "postpaid"): Promise<{ ok: true; name: string; address: string; min: number | null } | { ok: false; error: string }> {
+  const r = await pb("/v2/electricity/validate", { service, meterNumber, meterType });
+  const d = (r.data ?? {}) as { customerName?: unknown; customerAddress?: unknown; minimumAmount?: unknown; minimuVendAmount?: unknown };
+  if (String(r.status ?? "").toLowerCase() !== "successful" || !d.customerName) return { ok: false, error: String(r.message ?? "") || "That meter number wasn't found." };
+  const min = Number(String(d.minimumAmount ?? d.minimuVendAmount ?? "").replace(/,/g, ""));
+  return { ok: true, name: String(d.customerName).slice(0, 100), address: String(d.customerAddress ?? "").slice(0, 200), min: Number.isFinite(min) && min > 0 ? min : null };
+}
+/** Check a DStv/GOtv/StarTimes smartcard: the customer's name (needed to pay). */
+export async function validateSmartcard(service: string, smartCardNumber: string): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
+  const r = await pb("/v2/cable/validate", { service, smartCardNumber });
+  const d = (r.data ?? {}) as { customerName?: unknown };
+  if (String(r.status ?? "").toLowerCase() !== "successful" || !d.customerName) return { ok: false, error: String(r.message ?? "") || "That smartcard number wasn't found." };
+  return { ok: true, name: String(d.customerName).slice(0, 100) };
+}
+
+/** Buy electricity (prepaid token or postpaid bill). Name and address come from validateMeter. */
+export function buyElectricity(p: { service: string; meterNumber: string; meterType: "prepaid" | "postpaid"; amountNaira: number; customerName: string; customerAddress: string; reference: string }): Promise<PbResult> {
+  return pb("/v2/electricity/purchase", { service: p.service, meterNumber: p.meterNumber, meterType: p.meterType, amount: p.amountNaira, customerName: p.customerName, customerAddress: p.customerAddress || "-", reference: p.reference }).then((r) => readPb(r, p.reference));
+}
+/** Renew a TV subscription with a package code from cableBouquets. */
+export function buyCable(p: { service: string; smartCardNumber: string; packageCode: string; amountNaira: number; customerName: string; reference: string }): Promise<PbResult> {
+  return pb("/v2/cable/purchase", { service: p.service, smartCardNumber: p.smartCardNumber, amount: p.amountNaira, packageCode: p.packageCode, customerName: p.customerName, reference: p.reference }).then((r) => readPb(r, p.reference));
 }
 
 /** Buy airtime. service is a Paybeta VTU service id (mtn_vtu, glo_vtu, airtel_vtu, 9mobile_vtu); amount is in naira. */
