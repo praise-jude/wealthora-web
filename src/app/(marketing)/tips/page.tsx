@@ -161,6 +161,16 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
             <span className="text-2xl font-extrabold tabular-nums sm:text-3xl text-danger">{record.lost}</span>
           </div>
         </div>
+        {record.money && (
+          <p className="m-0 -mt-3 text-sm text-body">
+            ₦1,000 on each of the last {record.money.bets} tips at the odds shown (average {record.money.avgOdds.toFixed(2)}) would be{" "}
+            <strong className={record.money.profit >= 0 ? "text-success" : "text-danger"}>
+              {record.money.profit >= 0 ? "+" : "−"}₦{Math.abs(record.money.profit).toLocaleString("en-US")} ({record.money.profit >= 0 ? "+" : "−"}
+              {Math.abs(record.money.roi * 100).toFixed(1)}%)
+            </strong>
+            . Wins and losses included.
+          </p>
+        )}
 
         {tips.length === 0 ? (
           <p className="m-0 rounded-xl border border-line bg-card p-6 text-body">Today&apos;s tips are being prepared. Check back soon, or see our latest results below.</p>

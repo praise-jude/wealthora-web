@@ -7,6 +7,11 @@
  * between 55% and 85% (so not a coin flip, and not something nobody would bother to tip). The best of the day are published.
  * The AI only writes the one-line reason, from the model's own numbers: it is told not to invent form, injuries or news.
  *
+ * Agreement filter: where our own team-strength model rates the match (prediction engine), an outcome is only tipped when the model
+ * agrees with the bookmakers (its chance at most AGREE_GAP below theirs), and outcomes the model rates above their price rank
+ * higher. Without the model the tip follows the bookmakers alone. The record shows the profit or loss of a level stake on every tip
+ * at the price shown, so whether this works is measured, not claimed.
+ *
  * Every tip is graded on the final score, and the record (hits and misses) is shown honestly. Tips are never "sure": the page
  * shows each tip's chance.
  *
@@ -27,6 +32,8 @@ import { engineTuning, modelGoals } from "./engine.ts";
 export const TIPS_PER_DAY = 10;
 export const PRO_TIPS_PER_DAY = 10;
 const MIN_CHANCE = 0.55, MAX_CHANCE = 0.85;
+/** The model may rate a tip at most this much below the bookmakers' chance (3 points), or the outcome isn't tipped. */
+const AGREE_GAP = 0.03;
 const CANDIDATES: [string, string][] = [
   ["1x2", "home"], ["1x2", "away"], ["dc", "1x"], ["dc", "x2"], ["ou25", "over"], ["ou25", "under"], ["ou15", "over"], ["ou35", "under"], ["btts", "yes"], ["btts", "no"],
 ];
@@ -62,9 +69,20 @@ export function tipOptions(prices: Record<string, number>, home: string, away: s
   const market = fitGoals({ home: h, draw: d, away: a }, ou);
   // With our own model for this match (prediction engine), chances come from the blend of the market and the model.
   const goals = model && weight > 0 ? { ...market, ...blendGoals(market, model, weight) } : market;
-  return CANDIDATES.map(([market, outcome]) => ({ market, outcome, chance: jointChance([{ market, outcome }], goals) }))
+  return CANDIDATES.map(([m, outcome]) => {
+    const marketChance = jointChance([{ market: m, outcome }], market);
+    const modelChance = model ? jointChance([{ market: m, outcome }], model) : null;
+    const odds = prices[`${m}:${outcome}`];
+    return { market: m, outcome, chance: jointChance([{ market: m, outcome }], goals), marketChance, modelChance, odds };
+  })
     .filter((c) => c.chance >= MIN_CHANCE && c.chance <= MAX_CHANCE)
-    .map((c) => ({ ...c, score: c.chance + (c.market === "1x2" ? 0.12 : c.market === "ou25" || c.market === "btts" ? 0.08 : 0) }))
+    // The model must not disagree: an outcome it rates well below the bookmakers is skipped.
+    .filter((c) => c.modelChance === null || c.modelChance >= c.marketChance - AGREE_GAP)
+    .map((c) => {
+      // Value: how far the model's chance beats the price (chance × odds above 1), capped so it nudges rather than decides.
+      const value = c.modelChance !== null && c.odds ? Math.max(0, Math.min(0.1, c.modelChance * (c.odds / 100) - 1)) : 0;
+      return { ...c, score: c.chance + value + (c.market === "1x2" ? 0.12 : c.market === "ou25" || c.market === "btts" ? 0.08 : 0) };
+    })
     .sort((x, y) => y.score - x.score)
     .map((c) => ({ market: c.market, outcome: c.outcome, chance: c.chance, safe: SAFE.has(c.market), label: pickLabel(c.market, c.outcome, home, away), odds: prices[`${c.market}:${c.outcome}`] ?? null, goals }));
 }
@@ -91,10 +109,11 @@ export async function ensureTips(now = Date.now()): Promise<number> {
       m[`${s.market}:${s.outcome}`] = s.odds;
       prices.set(s.fixture_id, m);
     }
-    // Our model's view, only when the evidence gives it weight (prediction engine tuner).
+    // Our model's view of each match: it blends into the chances only with the weight the evidence gives it (prediction engine
+    // tuner), but it always checks that it agrees with the tip (see tipOptions).
     const { weight } = await engineTuning().catch(() => ({ weight: 0 }));
     const models = new Map<string, { lh: number; la: number } | null>();
-    if (weight > 0) for (const f of fixtures) models.set(f.$id, await modelGoals(f.league, f.home, f.away).catch(() => null));
+    for (const f of fixtures) models.set(f.$id, await modelGoals(f.league, f.home, f.away).catch(() => null));
     // One tip per match (the feed can list a match twice), best matches first, and at most MAX_SAFE "safe" tips a day: a match whose
     // best tip is a safe one gets its best non-safe option instead once the day's safe tips are used up.
     type Pick = { f: Row<FixtureRow>; t: ReturnType<typeof tipOptions>[number] };
@@ -224,6 +243,10 @@ export async function tipsRecord(days = 30, now = Date.now()) {
   const since = tipsDay(now - days * 86_400_000);
   const rows = await listAll<TipRow>("ai_tips", [Q.gte("day", since), Q.notEqual("result", "pending"), Q.limit(5000)]);
   const won = rows.filter((r) => r.result === "won").length, lost = rows.filter((r) => r.result === "lost").length;
+  // Level stakes: ₦1,000 on every graded tip that had a price, at that price. profit in naira, roi as a share of the stakes.
+  const priced = rows.filter((r) => r.odds && (r.result === "won" || r.result === "lost"));
+  const profit = priced.reduce((t, r) => t + (r.result === "won" ? 1000 * (r.odds! / 100 - 1) : -1000), 0);
+  const money = priced.length ? { bets: priced.length, staked: priced.length * 1000, profit: Math.round(profit), roi: profit / (priced.length * 1000), avgOdds: priced.reduce((t, r) => t + r.odds! / 100, 0) / priced.length } : null;
   const { rows: recent } = await list<TipRow>("ai_tips", [Q.notEqual("result", "pending"), Q.notEqual("result", "void"), Q.desc("starts_at"), Q.limit(12)]);
-  return { won, lost, rate: won + lost ? Math.round((won / (won + lost)) * 100) : null, recent: recent.map(view) };
+  return { won, lost, rate: won + lost ? Math.round((won / (won + lost)) * 100) : null, recent: recent.map(view), money };
 }
