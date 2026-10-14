@@ -34,7 +34,7 @@ import {
   FaUserPlus,
   FaUserShield,
   FaUsers,
-  FaWallet, FaPeopleGroup, FaPiggyBank, FaRobot, FaFire, FaStar, FaHandshakeAngle, FaCoins, FaMobileScreen, FaShirt, FaWandMagicSparkles, FaRankingStar, FaCode, FaBullhorn, FaGem, FaRectangleAd, FaStore, FaShop } from "react-icons/fa6";
+  FaWallet, FaPeopleGroup, FaPiggyBank, FaRobot, FaFire, FaStar, FaHandshakeAngle, FaCoins, FaMobileScreen, FaShirt, FaWandMagicSparkles, FaRankingStar, FaCode, FaBullhorn, FaGem, FaRectangleAd, FaStore, FaShop, FaTicketSimple, FaBagShopping } from "react-icons/fa6";
 
 /** Navigation shared by sidebars, bottom nav, drawers and catch-all section pages. */
 
@@ -67,6 +67,8 @@ export const userNav: NavItem[] = [
   { slug: "bills", label: "Airtime & Bills", icon: <FaMobileScreen /> },
   { slug: "markets", label: "Markets & Alerts", icon: <FaChartLine /> },
   { slug: "reseller", label: "Reseller", icon: <FaShop /> },
+  { slug: "tickets", label: "Events & Tickets", icon: <FaTicketSimple /> },
+  { slug: "store", label: "Store", icon: <FaBagShopping /> },
   { slug: "rewards", label: "Rewards", icon: <FaGift /> },
   { slug: "coins", label: "Wealth Coins", icon: <FaCoins /> },
   { slug: "referrals", label: "Referrals", icon: <FaUserPlus /> },
@@ -116,6 +118,8 @@ export const adminNav: NavItem[] = [
   { slug: "read-and-earn", label: "Read & Earn", icon: <FaBookOpen /> },
   { slug: "content", label: "Content", icon: <FaNewspaper /> },
   { slug: "ads", label: "Adverts", icon: <FaRectangleAd /> },
+  { slug: "events", label: "Events", icon: <FaTicketSimple /> },
+  { slug: "store", label: "Store", icon: <FaBagShopping /> },
   { slug: "notifications", label: "Notifications", icon: <FaBell /> },
   { slug: "support", label: "Support", icon: <FaLifeRing />, badge: 8 },
   { slug: "ai-chats", label: "AI chats", icon: <FaRobot /> },

@@ -74,6 +74,8 @@ export const sectionPermission: Record<string, Permission> = {
   "read-and-earn": "rewards.manage",
   content: "content.manage",
   ads: "content.manage",
+  events: "content.manage",
+  store: "content.manage",
   notifications: "content.manage",
   support: "support.manage",
   fraud: "fraud.review",

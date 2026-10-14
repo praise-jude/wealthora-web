@@ -20,6 +20,7 @@ export async function SiteHeader() {
     { href: "/legal/responsible-gambling", label: t.nav.responsibly, main: false },
     { href: "/app", label: t.nav.app, main: false },
     { href: "/battle", label: t.nav.battle, main: false },
+    { href: "/events", label: "Events & tickets", main: false },
     { href: "/proof", label: t.nav.proof, main: false },
     { href: "/check", label: t.nav.check, main: true },
     { href: "/help", label: t.nav.help, main: true },

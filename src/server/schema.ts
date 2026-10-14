@@ -342,6 +342,13 @@ export const tables: Record<string, TableDef> = {
       s("token", 200), s("customer", 100), s("note", 200), d("created_at", true), d("updated_at", true), i("charged")],
     indexes: [k("user_id"), u("request_id"), k("status"), k("created_at")],
   },
+  // Event tickets (eventtickets.ts). types = JSON [{ key, name, price (kobo), qty, sold }]. status: on_sale, closed, cancelled.
+  events: { columns: [s("title", 120, true), s("venue", 120, true), s("city", 60, true), d("starts_at", true), t("description"), s("image", 320), s("status", 12, true), t("types"), d("created_at", true)], indexes: [k("status"), k("starts_at")] },
+  // One row per ticket. code = 8 characters shown at the door. status: valid, used, refunded.
+  event_tickets: { columns: [s("event_id", 40, true), s("user_id", 40, true), s("type_key", 20, true), s("type_name", 40, true), i("price", true), s("code", 8, true), s("status", 10, true), d("created_at", true), d("used_at")], indexes: [k("event_id"), k("user_id"), u("code")] },
+  // Wealthora Store (store.ts): products, and members' orders (status: pending, shipped, delivered, cancelled).
+  products: { columns: [s("name", 100, true), t("description"), i("price", true), i("stock", true), s("image", 320), b("active"), d("created_at", true)], indexes: [k("active")] },
+  orders: { columns: [s("user_id", 40, true), s("product_id", 40, true), s("name", 100, true), i("qty", true), i("total", true), s("address", 300, true), s("phone", 20, true), s("status", 10, true), s("note", 200), d("created_at", true), d("updated_at", true)], indexes: [k("user_id"), k("status"), k("created_at")] },
   // Tipster marketplace (tipmarket.ts): slips tipsters sell. legs = JSON list of selection ids; price in kobo; odds ×100.
   // status: open, won, lost, void.
   paid_tips: { columns: [s("tipster_id", 40, true), s("title", 80, true), s("note", 300), i("price", true), t("legs"), i("odds", true), d("starts_at", true), s("status", 10, true), i("sales"), d("created_at", true), d("settled_at")], indexes: [k("tipster_id"), k("status"), k("starts_at")] },
