@@ -24,7 +24,7 @@ export function BillsPromo({ live, signedIn, compact, pins = true }: { live: boo
         <span aria-hidden className="pointer-events-none absolute -right-10 -top-10 size-48 rounded-full bg-yellow-300/15 blur-2xl" />
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-full bg-yellow-300 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide text-black">{live ? "New" : "Coming soon"}</span>
-          <span className="text-xs font-semibold text-white/80">Wealthora Pay · no betting needed</span>
+          <span className="text-xs font-semibold text-white/80">Wealthora Pay</span>
         </div>
         <div className="flex flex-col gap-2">
           <h2 id="bills-ad" className={`m-0 font-extrabold leading-tight ${compact ? "text-xl" : "text-[clamp(24px,3.4vw,38px)]"}`}>
