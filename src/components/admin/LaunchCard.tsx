@@ -28,7 +28,7 @@ export function LaunchCard({ checks, bettingOn, canManage }: { checks: Check[]; 
             <span className="flex flex-col">
               <strong>
                 {c.name}
-                {!c.must && <span className="font-normal text-muted"> (optional)</span>}
+                {!c.must && !/: (On|Off)$/.test(c.name) && <span className="font-normal text-muted"> (optional)</span>}
               </strong>
               <span className="text-xs text-muted">{c.detail}</span>
             </span>

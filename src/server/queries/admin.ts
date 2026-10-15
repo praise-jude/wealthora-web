@@ -113,7 +113,8 @@ async function probeHealth(): Promise<AdminOverview["health"]> {
   return [
     { name: "API", value: "OK", state: "ok" },
     { name: "Database", value: dbState === "down" ? "Unreachable" : `${Math.max(1, Math.round(dbMs))}ms`, state: dbState === "ok" && dbMs > 1500 ? "degraded" : dbState },
-    provider("Paystack", "PAYSTACK_SECRET_KEY"),
+    // Card deposits are switched on once Paystack approves the business: until then "Off", not a fault.
+    configured("PAYSTACK_SECRET_KEY") ? provider("Paystack", "PAYSTACK_SECRET_KEY") : { name: "Paystack", value: "Off (awaiting approval)", state: "ok" as HealthState },
     await cryptoWalletsRow(),
     mailConfigured() ? { name: "Email", value: "OK", state: "ok" } : { name: "Email", value: "Not configured", state: "degraded" },
     // Optional extras: shown so you can see what is switched on, but they never count as a problem.

@@ -32,8 +32,10 @@ export async function launchChecklist(): Promise<Check[]> {
   ]);
   const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
   return [
-    { name: "Real-money betting", ok: cfg.realBetting, must: true, detail: cfg.realBetting ? "On." : "Off: tick Real-money betting in Admin → Settings (needs your licence confirmation)." },
-    { name: "Card / bank deposits (Paystack)", ok: env("PAYSTACK_SECRET_KEY"), must: true, detail: env("PAYSTACK_SECRET_KEY") ? "Paystack key set." : "Add PAYSTACK_SECRET_KEY in Vercel once Paystack approves the business, and set the webhook to /api/webhooks/paystack." },
+    // A switch the owner controls, not a fault: shown as On / Off (never red).
+    { name: cfg.realBetting ? "Real-money betting: On" : "Real-money betting: Off", ok: cfg.realBetting, must: false, detail: cfg.realBetting ? "Members can bet with real money." : "Switched off. Turn it on in Admin → Settings on launch day (needs your licence confirmation)." },
+    // Waiting on Paystack's approval, not a fault: shown as On / Off (bank transfer and crypto deposits work meanwhile).
+    { name: env("PAYSTACK_SECRET_KEY") ? "Card deposits (Paystack): On" : "Card deposits (Paystack): Off", ok: env("PAYSTACK_SECRET_KEY"), must: false, detail: env("PAYSTACK_SECRET_KEY") ? "Paystack key set." : "Waiting for Paystack's approval; bank-transfer and crypto deposits work meanwhile. Then add PAYSTACK_SECRET_KEY in Vercel and set the webhook to /api/webhooks/paystack." },
     { name: "Airtime & Bills (Paybeta live)", ok: billsProvider() === "paybeta" && !paybetaIsTest(), must: false, detail: billsProvider() === "paybeta" ? (paybetaIsTest() ? "Sandbox key only." : "Live key in use.") : paybetaEnabled() ? "Sandbox key: put the live key in PAYBETA_API_KEY." : "Not set up." },
     { name: "Identity checks (Dojah NIN/BVN)", ok: idCheckEnabled(), must: false, detail: idCheckEnabled() ? "Automatic NIN/BVN checks on." : "Add DOJAH_APP_ID and DOJAH_SECRET_KEY in Vercel for automatic KYC; until then every ID is checked by hand." },
     { name: "Site address", ok: site.url === "https://www.wealthorabet.com", must: true, detail: `Links point to ${site.url}.${site.url === "https://www.wealthorabet.com" ? "" : " Set NEXT_PUBLIC_SITE_URL=https://www.wealthorabet.com in Vercel."}` },
