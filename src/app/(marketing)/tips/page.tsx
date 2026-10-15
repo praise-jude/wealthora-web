@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FaCheck, FaGem, FaLock, FaTelegram, FaWandMagicSparkles, FaWhatsapp, FaXmark, FaXTwitter } from "react-icons/fa6";
+import { FaCheck, FaGem, FaTelegram, FaWandMagicSparkles, FaWhatsapp, FaXmark, FaXTwitter } from "react-icons/fa6";
 import { ButtonLink } from "@/components/ui/Button";
 import { formatOdds } from "@/lib/betting";
 import { site } from "@/lib/site";
@@ -9,6 +9,7 @@ import { matchPath, matchSlug } from "@/server/matchpages";
 import { ensureTips, gradeTips, proAcca, proTipCount, tipsDay, tipsFor, tipsRecord, type Tip } from "@/server/aitips";
 import { proUntil } from "@/server/tipspro";
 import { AdSlot } from "@/components/AdSlot";
+import { ProTipsCard } from "@/components/ProTipsCard";
 import { BillsPromo } from "@/components/BillsPromo";
 import { ShareStatus } from "@/components/landing/ShareStatus";
 import { TelegramJoin } from "@/components/TelegramJoin";
@@ -109,6 +110,9 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
   const allTips = pro ? await tipsFor(day, true) : tips;
   const proTips = allTips.filter((t) => t.pro);
   const lockedPro = pro ? 0 : await proTipCount(day).catch(() => 0);
+  // The locked preview shows only which matches have Pro tips (league and teams), never the picks.
+  const lockedList = !pro && lockedPro > 0 ? (await tipsFor(day, true).catch(() => [])).filter((t) => t.pro && t.result === "pending").map((t) => ({ league: t.league, match: t.match })) : [];
+  const proCfg = await getSettings();
   const bigAcca = pro ? proAcca(allTips) : null;
   const fx = allTips.length ? await getMany<{ home: string; away: string; stream_url: string | null; status: string }>("fixtures", allTips.map((t) => t.fixtureId)).catch(() => new Map()) : new Map();
   const videos = new Map<string, string>();
@@ -227,18 +231,14 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
               </div>
             )}
             {!pro && lockedPro > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange bg-orange-tint p-4">
-                <span className="flex items-start gap-3">
-                  <FaLock aria-hidden className="mt-1 shrink-0 text-xl text-orange" />
-                  <span className="flex flex-col">
-                    <strong className="text-lg">{lockedPro} more tips today with AI Tips Pro</strong>
-                    <span className="text-sm text-body">Double the tips, the Pro accumulator and our private Telegram channel. Same model, same honest record.</span>
-                  </span>
-                </span>
-                <a href={viewer ? "/dashboard/tips-pro" : "/sign-up?next=%2Fdashboard%2Ftips-pro"} className="inline-flex h-10 items-center gap-2 rounded-lg bg-orange px-4 text-sm font-bold text-white no-underline hover:bg-blue">
-                  <FaGem aria-hidden /> Get Pro
-                </a>
-              </div>
+              <ProTipsCard
+                count={lockedPro}
+                locked={lockedList}
+                weekPrice={proCfg.proWeekPrice}
+                monthPrice={proCfg.proMonthPrice}
+                record={record}
+                href={viewer ? "/dashboard/tips-pro" : "/sign-up?next=%2Fdashboard%2Ftips-pro"}
+              />
             )}
             <AdSlot slot="tips" />
             {rest.length > 0 && (

@@ -66,3 +66,54 @@ export async function tipsImage(kind: "status" | "card", ref?: string | null): P
     { ...size, headers: { "Cache-Control": "public, max-age=600" } },
   );
 }
+
+/**
+ * The AI Tips Pro teaser picture (1080×1920, for Status / Instagram / the free Telegram channel): how many Pro tips there are
+ * today and which matches they're on, locked; never the picks. Gold on black, with the honest 30-day record and the 18+ line.
+ */
+export async function proTeaserImage(ref?: string | null): Promise<ImageResponse> {
+  const GOLD = "#f5b50a";
+  const day = tipsDay();
+  const [all, record] = await Promise.all([tipsFor(day, true), tipsRecord(30)]);
+  const pro = all.filter((t) => t.pro && t.result === "pending");
+  const logo = `data:image/png;base64,${(await readFile(join(process.cwd(), "public/images/icon-192.png"))).toString("base64")}`;
+  const host = new URL(site.url).host.replace(/^www\./, "");
+  const date = new Date(`${day}T12:00:00+01:00`).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" });
+  return new ImageResponse(
+    (
+      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: "linear-gradient(160deg,#07080c 0%,#16110a 50%,#4a3204 100%)", color: "#fff", fontFamily: "sans-serif", padding: 72, gap: 34 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={logo} width={92} height={92} style={{ borderRadius: 18 }} alt="" />
+          <div style={{ display: "flex", fontSize: 46, fontWeight: 800, letterSpacing: 4 }}>
+            WEALTHORA <span style={{ color: GOLD, marginLeft: 12 }}>BET</span>
+          </div>
+        </div>
+        <div style={{ display: "flex", alignSelf: "flex-start", fontSize: 34, fontWeight: 800, color: "#000", background: GOLD, borderRadius: 999, padding: "10px 28px", letterSpacing: 6 }}>💎 AI TIPS PRO</div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <div style={{ display: "flex", fontSize: 92, fontWeight: 800, lineHeight: 1 }}>{pro.length ? `${pro.length} Pro tip${pro.length === 1 ? "" : "s"}` : "AI Tips Pro"}</div>
+          <div style={{ display: "flex", fontSize: 54, fontWeight: 800, color: GOLD }}>{pro.length ? `today, ${date}` : date}</div>
+          {record.rate !== null && <div style={{ display: "flex", fontSize: 32, color: "#d1d5db" }}>Last 30 days: {record.won} won · {record.lost} lost · {record.rate}%</div>}
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 20, flex: 1 }}>
+          {pro.slice(0, 5).map((t) => (
+            <div key={t.id} style={{ display: "flex", alignItems: "center", gap: 20, background: "rgba(255,255,255,0.06)", border: `2px solid rgba(245,181,10,0.35)`, borderRadius: 26, padding: "24px 30px" }}>
+              <div style={{ display: "flex", flexDirection: "column", flex: 1, gap: 6 }}>
+                <div style={{ display: "flex", fontSize: 26, color: "#9ca3af" }}>{cut(t.league, 34)}</div>
+                <div style={{ display: "flex", fontSize: 40, fontWeight: 800 }}>{cut(t.match, 30)}</div>
+              </div>
+              <div style={{ display: "flex", fontSize: 40, fontWeight: 800, color: "#000", background: GOLD, borderRadius: 999, padding: "10px 22px" }}>🔒 PRO</div>
+            </div>
+          ))}
+          {pro.length === 0 && <div style={{ display: "flex", fontSize: 40, color: "#d1d5db" }}>New Pro tips every morning from 08:00.</div>}
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10, alignItems: "center", background: `linear-gradient(90deg,#facc15,${GOLD})`, color: "#000", borderRadius: 30, padding: "30px 24px" }}>
+          <div style={{ display: "flex", fontSize: 50, fontWeight: 800 }}>Unlock at {host}/tips</div>
+          {ref && <div style={{ display: "flex", fontSize: 32, fontWeight: 700 }}>Join with my code: {ref}</div>}
+        </div>
+        <div style={{ display: "flex", justifyContent: "center", fontSize: 26, color: "#9ca3af" }}>18+ · Predictions, not guarantees · Bet responsibly</div>
+      </div>
+    ),
+    { width: 1080, height: 1920, headers: { "Cache-Control": "public, max-age=600" } },
+  );
+}
