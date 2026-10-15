@@ -4,7 +4,7 @@ export const site = {
   tagline: "Back your team. Clear odds, fast payouts.",
   description: "Bet on football and more with clear odds, a simple bet slip and fast results. 18+ only. Please bet responsibly.",
   url: (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, ""),
-  supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? "info.wealthora010@gmail.com",
+  supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? "support@wealthorabet.com",
   /** Optional, shown in the support banner, e.g. "24/5" or "Mon–Fri, 8am–8pm". Leave empty to hide. Only state hours you can honour. */
   supportHours: process.env.NEXT_PUBLIC_SUPPORT_HOURS ?? "",
   /** Support phone number for calls and WhatsApp (the same line), digits only with country code (used for wa.me and tel: links). */
