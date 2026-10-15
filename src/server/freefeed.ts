@@ -6,6 +6,10 @@
  *    fetching stops near zero.
  *  - football-data.org (free plan): which leagues play soon, and full-time results, matched to our fixtures by team names and
  *    kick-off time; postponed or cancelled matches are voided.
+ *  - Odds-only leagues (Europa League, Conference League: not on football-data.org's free plan): The Odds API's free events list
+ *    says whether they play in the next 36 hours (0 credits), odds as above, and full-time results from its scores endpoint
+ *    (2 credits, at most every 3 hours per league and only while one of their matches is waiting for a result), matched to our
+ *    fixture exactly by its event id.
  * On when ODDS_API_KEY and FOOTBALL_DATA_KEY are both set. Imported fixtures carry ext_id "free:<odds event id>".
  * Results arrive after full time (no live scores on the free plans), so this feed is meant for tips and information; a betting
  * site taking real money should use a paid, licensed feed.
@@ -39,13 +43,18 @@ export const FREE_LEAGUES: { odds: string; fd: string; name: string }[] = [
   { odds: "soccer_netherlands_eredivisie", fd: "DED", name: "Eredivisie" },
   { odds: "soccer_portugal_primeira_liga", fd: "PPL", name: "Primeira Liga" },
 ];
+/** Leagues with odds and results from The Odds API alone (football-data.org's free plan doesn't have them). */
+export const ODDS_ONLY_LEAGUES: { odds: string; name: string }[] = [
+  { odds: "soccer_uefa_europa_league", name: "Europa League" },
+  { odds: "soccer_uefa_europa_conference_league", name: "Conference League" },
+];
 /** League names the paid feed (API-Football) used, for matching its old fixtures. */
 export const PAID_NAMES: Record<string, string[]> = { CL: ["UEFA Champions League", "Champions League"], ELC: ["Championship"], PD: ["La Liga", "LaLiga"], DED: ["Eredivisie"], PPL: ["Primeira Liga", "Liga Portugal"] };
 /** Stop fetching odds when fewer credits than this are left this month. */
 const KEEP_CREDITS = 20;
 
-type State = { lastRun: string | null; oddsDay: Record<string, string>; credits: number | null; summary: string; error: string | null };
-const EMPTY: State = { lastRun: null, oddsDay: {}, credits: null, summary: "", error: null };
+type State = { lastRun: string | null; oddsDay: Record<string, string>; credits: number | null; summary: string; error: string | null; scoresAt?: Record<string, string> };
+const EMPTY: State = { lastRun: null, oddsDay: {}, credits: null, summary: "", error: null, scoresAt: {} };
 export async function freeFeedState(): Promise<State> {
   const r = await get<{ value: string }>("settings", "freeFeedState");
   try {
@@ -82,6 +91,20 @@ export function sameTeam(a: string, b: string): number {
 
 // ---------- the two APIs ----------
 type OddsEvent = { id: string; commence_time: string; home_team: string; away_team: string; bookmakers: { markets: { key: string; outcomes: { name: string; price: number; point?: number }[] }[] }[] };
+type OddsScore = { id: string; completed: boolean; home_team: string; away_team: string; scores: { name: string; score: string }[] | null };
+/** Matches of one odds sport in the coming days, without prices: free (no credits). */
+async function oddsEvents(sport: string): Promise<{ id: string; commence_time: string }[]> {
+  const res = await fetch(`${ODDS_API()}/v4/sports/${sport}/events?apiKey=${encodeURIComponent(key("ODDS_API_KEY"))}&dateFormat=iso`, { signal: AbortSignal.timeout(30_000) });
+  if (!res.ok) throw new Error(`The Odds API events: ${res.status} ${(await res.text()).slice(0, 120)}`);
+  return (await res.json()) as { id: string; commence_time: string }[];
+}
+/** Results of the last 3 days for one odds sport (2 credits). */
+async function oddsScores(sport: string): Promise<{ scores: OddsScore[]; credits: number | null }> {
+  const res = await fetch(`${ODDS_API()}/v4/sports/${sport}/scores?apiKey=${encodeURIComponent(key("ODDS_API_KEY"))}&daysFrom=3&dateFormat=iso`, { signal: AbortSignal.timeout(30_000) });
+  const credits = Number(res.headers.get("x-requests-remaining") ?? NaN);
+  if (!res.ok) throw new Error(`The Odds API scores: ${res.status} ${(await res.text()).slice(0, 120)}`);
+  return { scores: (await res.json()) as OddsScore[], credits: Number.isFinite(credits) ? credits : null };
+}
 export type FdMatch = { id: number; utcDate: string; status: string; homeTeam: { name: string; shortName?: string }; awayTeam: { name: string; shortName?: string }; score: { fullTime: { home: number | null; away: number | null }; halfTime?: { home: number | null; away: number | null } }; competition?: { code: string } };
 
 async function oddsFor(sport: string): Promise<{ events: OddsEvent[]; credits: number | null }> {
@@ -194,6 +217,26 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
         if (r.ok) voided++;
       }
     }
+    // Odds-only leagues: results from The Odds API scores, matched by event id, only while a match of theirs waits (2.5 h after
+    // kick-off, up to 3 days), and at most every 3 hours per league.
+    st.scoresAt ??= {};
+    for (const lg of ODDS_ONLY_LEAGUES) {
+      const waiting = mine.filter((f) => f.league === lg.name && f.ext_id?.startsWith(EXT) && now - Date.parse(f.starts_at) > 2.5 * HOUR && now - Date.parse(f.starts_at) < 3 * 86_400_000);
+      if (!waiting.length) continue;
+      if (st.scoresAt[lg.odds] && now - Date.parse(st.scoresAt[lg.odds]!) < 3 * HOUR) continue;
+      if (st.credits !== null && st.credits < KEEP_CREDITS) break;
+      const { scores, credits: left } = await oddsScores(lg.odds);
+      st.credits = left ?? st.credits;
+      st.scoresAt[lg.odds] = new Date(now).toISOString();
+      for (const f of waiting) {
+        const sc = scores.find((x) => `${EXT}${x.id}` === f.ext_id);
+        if (!sc?.completed || !sc.scores) continue;
+        const h = Number(sc.scores.find((x) => x.name === sc.home_team)?.score), a = Number(sc.scores.find((x) => x.name === sc.away_team)?.score);
+        if (!Number.isInteger(h) || !Number.isInteger(a)) continue;
+        const r = await settleFixture(f.$id, h, a, opts.audit, null);
+        if (r.ok) settled++;
+      }
+    }
     if (settled || voided) notes.push(`${settled} result${settled === 1 ? "" : "s"} in${voided ? `, ${voided} called off` : ""}`);
 
     // 2. Odds: once a day per league with matches in the next 36 hours, while credits last.
@@ -202,8 +245,16 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
     let credits = st.credits;
     let added = 0;
     const existing = new Set((await listAll<{ ext_id: string | null }>("fixtures", [Q.gt("starts_at", new Date(now - 6 * HOUR).toISOString()), Q.limit(2000)])).map((f) => f.ext_id).filter(Boolean));
-    for (const lg of FREE_LEAGUES) {
-      if (!soon.has(lg.fd) || st.oddsDay[lg.odds] === today) continue;
+    // Odds-only leagues play soon? Their free events list says (no credits).
+    const oddsOnlySoon = new Set<string>();
+    for (const lg of ODDS_ONLY_LEAGUES) {
+      if (st.oddsDay[lg.odds] === today) continue;
+      const ev = await oddsEvents(lg.odds).catch(() => []);
+      if (ev.some((e) => { const t = Date.parse(e.commence_time); return t > now && t < now + 36 * HOUR; })) oddsOnlySoon.add(lg.odds);
+    }
+    const leagues = [...FREE_LEAGUES.filter((lg) => soon.has(lg.fd)), ...ODDS_ONLY_LEAGUES.filter((lg) => oddsOnlySoon.has(lg.odds))];
+    for (const lg of leagues) {
+      if (st.oddsDay[lg.odds] === today) continue;
       if (credits !== null && credits < KEEP_CREDITS) {
         notes.push("free odds credits nearly used up this month");
         break;
