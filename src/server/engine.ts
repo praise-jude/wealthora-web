@@ -46,9 +46,9 @@ export const engineTuning = (): Promise<Tuning> =>
 /** Admin overrides: value picks auto | on | off, model share auto | 0 | 10 | … | 40 (percent). */
 export async function engineModes(): Promise<{ value: string; weight: string }> {
   const [v, w] = await Promise.all([get<{ value: string }>("settings", "engineValueMode").catch(() => null), get<{ value: string }>("settings", "engineWeightMode").catch(() => null)]);
-  // Until an admin chooses, value picks are on (the owner asked for them) and the model's share is Auto: it follows the graded
-  // record, so the published chances are never made less accurate by a fixed share (owner asked for Auto on 2026-10-15).
-  return { value: v?.value ?? "on", weight: w?.value ?? "auto" };
+  // Until an admin chooses, both follow the graded record (Auto): the model's share only where it beats the bookmakers, and value
+  // picks only once 200+ graded picks have returned over +3% (they were losing at -7.9% over 38 picks on 2026-10-15).
+  return { value: v?.value ?? "auto", weight: w?.value ?? "auto" };
 }
 export async function setEngineModes(value: string, weight: string) {
   for (const [k, v] of [["engineValueMode", value], ["engineWeightMode", weight]] as const) {

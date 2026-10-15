@@ -1,0 +1,47 @@
+/**
+ * Read-only prediction report: how the engine and the AI Tips are really doing. Writes nothing.
+ *   npm run check:predictions
+ */
+import "./load-env.ts";
+import { get } from "../src/server/appwrite.ts";
+import { engineClv, engineModes, engineRecord, engineTuning } from "../src/server/engine.ts";
+import { tipsRecord } from "../src/server/aitips.ts";
+
+const pc = (x: number | null | undefined) => (x == null ? "–" : `${(x * 100).toFixed(1)}%`);
+const f3 = (x: number | null | undefined) => (x == null ? "–" : x.toFixed(3));
+
+for (const days of [30, 90]) {
+  const r = await engineRecord(days);
+  console.log(`\n=== Engine, last ${days} days: ${r.matches} graded matches ===`);
+  console.log("                 hit rate   log loss (lower = better)   brier");
+  for (const [name, a] of [["Bookmakers", r.market], ["Our model", r.model], ["Published (blend)", r.blend]] as const)
+    console.log(`  ${name.padEnd(18)} ${pc(a?.hitRate).padStart(7)}   ${f3(a?.logLoss).padStart(8)}   (${a?.matches ?? 0} matches)   ${f3(a?.brier)}`);
+  console.log(`  Value picks: ${r.value.picks} picks, ${r.value.won} won, ${r.value.profitUnits.toFixed(2)} units, ROI ${pc(r.value.roi)}`);
+  if (days === 90) {
+    console.log("  By market (published):");
+    for (const m of r.markets) console.log(`    ${m.key.padEnd(10)} ${String(m.matches).padStart(4)} calls · hit ${pc(m.hitRate)} · log loss ${f3(m.logLoss)}`);
+    console.log("  By league (20+ matches):");
+    for (const l of r.leagues) console.log(`    ${l.name.padEnd(24)} ${String(l.matches).padStart(4)} · favourite right ${pc(l.hitRate)} · log loss ${f3(l.logLoss)}`);
+    if (r.calibration) console.log("  Calibration (said vs happened):", JSON.stringify(r.calibration).slice(0, 400));
+  }
+}
+const clv = await engineClv(90);
+console.log(`\n=== Closing-line value (value picks, 90 days): ${clv.picks} picks ===`);
+console.log(`  average CLV ${pc(clv.clv)} · beat the closing price ${clv.beat}/${clv.picks} · actual ROI ${pc(clv.roi)}`);
+
+const t = await engineTuning();
+const modes = await engineModes();
+console.log(`\n=== Engine settings ===`);
+console.log(`  model share in use: ${Math.round(t.weight * 100)}% (admin mode: ${modes.weight}) · value picks: ${t.value} (mode ${modes.value}) · xG share ${Math.round(t.xgWeight * 100)}%`);
+console.log(`  tuner note: ${t.note}`);
+const bt = await get<{ value: string; updated_at: string }>("settings", "engineBacktest").catch(() => null);
+if (bt) {
+  const o = JSON.parse(bt.value) as { n: number; l: number; bl: number; h: number; bh: number };
+  console.log(`  backtest (${bt.updated_at.slice(0, 10)}): ${o.n} matches · hit ${pc(o.h)} vs ${pc(o.bh)} baseline · log loss ${f3(o.l)} vs ${f3(o.bl)}`);
+}
+for (const d of [7, 30]) {
+  const tr = await tipsRecord(d);
+  console.log(`\n=== AI Tips, last ${d} days: ${tr.won} won / ${tr.lost} lost (${tr.rate ?? "–"}%) ===`);
+  if (tr.money) console.log(`  N1,000 level stakes on ${tr.money.bets} priced tips: ${tr.money.profit >= 0 ? "+" : ""}N${tr.money.profit.toLocaleString("en-US")} (ROI ${pc(tr.money.roi)}), average odds ${tr.money.avgOdds.toFixed(2)}`);
+}
+process.exit(0);

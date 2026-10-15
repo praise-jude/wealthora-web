@@ -30,6 +30,7 @@
     "check:protips": "node scripts/protips-check.ts",
     "check:tips": "node scripts/tips-why.ts",
     "check:repair": "node scripts/repair-check.ts",
+    "check:predictions": "node scripts/prediction-report.ts",
     "recover-account": "node scripts/recover-admin.ts",
     "db:migrate-engine": "node scripts/migrate-engine.ts",
     "db:sync-xg": "node scripts/sync-xg.ts",
