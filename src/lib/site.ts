@@ -11,6 +11,9 @@ export const site = {
   supportWhatsapp: "2348053774667",
   /** Public Telegram channel with the daily AI tips (the bot posts there by itself). */
   telegramChannel: "https://t.me/wealthorabet",
+  /** X (Twitter) account. */
+  xHandle: "wealthorabet",
+  xUrl: "https://x.com/wealthorabet",
 } as const;
 
 /** "2348053774667" → "+234 805 377 4667" (Nigerian and US/Canada formats; other numbers fall back to +digits). */

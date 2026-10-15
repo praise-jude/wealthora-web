@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FaAndroid, FaEnvelope, FaPhone, FaTelegram, FaWhatsapp } from "react-icons/fa6";
+import { FaAndroid, FaEnvelope, FaPhone, FaTelegram, FaWhatsapp, FaXTwitter } from "react-icons/fa6";
 import { DataSaverToggle } from "@/components/DataSaver";
 import { callUrl, formatPhone, site, whatsappUrl } from "@/lib/site";
 import { isLite } from "@/server/lite";
@@ -40,6 +40,10 @@ export async function SiteFooter() {
           <a href={site.telegramChannel} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center gap-2">
             <FaTelegram className="text-orange" aria-hidden />
             Telegram tips
+          </a>
+          <a href={site.xUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center gap-2">
+            <FaXTwitter className="text-orange" aria-hidden />
+            @{site.xHandle} on X
           </a>
           <a href={callUrl()} className="inline-flex min-h-8 items-center gap-2">
             <FaPhone className="text-orange" aria-hidden />

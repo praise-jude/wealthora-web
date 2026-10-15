@@ -28,7 +28,7 @@ export const metadata: Metadata = {
     description: site.description,
     url: "/",
   },
-  twitter: { card: "summary_large_image", title: site.name, description: site.description },
+  twitter: { card: "summary_large_image", title: site.name, description: site.description, site: `@${site.xHandle}`, creator: `@${site.xHandle}` },
   formatDetection: { telephone: false },
 };
 
