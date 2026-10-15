@@ -32,6 +32,11 @@ import { engineTuning, modelGoals } from "./engine.ts";
 export const TIPS_PER_DAY = 10;
 export const PRO_TIPS_PER_DAY = 10;
 const MIN_CHANCE = 0.55, MAX_CHANCE = 0.85;
+/**
+ * No tip at odds under 1.35: there the bookmaker's margin takes most of the win, so even a well-judged 75% tip loses money over
+ * time (the record showed 73% hits but -14.5% at average odds 1.33 on 2026-10-15). Outcomes without a price are unaffected.
+ */
+const MIN_TIP_ODDS = 135;
 /** The model may rate a tip at most this much below the bookmakers' chance (3 points), or the outcome isn't tipped. */
 const AGREE_GAP = 0.03;
 const CANDIDATES: [string, string][] = [
@@ -76,6 +81,7 @@ export function tipOptions(prices: Record<string, number>, home: string, away: s
     return { market: m, outcome, chance: jointChance([{ market: m, outcome }], goals), marketChance, modelChance, odds };
   })
     .filter((c) => c.chance >= MIN_CHANCE && c.chance <= MAX_CHANCE)
+    .filter((c) => !c.odds || c.odds >= MIN_TIP_ODDS)
     // The model must not disagree: an outcome it rates well below the bookmakers is skipped.
     .filter((c) => c.modelChance === null || c.modelChance >= c.marketChance - AGREE_GAP)
     .map((c) => {
