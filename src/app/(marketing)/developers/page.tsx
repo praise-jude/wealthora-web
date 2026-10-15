@@ -28,7 +28,7 @@ export default async function DevelopersPage() {
   const plans = (k: ProductKey) => (
     <p className="m-0 flex flex-wrap items-center gap-2 text-sm text-body">
       {onSale.has(k) ? <span className="rounded-full bg-success-tint px-2.5 py-0.5 text-xs font-bold text-success">On sale</span> : <span className="rounded-full bg-field px-2.5 py-0.5 text-xs font-bold text-muted">Coming soon</span>}
-      {product(k).plans.map((p) => `${p.name} ${formatMoney(p.price / 100)} / 30 days (${p.perDay.toLocaleString("en-US")} ${k === "tgbot" ? (p.perDay === 1 ? "channel" : "channels") : "calls a day"})`).join(" · ")}
+      {product(k).plans.map((p) => `${p.name} ${formatMoney(p.price / 100)} / 30 days (${p.perDay.toLocaleString("en-US")} ${k === "tgbot" ? (p.perDay === 1 ? "channel" : "channels") : k === "vtustore" ? "store" : "calls a day"})`).join(" · ")}
     </p>
   );
   const groups = [...new Set(partners.map((p) => p.category))];
@@ -205,7 +205,33 @@ POST /api/v1/betmath/arbitrage  {"odds": [2.1, 2.05], "totalStake": 10000}`}</co
         </div>
 
         <div className="flex flex-col gap-3">
-          <h2 className={h2}>11. Bills API (approved businesses)</h2>
+          <h2 className={h2}>11. AI Match Previews API</h2>
+          <p className="m-0 text-sm text-body">{product("previews").tagline}</p>
+          {plans("previews")}
+          <code className={code}>{`GET /api/v1/previews                                   next 2 days: short preview + chances, expected goals, likely scores
+GET /api/v1/previews/{id}                              one match
+GET /api/v1/previews/{id}?article=1&words=300          + a ready-to-publish article (150, 300, 450 or 600 words)`}</code>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <h2 className={h2}>12. Phone Network Lookup API</h2>
+          <p className="m-0 text-sm text-body">{product("lookup").tagline}</p>
+          {plans("lookup")}
+          <code className={code}>{`GET  /api/v1/lookup/network?phone=08031234567   → {"network": "MTN", "local": "08031234567", "international": "2348031234567", ...}
+POST /api/v1/lookup/network {"phones": ["0803...", "0805..."]}   up to 100 numbers per call`}</code>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <h2 className={h2}>13. VTU Store (white-label shop)</h2>
+          <p className="m-0 text-sm text-body">
+            {product("vtustore").tagline} Your customers pay you directly by bank transfer; you press &quot;Paid → Deliver&quot; in Dashboard → Reseller and it&apos;s sent from your wallet at
+            your reseller price. You set your own markup (0–20%).
+          </p>
+          {plans("vtustore")}
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <h2 className={h2}>14. Bills API (approved businesses)</h2>
           <p className="m-0 text-sm text-body">
             Sell airtime, data, DStv/GOtv/StarTimes and electricity (AEDC, IKEDC, EKEDC and more) from your Wealthora wallet. Request access in Dashboard → Developer API; every business is checked first and
             gets its own limits. A failed payment is refunded to your wallet at once.

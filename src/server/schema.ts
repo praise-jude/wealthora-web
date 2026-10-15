@@ -413,6 +413,9 @@ export const tables: Record<string, TableDef> = {
   api_accounts: { columns: [s("plan", 20), d("paid_until"), b("bills"), i("bills_max"), i("bills_daily"), s("company", 80), d("updated_at", true), b("messaging"), i("sms_daily")], indexes: [] },
   // Product subscriptions (analytics, ai, markets, sports). Row id = user id + ":" + product. plan = a key from lib/api.ts.
   api_subs: { columns: [s("user_id", 40, true), s("product", 20, true), s("plan", 30, true), d("paid_until", true), d("updated_at", true)], indexes: [k("user_id")] },
+  // VTU Store (vtustore.ts): resellers' branded store pages (row id = the store's address slug) and their customers' orders.
+  vtu_stores: { columns: [s("user_id", 40, true), s("brand", 60, true), s("whatsapp", 15, true), s("bank_name", 60, true), s("bank_account", 10, true), s("account_name", 80, true), i("markup_pct", true), s("status", 10, true), d("created_at", true)], indexes: [k("user_id")] },
+  vtu_orders: { columns: [s("store_id", 30, true), s("owner_id", 40, true), s("kind", 10, true), s("service", 30, true), s("target", 20, true), s("variation", 60), s("label", 120, true), i("amount", true), i("price", true), s("status", 12, true), s("bill_ref", 40), s("note", 200), s("ip", 64), d("created_at", true), d("updated_at", true)], indexes: [k("store_id"), k("owner_id"), k("created_at")] },
   // Tipster Telegram Bot (tgbot.ts): channels connected by API customers. Row id = Telegram chat id. status: active, removed.
   bot_channels: { columns: [s("user_id", 40, true), s("title", 100, true), s("brand", 40), s("footer", 200), s("status", 10, true), d("created_at", true), s("last_tips_day", 10), s("last_results_day", 10)], indexes: [k("user_id"), k("status")] },
   // OTP verification API (apiotp.ts): only a hash of each code. status: sent, verified, expired, failed.

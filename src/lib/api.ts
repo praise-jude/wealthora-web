@@ -6,7 +6,7 @@ export type ApiPlan = { key: string; name: string; price: number; perDay: number
  * "tips" is the original AI Tips plan (kept in api_accounts.plan with the keys "starter" / "pro"); the others are in api_subs.
  * Messaging and bills aren't subscriptions: an admin approves the business and each message or payment is paid from its wallet.
  */
-export type ProductKey = "tips" | "analytics" | "ai" | "markets" | "sports" | "betmath" | "tgbot";
+export type ProductKey = "tips" | "analytics" | "ai" | "markets" | "sports" | "betmath" | "tgbot" | "lookup" | "previews" | "vtustore";
 export type ApiProduct = { key: ProductKey; name: string; tagline: string; plans: ApiPlan[]; needs: string };
 
 const plan = (key: string, name: string, naira: number, perDay: number, blurb: string): ApiPlan => ({ key, name, price: naira * 100, perDay, blurb });
@@ -66,6 +66,29 @@ export const API_PRODUCTS: ApiProduct[] = [
     plans: [
       plan("tgbot_starter", "Starter", 5_000, 1, "1 Telegram channel, daily tips and results with your brand."),
       plan("tgbot_pro", "Pro", 12_000, 3, "Up to 3 Telegram channels."),
+    ],
+  },
+  {
+    key: "lookup", name: "Phone Network Lookup", tagline: "Which network a Nigerian number is on (MTN, Glo, Airtel, 9mobile), in local and +234 form: stop wrong-network airtime and SMS.",
+    needs: "Nothing: NCC prefix tables.",
+    plans: [
+      plan("lookup_starter", "Starter", 2_000, 10_000, "10,000 lookups a day (100 numbers per call)."),
+      plan("lookup_pro", "Pro", 6_000, 100_000, "100,000 lookups a day."),
+    ],
+  },
+  {
+    key: "previews", name: "AI Match Previews", tagline: "Ready match previews for your blog or app: chances, expected goals, likely scores, and a 150 to 600-word article written from our model.",
+    needs: "An AI key in Vercel on a paid plan (for the articles); the football data licence question as for AI Tips.",
+    plans: [
+      plan("previews_starter", "Starter", 7_500, 300, "300 previews a day."),
+      plan("previews_pro", "Pro", 20_000, 3_000, "3,000 previews a day."),
+    ],
+  },
+  {
+    key: "vtustore", name: "VTU Store (white-label)", tagline: "Your own airtime and data shop at wealthorabet.com/s/your-name, with your brand and prices; orders are delivered from your reseller wallet.",
+    needs: "Approved reseller (Bills) account.",
+    plans: [
+      plan("vtustore_starter", "Starter", 5_000, 1, "1 branded store page, unlimited orders."),
     ],
   },
 ];

@@ -9,6 +9,9 @@ import { requireUser } from "@/server/auth";
 import { apiAccount } from "@/server/apiplatform";
 import { getSettings } from "@/server/settings";
 import { sql } from "@/server/sql";
+import { VtuStoreAdmin } from "@/components/dashboard/VtuStoreAdmin";
+import { myStore, storeOrders } from "@/server/vtustore";
+import { site } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Reseller" };
 export const dynamic = "force-dynamic";
@@ -51,6 +54,7 @@ export default async function ResellerPage() {
               </Card>
             ))}
           </section>
+          <VtuStoreAdmin store={await myStore(user.id)} orders={await storeOrders(user.id)} active={Boolean(account.subs.vtustore?.active)} siteUrl={site.url} />
           <Card className="flex flex-col gap-2 p-5 text-sm text-body">
             <CardTitle>How to sell</CardTitle>
             <p className="m-0">
