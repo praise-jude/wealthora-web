@@ -5,6 +5,8 @@ import { API_PRODUCTS } from "@/lib/api";
 import { requireUser } from "@/server/auth";
 import { apiAccount, myKeys, onSaleProducts } from "@/server/apiplatform";
 import { getSettings } from "@/server/settings";
+import { TgBotPanel } from "@/components/dashboard/TgBotPanel";
+import { myChannels } from "@/server/tgbot";
 
 export const metadata: Metadata = { title: "Developer API" };
 export const dynamic = "force-dynamic";
@@ -23,6 +25,7 @@ export default async function DeveloperPage() {
         </p>
       </div>
       <DeveloperPanel keys={keys} account={account} products={API_PRODUCTS} onSale={onSale} smsPrice={cfg.apiSmsPrice} />
+      <TgBotPanel active={Boolean(account.subs.tgbot?.active)} channels={await myChannels(user.id).catch(() => [])} botName={process.env.TELEGRAM_BOT_USERNAME || "WEALTHORABOT"} />
     </>
   );
 }

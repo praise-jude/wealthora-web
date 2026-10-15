@@ -6,7 +6,7 @@ export type ApiPlan = { key: string; name: string; price: number; perDay: number
  * "tips" is the original AI Tips plan (kept in api_accounts.plan with the keys "starter" / "pro"); the others are in api_subs.
  * Messaging and bills aren't subscriptions: an admin approves the business and each message or payment is paid from its wallet.
  */
-export type ProductKey = "tips" | "analytics" | "ai" | "markets" | "sports";
+export type ProductKey = "tips" | "analytics" | "ai" | "markets" | "sports" | "betmath" | "tgbot";
 export type ApiProduct = { key: ProductKey; name: string; tagline: string; plans: ApiPlan[]; needs: string };
 
 const plan = (key: string, name: string, naira: number, perDay: number, blurb: string): ApiPlan => ({ key, name, price: naira * 100, perDay, blurb });
@@ -50,6 +50,22 @@ export const API_PRODUCTS: ApiProduct[] = [
     plans: [
       plan("sports_starter", "Starter", 10_000, 2_000, "Fixtures, live scores, results and odds. 2,000 calls a day."),
       plan("sports_pro", "Pro", 30_000, 20_000, "Everything in Starter with 20,000 calls a day."),
+    ],
+  },
+  {
+    key: "betmath", name: "Bet Maths", tagline: "Accumulator returns, odds conversion, bookmaker margin, Kelly stakes, system bets and arbitrage: ready maths for betting apps and bots.",
+    needs: "Nothing: it's our own maths.",
+    plans: [
+      plan("betmath_starter", "Starter", 3_000, 5_000, "Every bet maths endpoint. 5,000 calls a day."),
+      plan("betmath_pro", "Pro", 8_000, 50_000, "Everything in Starter with 50,000 calls a day."),
+    ],
+  },
+  {
+    key: "tgbot", name: "Tipster Telegram Bot", tagline: "Our bot posts daily AI tips and yesterday's results to YOUR Telegram channel, under your own name, every morning.",
+    needs: "Nothing extra: it uses our own AI Tips (the same licence question as AI Tips if you resell them widely).",
+    plans: [
+      plan("tgbot_starter", "Starter", 5_000, 1, "1 Telegram channel, daily tips and results with your brand."),
+      plan("tgbot_pro", "Pro", 12_000, 3, "Up to 3 Telegram channels."),
     ],
   },
 ];

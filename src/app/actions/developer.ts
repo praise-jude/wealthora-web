@@ -6,6 +6,7 @@ import { clientIp, requireAdmin, requireUser } from "@/server/auth";
 import { buyPlan, buyProductPlan, createKey, onSaleProducts, requestBills, revokeKey, setBillsAccess, setMessagingAccess, setOnSale } from "@/server/apiplatform";
 import { API_PRODUCTS, type ProductKey } from "@/lib/api";
 import { savePartners } from "@/server/partners";
+import { newConnectCode, removeChannel, setBranding } from "@/server/tgbot";
 import { create, newId, nowIso } from "@/server/appwrite";
 import { clearSettingsCache } from "@/server/settings";
 import { getSettings } from "@/server/settings";
@@ -123,4 +124,25 @@ export async function savePartnersAction(text: string): Promise<R> {
   revalidatePath("/developers");
   revalidatePath("/admin/developer");
   return { ok: true, message: `Saved ${r.count} partner link${r.count === 1 ? "" : "s"}.` };
+}
+
+/** Tipster Telegram Bot: a connect code to post as "/connect CODE" in the customer's channel. */
+export async function botConnectCodeAction(): Promise<{ ok: true; message: string; key?: string } | { ok: false; error: string }> {
+  const user = await requireUser();
+  const r = await newConnectCode(user.id);
+  return r.ok ? { ok: true, message: `Post /connect ${r.code} in your channel (works for 30 minutes).`, key: r.code } : r;
+}
+
+export async function botBrandingAction(id: string, brand: string, footer: string): Promise<R> {
+  const user = await requireUser();
+  if (!(await setBranding(user.id, String(id).slice(0, 30), String(brand ?? ""), String(footer ?? "")))) return { ok: false, error: "That channel wasn't found." };
+  revalidatePath("/dashboard/developer");
+  return { ok: true, message: "Saved. The next posts use your name and sign-off." };
+}
+
+export async function botRemoveAction(id: string): Promise<R> {
+  const user = await requireUser();
+  if (!(await removeChannel(user.id, String(id).slice(0, 30)))) return { ok: false, error: "That channel wasn't found." };
+  revalidatePath("/dashboard/developer");
+  return { ok: true, message: "Channel removed: the bot stops posting there. Remove the bot from the channel's admins too." };
 }

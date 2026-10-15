@@ -28,7 +28,7 @@ export default async function DevelopersPage() {
   const plans = (k: ProductKey) => (
     <p className="m-0 flex flex-wrap items-center gap-2 text-sm text-body">
       {onSale.has(k) ? <span className="rounded-full bg-success-tint px-2.5 py-0.5 text-xs font-bold text-success">On sale</span> : <span className="rounded-full bg-field px-2.5 py-0.5 text-xs font-bold text-muted">Coming soon</span>}
-      {product(k).plans.map((p) => `${p.name} ${formatMoney(p.price / 100)} / 30 days (${p.perDay.toLocaleString("en-US")} calls a day)`).join(" · ")}
+      {product(k).plans.map((p) => `${p.name} ${formatMoney(p.price / 100)} / 30 days (${p.perDay.toLocaleString("en-US")} ${k === "tgbot" ? (p.perDay === 1 ? "channel" : "channels") : "calls a day"})`).join(" · ")}
     </p>
   );
   const groups = [...new Set(partners.map((p) => p.category))];
@@ -172,7 +172,40 @@ GET /api/v1/sports/scores[?days=1]                     results and live scores f
         </div>
 
         <div className="flex flex-col gap-3">
-          <h2 className={h2}>8. Bills API (approved businesses)</h2>
+          <h2 className={h2}>8. OTP verification API (approved businesses)</h2>
+          <p className="m-0 text-sm text-body">
+            Phone verification for your app: we send a one-time code by SMS (₦{cfg.apiSmsPrice} per code from your wallet, refunded if it can&apos;t be sent) and check what your customer types. Codes
+            work once, for 1 to 30 minutes, with 5 tries. Uses your Messaging API approval. Sandbox keys always get the code 123456.
+          </p>
+          <code className={code}>{`POST /api/v1/otp/send    {"to": "2348031234567", "brand": "QuickPay", "length": 6, "ttlMinutes": 10}
+→ {"status": "sent", "id": "otp...", "expiresAt": "..."}
+POST /api/v1/otp/verify  {"id": "otp...", "code": "482913"}
+→ {"valid": true}   or   {"valid": false, "reason": "wrong code" | "expired" | "too many tries"}`}</code>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <h2 className={h2}>9. Bet Maths API</h2>
+          <p className="m-0 text-sm text-body">{product("betmath").tagline}</p>
+          {plans("betmath")}
+          <code className={code}>{`POST /api/v1/betmath/convert    {"odds": "6/4"}                       → 2.5, 3/2, +150, 40% implied
+POST /api/v1/betmath/acca       {"odds": [1.5, 2.1, 1.8], "stake": 1000, "boostPct": 10}
+POST /api/v1/betmath/margin     {"odds": [2.1, 3.4, 3.6]}             → overround, fair odds and chances
+POST /api/v1/betmath/kelly      {"probability": 0.55, "odds": 2, "bankroll": 50000, "fraction": 0.5}
+POST /api/v1/betmath/system     {"odds": [1.5, 2, 2.2, 1.8], "size": 2, "stakePerLine": 100, "winners": [1, 3, 4]}
+POST /api/v1/betmath/arbitrage  {"odds": [2.1, 2.05], "totalStake": 10000}`}</code>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <h2 className={h2}>10. Tipster Telegram Bot</h2>
+          <p className="m-0 text-sm text-body">
+            {product("tgbot").tagline} Add our bot to your channel as an admin, get a connect code in Dashboard → Developer API and post it in the channel. Set the name the posts go out under
+            and your own sign-off line (your VIP link, WhatsApp, anything).
+          </p>
+          {plans("tgbot")}
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <h2 className={h2}>11. Bills API (approved businesses)</h2>
           <p className="m-0 text-sm text-body">
             Sell airtime, data, DStv/GOtv/StarTimes and electricity (AEDC, IKEDC, EKEDC and more) from your Wealthora wallet. Request access in Dashboard → Developer API; every business is checked first and
             gets its own limits. A failed payment is refunded to your wallet at once.

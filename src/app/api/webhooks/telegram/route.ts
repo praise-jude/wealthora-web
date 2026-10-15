@@ -1,5 +1,6 @@
 import { sendTelegram, validTelegramSecret } from "@/server/telegram";
 import { handleProChannelPost } from "@/server/prochannel";
+import { handleBotConnect } from "@/server/tgbot";
 import { site, formatPhone } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +24,9 @@ export async function POST(request: Request) {
   // A post in a channel the bot administers: only "/pro <code>" (connecting the AI Tips Pro channel) does anything.
   const post = update.channel_post;
   if (post?.chat?.id && post.message_id && post.text) {
-    await handleProChannelPost(post.chat.id, post.text, post.message_id).catch(() => {});
+    // "/connect CODE": a Tipster Telegram Bot customer connecting their own channel; otherwise "/pro CODE" (our Pro channel).
+    const handled = await handleBotConnect(post.chat.id, post.text, post.message_id).catch(() => false);
+    if (!handled) await handleProChannelPost(post.chat.id, post.text, post.message_id).catch(() => {});
     return new Response("ok");
   }
   const chatId = update.message?.chat?.id;

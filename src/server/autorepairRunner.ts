@@ -14,6 +14,7 @@ import { settlePicks } from "./picks";
 import { checkAlerts } from "./markets";
 import { sendMatchReminders } from "./reminders";
 import { gradePaidTips } from "./tipmarket";
+import { postToBotChannels } from "./tgbot";
 
 const EVERY_MS = 10 * 60_000;
 const ALERT_EVERY_MS = 6 * 3_600_000;
@@ -46,6 +47,8 @@ export async function autoRepairNow(): Promise<RepairRun> {
   // Morning AI Tips to members who asked for them (in batches).
   await sendTipsDigest().catch((e) => console.error("[tips digest]", e instanceof Error ? e.message : e));
   await postTipsToTelegram().catch((e) => console.error("[tips telegram]", e instanceof Error ? e.message : e));
+  // Tipster Telegram Bot customers' own channels: today's tips and yesterday's results, under their names.
+  await postToBotChannels().catch((e) => console.error("[tipster bot]", e instanceof Error ? e.message : e));
   const problems = run.items.filter((i) => i.state === "warn" || i.state === "error");
   if (problems.length) {
     const last = await get<{ value: string }>("settings", "autoRepairAlertAt").catch(() => null);

@@ -413,6 +413,10 @@ export const tables: Record<string, TableDef> = {
   api_accounts: { columns: [s("plan", 20), d("paid_until"), b("bills"), i("bills_max"), i("bills_daily"), s("company", 80), d("updated_at", true), b("messaging"), i("sms_daily")], indexes: [] },
   // Product subscriptions (analytics, ai, markets, sports). Row id = user id + ":" + product. plan = a key from lib/api.ts.
   api_subs: { columns: [s("user_id", 40, true), s("product", 20, true), s("plan", 30, true), d("paid_until", true), d("updated_at", true)], indexes: [k("user_id")] },
+  // Tipster Telegram Bot (tgbot.ts): channels connected by API customers. Row id = Telegram chat id. status: active, removed.
+  bot_channels: { columns: [s("user_id", 40, true), s("title", 100, true), s("brand", 40), s("footer", 200), s("status", 10, true), d("created_at", true), s("last_tips_day", 10), s("last_results_day", 10)], indexes: [k("user_id"), k("status")] },
+  // OTP verification API (apiotp.ts): only a hash of each code. status: sent, verified, expired, failed.
+  api_otps: { columns: [s("user_id", 40, true), s("to", 20, true), s("code_hash", 64, true), d("expires_at", true), i("attempts", true), s("status", 10, true), d("created_at", true)], indexes: [k("user_id")] },
   // API text messages sent for businesses: what each cost (kobo, from the wallet) and Termii's answer. status: sent, failed (refunded).
   api_sms: { columns: [s("user_id", 40, true), s("to", 20, true), i("pages", true), i("cost", true), s("status", 10, true), s("note", 200), d("created_at", true)], indexes: [k("user_id"), k("created_at")] },
   // Calls per key per day. Row id = au + key id + YYYYMMDD.
