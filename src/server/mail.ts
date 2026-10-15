@@ -13,12 +13,18 @@ export function mailConfigured(): boolean {
 let transporter: Transporter | null = null;
 function getTransporter(): Transporter {
   if (!transporter) {
-    const port = Number(process.env.SMTP_PORT ?? 465);
+    // Settings as pasted into Vercel, forgiving the usual slips: spaces, quote marks, a "NAME=" prefix pasted with the value.
+    const clean = (name: string) => (process.env[name] ?? "").trim().replace(/^["']|["']$/g, "").replace(new RegExp(`^${name}=`), "").trim();
+    const host = clean("SMTP_HOST");
+    const port = Number(clean("SMTP_PORT") || 465);
+    // Resend's SMTP username is always "resend"; the password is the API key (re_…).
+    const user = /resend/i.test(host) ? "resend" : clean("SMTP_USER");
+    const pass = /resend/i.test(host) ? (clean("SMTP_PASS").match(/re_[A-Za-z0-9_]{10,}/)?.[0] ?? clean("SMTP_PASS")) : clean("SMTP_PASS").replace(/\s+/g, "");
     transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
+      host,
       port,
       secure: port === 465,
-      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+      auth: { user, pass },
       connectionTimeout: 10_000,
       greetingTimeout: 10_000,
       socketTimeout: 15_000,
