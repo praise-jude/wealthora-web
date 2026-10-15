@@ -13,7 +13,7 @@
  *
  * Plain TypeScript with explicit .ts imports so it also runs from Node scripts and tests.
  */
-import { list, newId, nowIso, op, Q, tableName, transact } from "./appwrite.ts";
+import { get, list, newId, nowIso, op, Q, tableName, transact } from "./appwrite.ts";
 import { finishSettlement } from "./betting.ts";
 import { settleVirtual } from "./virtual.ts";
 import { settleBasket } from "./vbasket.ts";
@@ -223,12 +223,16 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
   // 9. The newer features: anything a person needs to act on.
   await step("Airtime and bills", async () => {
     if (await gameOff("bills")) return { state: "ok", detail: "Switched off in Game controls." };
+    // The warning level is Admin → Settings → Business "Bills provider wallet: warn below" (₦10,000 unless changed; 0 = never).
+    const lowRow = await get<{ value: string }>("settings", "billsLowBalance").catch(() => null);
+    const lowN = lowRow ? Number(lowRow.value) : 10_000;
+    const low = Number.isFinite(lowN) && lowN >= 0 ? Math.round(lowN * 100) : 10_000 * 100;
     if (billsProvider() === "paybeta") {
       const b = await paybetaBalance();
       const stuck = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("bill_payments")} WHERE status = 'pending' AND created_at < $1`, [new Date(now - 3_600_000).toISOString()]);
       if (!b.ok) return { state: "warn", detail: `Paybeta didn't answer (${b.error.slice(0, 80)}). Members' payments will fail and be refunded: check PAYBETA_API_KEY in Vercel, or switch "Airtime and bills" off.` };
       const parts: string[] = [];
-      if (b.balanceKobo < 10_000 * 100) parts.push(`Paybeta wallet is low: ₦${(b.balanceKobo / 100).toLocaleString("en-US")}. Fund it at console.paybeta.ng or payments will fail.`);
+      if (low && b.balanceKobo < low) parts.push(`Paybeta wallet is low: ₦${(b.balanceKobo / 100).toLocaleString("en-US")}. Fund it at console.paybeta.ng or payments will fail.`);
       if (n(stuck)) parts.push(`${n(stuck)} payment${n(stuck) === 1 ? " has" : "s have"} waited over an hour for Paybeta. They finish or refund by themselves; check them on console.paybeta.ng if they stay.`);
       return parts.length ? { state: "warn", detail: parts.join(" ") } : { state: "ok", detail: `Paybeta connected${paybetaIsTest() ? " (sandbox)" : ""} · wallet ₦${(b.balanceKobo / 100).toLocaleString("en-US")}.` };
     }
@@ -238,7 +242,7 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
     const stuck = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("bill_payments")} WHERE status = 'pending' AND created_at < $1`, [new Date(now - 3_600_000).toISOString()]);
     if (!h.ok) return { state: "warn", detail: `VTpass refused the keys (${h.error.slice(0, 80)}). Members' payments will fail and be refunded: check the keys in Vercel, or switch "Airtime and bills" off.` };
     const parts: string[] = [];
-    if (h.balance < 10_000 * 100) parts.push(`VTpass wallet is low: ₦${(h.balance / 100).toLocaleString("en-US")}. Fund it at vtpass.com or payments will fail.`);
+    if (low && h.balance < low) parts.push(`VTpass wallet is low: ₦${(h.balance / 100).toLocaleString("en-US")}. Fund it at vtpass.com or payments will fail.`);
     if (n(stuck)) parts.push(`${n(stuck)} payment${n(stuck) === 1 ? " has" : "s have"} waited over an hour for VTpass. They finish or refund by themselves; check them on vtpass.com if they stay.`);
     return parts.length ? { state: "warn", detail: parts.join(" ") } : { state: "ok", detail: `VTpass connected · wallet ₦${(h.balance / 100).toLocaleString("en-US")}.` };
   });
