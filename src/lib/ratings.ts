@@ -19,12 +19,21 @@ export type PastMatch = { home: string; away: string; hg: number; ag: number; at
  * last: when this team last played, for the fixture-congestion term.
  */
 export type TeamRating = { att: number; def: number; games: number; hadv: number; form: { att: number; def: number }; last: number };
-export type LeagueModel = { teams: Map<string, TeamRating>; cH: number; cA: number; ha: number; fittedAt: number; matches: number };
+/** formWeight / hadvWeight: how much form and per-team home advantage count in expectedGoals (the ratings keep the raw values). */
+export type LeagueModel = { teams: Map<string, TeamRating>; cH: number; cA: number; ha: number; fittedAt: number; matches: number; formWeight?: number; hadvWeight?: number };
 
 export const HALF_LIFE_DAYS = 240;
-const PRIOR_GAMES = 4;
+/** Tuned 2026-10-15 on the walk-forward backtest (was 4): 9 pseudo-games of shrinkage. See scripts/tune-model.ts. */
+const PRIOR_GAMES = 9;
 const NEWCOMER = { att: 0.85, def: 1.15 };
 const RHO = -0.07;
+/**
+ * How much short-run form and per-team home advantage count in predictions (1 = fully, 0 = not at all). Tuned 2026-10-15 on the
+ * walk-forward backtest (scripts/tune-model.ts): form off and home advantage at half strength cut the log loss on 487 unseen
+ * matches from 1.0363 to 1.0040. Form is still measured and shown (analytics), it just no longer moves the forecast.
+ */
+const FORM_WEIGHT = 0;
+const HADV_WEIGHT = 0.5;
 const DAY = 86_400_000;
 
 /** Short-run form: how many recent games to compare against the long-run expectation. */
@@ -45,7 +54,11 @@ export const CONFIDENCE_GAMES = 12;
 const clamp = (x: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, x));
 
 /** Fit a league's ratings from matches played before `asOf`. Null with too little data. */
-export type FitOptions = { halfLifeDays?: number; priorGames?: number; newcomer?: { att: number; def: number } };
+/**
+ * Tunable parts of the fit (defaults = the constants above). formWeight / hadvWeight scale the short-run form and per-team home
+ * advantage (1 = as fitted, 0 = off, in between = shrunk towards 1); rho is the low-score (Dixon-Coles) correction used in tests.
+ */
+export type FitOptions = { halfLifeDays?: number; priorGames?: number; newcomer?: { att: number; def: number }; formWeight?: number; hadvWeight?: number; rho?: number };
 export function fitLeague(all: PastMatch[], asOf: number, opt: FitOptions = {}): LeagueModel | null {
   const HALF = opt.halfLifeDays ?? HALF_LIFE_DAYS, PRIOR = opt.priorGames ?? PRIOR_GAMES, NEW = opt.newcomer ?? NEWCOMER;
   const ms = all.filter((m) => m.at < asOf && Number.isFinite(m.hg) && Number.isFinite(m.ag));
@@ -135,7 +148,7 @@ export function fitLeague(all: PastMatch[], asOf: number, opt: FitOptions = {}):
   for (const m of ms) { last.set(m.home, Math.max(last.get(m.home) ?? 0, m.at)); last.set(m.away, Math.max(last.get(m.away) ?? 0, m.at)); }
   return {
     teams: new Map(names.map((t) => [t, { att: att.get(t)!, def: def.get(t)!, games: games.get(t)!, hadv: hadv.get(t)!, form: form.get(t)!, last: last.get(t) ?? asOf }])),
-    cH, cA, ha: haMean, fittedAt: asOf, matches: ms.length,
+    cH, cA, ha: haMean, fittedAt: asOf, matches: ms.length, formWeight: opt.formWeight ?? FORM_WEIGHT, hadvWeight: opt.hadvWeight ?? HADV_WEIGHT,
   };
 }
 
@@ -157,10 +170,11 @@ export function expectedGoals(
   const h = model.teams.get(home), a = model.teams.get(away);
   if (!h || !a) return null;
   const tired = (d: number | null | undefined) => (d == null ? 1 : d >= RESTED_DAYS ? 1 : d <= 2 ? 0.94 : d <= 4 ? 0.97 : 0.99);
-  const homeForm = (h.form?.att ?? 1) * (a.form?.def ?? 1);
-  const awayForm = (a.form?.att ?? 1) * (h.form?.def ?? 1);
-  const lh = model.cH * h.att * a.def * (h.hadv ?? 1) * homeForm * tired(rest?.home);
-  const la = model.cA * a.att * h.def * (a.hadv ?? 1) * awayForm * tired(rest?.away);
+  const fw = model.formWeight ?? FORM_WEIGHT, hw = model.hadvWeight ?? HADV_WEIGHT;
+  const homeForm = Math.pow((h.form?.att ?? 1) * (a.form?.def ?? 1), fw);
+  const awayForm = Math.pow((a.form?.att ?? 1) * (h.form?.def ?? 1), fw);
+  const lh = model.cH * h.att * a.def * Math.pow(h.hadv ?? 1, hw) * homeForm * tired(rest?.home);
+  const la = model.cA * a.att * h.def * Math.pow(a.hadv ?? 1, hw) * awayForm * tired(rest?.away);
   return { lh: Math.max(0.05, lh), la: Math.max(0.05, la) };
 }
 
@@ -239,7 +253,7 @@ export function backtest(all: PastMatch[], from: number, opt: FitOptions = {}) {
     const before = ms.filter((x) => x.at < cut);
     const base = { home: before.filter((x) => x.hg > x.ag).length / before.length, draw: before.filter((x) => x.hg === x.ag).length / before.length, away: before.filter((x) => x.hg < x.ag).length / before.length };
     const result = m.hg > m.ag ? "home" : m.hg === m.ag ? "draw" : "away";
-    const c = marketChances(g), s = score1x2(c, result), b = score1x2(base, result);
+    const c = marketChances(g, opt.rho ?? RHO), s = score1x2(c, result), b = score1x2(base, result);
     sums.n++; sums.ll += s.logLoss; sums.br += s.brier; sums.hit += Number(s.hit); sums.baseLl += b.logLoss; sums.baseBr += b.brier; sums.baseHit += Number(b.hit);
     sums.overLl += -Math.log(Math.max(1e-6, m.hg + m.ag > 2 ? c.over25 : 1 - c.over25));
   }
