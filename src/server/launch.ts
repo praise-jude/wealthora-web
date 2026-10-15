@@ -22,12 +22,13 @@ export async function launchChecklist(): Promise<Check[]> {
   const env = (k: string) => Boolean(process.env[k]?.trim());
   const [modes, owner] = await Promise.all([
     engineModes().catch(() => ({ value: "on", weight: "20" })),
-    // Money in the owner/admin wallets (often test credits): should be zero, or real, before members join.
-    sql<{ n: number }>(
-      `SELECT COALESCE(SUM(l.amount), 0)::bigint AS n FROM ${tableName("ledger_entries")} l JOIN ${tableName("users")} u ON u.id = l.user_id
-        WHERE u.role <> 'user' AND l.wallet = 'funding' AND (l.status = 'completed' OR (l.amount < 0 AND l.status IN ('pending', 'processing')))`,
+    // Money in each owner/admin wallet (often test credits): should be zero, or real, before members join.
+    sql<{ name: string; email: string; n: number }>(
+      `SELECT u.name, u.email, COALESCE(SUM(l.amount), 0)::bigint AS n FROM ${tableName("ledger_entries")} l JOIN ${tableName("users")} u ON u.id = l.user_id
+        WHERE u.role <> 'user' AND l.wallet = 'funding' AND (l.status = 'completed' OR (l.amount < 0 AND l.status IN ('pending', 'processing')))
+        GROUP BY u.id, u.name, u.email HAVING COALESCE(SUM(l.amount), 0) <> 0 ORDER BY n DESC`,
       [],
-    ).then((r) => Number(r.rows[0]?.n ?? 0)).catch(() => 0),
+    ).then((r) => r.rows.map((x) => ({ name: x.name, email: x.email, n: Number(x.n) }))).catch(() => [] as { name: string; email: string; n: number }[]),
   ]);
   const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
   return [
@@ -44,7 +45,12 @@ export async function launchChecklist(): Promise<Check[]> {
     { name: "Admin alerts (Telegram)", ok: env("TELEGRAM_BOT_TOKEN") && env("TELEGRAM_ADMIN_CHAT_ID"), must: true, detail: env("TELEGRAM_ADMIN_CHAT_ID") ? "Alerts go to your Telegram admin chat." : "Set TELEGRAM_ADMIN_CHAT_ID so withdrawals and problems reach you." },
     { name: "AI (tips reasons, Ask Wealthora)", ok: assistantReady(), must: false, detail: assistantReady() ? "An AI key is connected." : "Optional: add GROQ_API_KEY (or Gemini / Claude)." },
     { name: "Prediction engine on Auto", ok: modes.weight === "auto", must: false, detail: modes.weight === "auto" ? "The model's share follows the graded record." : `Model share is fixed at ${modes.weight}%: set it to Auto in Admin → Developer API → Prediction engine.` },
-    { name: "Owner test money cleared", ok: owner <= 0, must: true, detail: owner > 0 ? `Admin wallets hold ${naira(owner)}. If it's test credit, reverse it in Admin → Wallets before members join.` : "No money in admin wallets." },
+    {
+      name: "Owner test money cleared", ok: !owner.some((o) => o.n > 0), must: true,
+      detail: owner.some((o) => o.n > 0)
+        ? `Still in admin wallets: ${owner.filter((o) => o.n > 0).map((o) => `${o.name} (${o.email}) ${naira(o.n)}`).join(" · ")}. Remove it in Admin → Wallets → Adjust (Remove money) before members join.`
+        : "No money in admin wallets.",
+    },
     { name: "Maintenance mode off", ok: !cfg.maintenanceMode, must: true, detail: cfg.maintenanceMode ? "Members see the 'back soon' page: switch it off in Admin → Settings." : "Off." },
   ];
 }
