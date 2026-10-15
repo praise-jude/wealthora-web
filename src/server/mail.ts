@@ -37,9 +37,15 @@ export async function sendMailDetailed(mail: Mail): Promise<{ ok: boolean; detai
     return { ok: true, detail: String(r.response ?? "accepted").slice(0, 200) };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    const hint = /535|Username and Password not accepted|BadCredentials/i.test(msg)
-      ? " → Gmail refused the login: SMTP_USER must be the full Gmail address and SMTP_PASS a 16-letter App Password with no spaces (not your normal password). Make a new App Password if unsure, then redeploy."
-      : /ETIMEDOUT|ECONNREFUSED|ENOTFOUND/i.test(msg) ? " → Can't reach the mail server: check SMTP_HOST (smtp.gmail.com) and SMTP_PORT (465)." : "";
+    const host = (process.env.SMTP_HOST ?? "").toLowerCase();
+    const loginHint = host.includes("resend")
+      ? " → Resend refused the login: SMTP_USER must be exactly resend and SMTP_PASS your Resend API key (starts re_), with no spaces. Fix them in Vercel, then redeploy."
+      : host.includes("zoho")
+        ? " → Zoho refused the login: SMTP_USER must be your full Zoho address and SMTP_PASS a Zoho app password. Fix them in Vercel, then redeploy."
+        : " → Gmail refused the login: SMTP_USER must be the full Gmail address and SMTP_PASS a 16-letter App Password with no spaces (not your normal password). Make a new App Password if unsure, then redeploy.";
+    const hint = /535|Username and Password not accepted|BadCredentials|Authentication credentials invalid/i.test(msg)
+      ? loginHint
+      : /ETIMEDOUT|ECONNREFUSED|ENOTFOUND/i.test(msg) ? ` → Can't reach the mail server: check SMTP_HOST (${host || "not set"}) and SMTP_PORT (465).` : "";
     return { ok: false, detail: `${msg}${hint}`.slice(0, 500) };
   }
 }
