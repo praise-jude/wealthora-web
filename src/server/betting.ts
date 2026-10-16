@@ -19,7 +19,7 @@ import { create, get, getMany, isConflict, list, listAll, newId, nowIso, op, Q, 
 import { sql } from "./sql.ts";
 import {
   betOutcome, boostBps, boostTopOf, insuranceFee, cashOutValue, FLEX_RULES, SYSTEM_MAX_LEGS, SYSTEM_MIN_LEGS, systemLines, checkPrices, combinedOdds, DEFAULT_LIMITS, IN_PLAY_DELAY_MS, K, LIVE_WINDOW_MIN, mainMarket, MAX_LEGS, parseMarket, pickLabel, PLAY_GRANT, potentialFor,
-  insuredAmount, outcomesOf, resolveOutcome, selectionId, type BetLimits, type HalfTime, type Insurance, type LegResult,
+  insuredAmount, isEventMarket, isPlayerMarket, outcomesOf, resolveOutcome, selectionId, type BetLimits, type HalfTime, type Insurance, type LegResult,
 } from "../lib/betting.ts";
 import { builderPrice, deriveFootballPrices } from "../lib/builder.ts";
 import { rgBetBlock } from "./rg.ts";
@@ -192,6 +192,9 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
     const sels = await getMany<SelectionRow>("selections", ids);
     if (sels.size !== ids.length) return { ok: false, error: "One of your picks is no longer offered. Remove it and try again." };
     const fixtures = await getMany<FixtureRow>("fixtures", [...sels.values()].map((s) => s.fixture_id));
+    // Player picks are labelled with the player's name.
+    const playerIds = [...sels.values()].filter((s) => isPlayerMarket(s.market)).map((s) => s.outcome);
+    if (playerIds.length) await (await import("./playerstats.ts")).loadPlayerNames(playerIds);
     const now = Date.now();
     const seen = new Set<string>();
     const legs: { sel: Row<SelectionRow>; label: string; live: boolean }[] = [];
@@ -221,7 +224,8 @@ export async function placeBet(userId: string, picks: Pick[], stake: number, aud
       if (started(f, now)) return { ok: false, error: "Bet Builder closes at kick-off." };
       if (opts.freeBetId) return { ok: false, error: "Free bets can't be used on a Bet Builder." };
       const all = await listAll<SelectionRow>("selections", [Q.equal("fixture_id", f.$id), Q.equal("status", "open")]);
-      const priced = builderPrice(Object.fromEntries(all.map((x) => [`${x.market}:${x.outcome}`, x.odds])), legs.map((l) => ({ market: l.sel.market, outcome: l.sel.outcome, odds: l.sel.odds })));
+      const ev = legs.some((l) => isEventMarket(l.sel.market)) ? await (await import("./playerstats.ts")).eventModel(f.$id) : null;
+      const priced = builderPrice(Object.fromEntries(all.map((x) => [`${x.market}:${x.outcome}`, x.odds])), legs.map((l) => ({ market: l.sel.market, outcome: l.sel.outcome, odds: l.sel.odds })), ev);
       if ("error" in priced) return { ok: false, error: priced.error };
       if (priced.odds !== opts.builder.odds) return { ok: false, oddsChanged: true, error: "The Bet Builder price changed. Check the new price and place the bet again." };
       builderOdds = priced.odds;
@@ -860,14 +864,30 @@ async function settleLeg(leg: Row<LegRow>, result: LegResult): Promise<"paid" | 
   });
 }
 
-async function sweepLegs(fixtureId: string, decide: (leg: Row<LegRow>) => LegResult) {
+/** Decide every open pick on a fixture; a pick `decide` returns null for stays open (event markets wait for their data). */
+async function sweepLegs(fixtureId: string, decide: (leg: Row<LegRow>) => LegResult | null) {
   const open = await listAll<LegRow>("bet_legs", [Q.equal("fixture_id", fixtureId), Q.equal("status", "open")]);
-  const tally = { legs: open.length, paid: 0, lost: 0, refunded: 0 };
+  const tally = { legs: 0, paid: 0, lost: 0, refunded: 0 };
   for (const leg of open) {
-    const r = await settleLeg(leg, decide(leg));
+    const result = decide(leg);
+    if (result === null) continue;
+    tally.legs++;
+    const r = await settleLeg(leg, result);
     if (r !== "waiting") tally[r]++;
   }
   return tally;
+}
+
+/**
+ * Settle the event-market picks (goalscorer, bookings, cards) of a fixture whose events are known. `decide` gets the market and
+ * outcome. Safe to repeat: only open selections and picks are touched.
+ */
+export async function settleEventLegs(fixtureId: string, decide: (market: string, outcome: string) => LegResult) {
+  return withLock(`fixture:${fixtureId}`, async () => {
+    const sels = (await listAll<SelectionRow>("selections", [Q.equal("fixture_id", fixtureId), Q.equal("status", "open")])).filter((s) => isEventMarket(s.market));
+    if (sels.length) await transact(sels.map((s) => op.update("selections", s.$id, { status: decide(s.market, s.outcome) })));
+    return sweepLegs(fixtureId, (leg) => (isEventMarket(leg.market) ? decide(leg.market, leg.outcome) : null));
+  });
 }
 
 const scoreOk = (n: number) => Number.isInteger(n) && n >= 0 && n <= 999;
@@ -895,11 +915,12 @@ export async function settleFixture(fixtureId: string, home: number, away: numbe
       const a = audit(`settled ${f.home} v ${f.away} at ${home}–${away}${half ? ` (half time ${half.home}–${half.away})` : ""}`, fixtureId);
       await transact([
         op.update("fixtures", fixtureId, { status: "settled", home_score: home, away_score: away, ht_home: half?.home ?? null, ht_away: half?.away ?? null, settled_at: nowIso() }),
-        ...sels.map((s) => op.update("selections", s.$id, { status: resolveOutcome(s.market, s.outcome, home, away, half) })),
+        // Event markets (goalscorer, bookings, cards) stay open until their match data is in (playerstats.ts).
+        ...sels.filter((s) => !isEventMarket(s.market)).map((s) => op.update("selections", s.$id, { status: resolveOutcome(s.market, s.outcome, home, away, half) })),
         ...(a ? [a] : []),
       ]);
     }
-    const t = await sweepLegs(fixtureId, (leg) => resolveOutcome(leg.market, leg.outcome, home, away, half));
+    const t = await sweepLegs(fixtureId, (leg) => (isEventMarket(leg.market) ? null : resolveOutcome(leg.market, leg.outcome, home, away, half)));
     // Accumulators still running on other matches may now have reached their auto cash-out target.
     await runAutoCashOutAfterResult(fixtureId);
     return { ok: true, message: `Settled at ${home}–${away}. ${t.legs} pick${t.legs === 1 ? "" : "s"} decided: ${t.paid} bet${t.paid === 1 ? "" : "s"} paid, ${t.lost} lost, ${t.refunded} refunded.` };

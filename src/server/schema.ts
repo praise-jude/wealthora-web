@@ -215,6 +215,10 @@ export const tables: Record<string, TableDef> = {
       s("prize_type", 10), s("sponsor", 60)],
     indexes: [k("status"), k("created_at")],
   },
+  // Football players we offer player markets on (row id "us<understat id>"), for labels.
+  players: { columns: [s("name", 80, true), s("league", 20), d("updated_at")], indexes: [] },
+  // A match's player and card model for Bet Builder prices (row id = fixture id; model = JSON, see lib/builder.ts EventModel).
+  event_models: { columns: [t("model", true), d("created_at", true)], indexes: [] },
   // White-label prediction contests run by API customers (product "contests"): free to enter, prizes given by the business.
   // fixtures = JSON list of fixture ids; test = made with a sandbox key. status: open | closed (ended early by the business).
   contests: {

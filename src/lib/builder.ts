@@ -8,11 +8,37 @@
  * Only full-time football markets that the final score settles cleanly: result, double chance, totals, both teams to score,
  * handicap and correct score.
  */
-import { parseMarket, resolveOutcome } from "./betting.ts";
+import { isEventMarket, parseMarket, resolveOutcome } from "./betting.ts";
 
 export const BUILDER_MARGIN = 0.1;
 export const BUILDER_MAX_PICKS = 6;
-export const BUILDER_FAMILIES = ["1x2", "dc", "ou", "btts", "hts", "ats", "oe", "hc", "cs"];
+export const BUILDER_FAMILIES = ["1x2", "dc", "ou", "btts", "hts", "ats", "oe", "hc", "cs", "gs", "bk", "cd"];
+
+/**
+ * Player and card markets of one match (src/server/playerstats.ts): for each goalscorer, which side he plays for and his share of
+ * that side's goals (q, so P(scores | the side scores n) = 1 - (1 - q)^n, given he plays); each booking candidate's chance of a
+ * card; and the expected total of cards (Poisson). Cards are taken as independent of the score.
+ */
+export type EventModel = { gs: Record<string, { side: "h" | "a"; q: number }>; bk: Record<string, number>; cards: number };
+const poisCdf = (l: number, k: number) => {
+  let p = 0;
+  for (let i = 0; i <= k; i++) p += pois(l, i);
+  return p;
+};
+/** The chance of one event pick given the final score (home i, away j), or null when the model doesn't cover it. */
+function eventChance(market: string, outcome: string, i: number, j: number, ev: EventModel): number | null {
+  if (market === "gs") {
+    const g = ev.gs[outcome];
+    return g ? 1 - Math.pow(1 - g.q, g.side === "h" ? i : j) : null;
+  }
+  if (market === "bk") return ev.bk[outcome] ?? null;
+  const cd = /^cd(\d+)$/.exec(market);
+  if (cd) {
+    const under = poisCdf(ev.cards, Math.floor(Number(cd[1]) / 10));
+    return outcome === "under" ? under : outcome === "over" ? 1 - under : null;
+  }
+  return null;
+}
 const MAX_GOALS = 10;
 
 const pois = (l: number, k: number) => {
@@ -81,11 +107,18 @@ export function fitGoals(result: { home: number; draw: number; away: number }, o
 }
 
 /** The model's chance that every pick wins. */
-export function jointChance(picks: { market: string; outcome: string }[], goals: { lh: number; la: number }): number {
+export function jointChance(picks: { market: string; outcome: string }[], goals: { lh: number; la: number }, ev?: EventModel | null): number {
   const g = grid(goals.lh, goals.la);
+  const scorePicks = picks.filter((k) => !isEventMarket(k.market));
+  const eventPicks = picks.filter((k) => isEventMarket(k.market));
   let p = 0;
   for (let i = 0; i <= MAX_GOALS; i++)
-    for (let j = 0; j <= MAX_GOALS; j++) if (picks.every((k) => resolveOutcome(k.market, k.outcome, i, j) === "won")) p += g[i]![j]!;
+    for (let j = 0; j <= MAX_GOALS; j++) {
+      if (!scorePicks.every((k) => resolveOutcome(k.market, k.outcome, i, j) === "won")) continue;
+      let cell = g[i]![j]!;
+      for (const k of eventPicks) cell *= ev ? (eventChance(k.market, k.outcome, i, j, ev) ?? 0) : 0;
+      p += cell;
+    }
   return p;
 }
 
@@ -93,7 +126,7 @@ export function jointChance(picks: { market: string; outcome: string }[], goals:
  * Price a Bet Builder (odds x100), or an error. `prices` = every open price of the match, "market:outcome" → odds x100.
  * `picks` = the chosen selections with their own odds.
  */
-export function builderPrice(prices: Record<string, number>, picks: { market: string; outcome: string; odds: number }[]): { odds: number; chance: number } | { error: string } {
+export function builderPrice(prices: Record<string, number>, picks: { market: string; outcome: string; odds: number }[], ev?: EventModel | null): { odds: number; chance: number } | { error: string } {
   if (picks.length < 2) return { error: "Pick at least two selections from this match." };
   if (picks.length > BUILDER_MAX_PICKS) return { error: `A Bet Builder can have up to ${BUILDER_MAX_PICKS} picks.` };
   if (new Set(picks.map((p) => p.market)).size !== picks.length) return { error: "Only one pick per market." };
@@ -102,7 +135,8 @@ export function builderPrice(prices: Record<string, number>, picks: { market: st
   if (!home || !draw || !away) return { error: "Bet Builder needs the match result market." };
   const ou = prices["ou25:over"] && prices["ou25:under"] ? { over: prices["ou25:over"]!, under: prices["ou25:under"]! } : null;
   const goals = fitGoals({ home, draw, away }, ou);
-  const p = jointChance(picks, goals);
+  if (picks.some((k) => isEventMarket(k.market)) && !ev) return { error: "Player and card picks can't be built right now. Try again in a minute." };
+  const p = jointChance(picks, goals, ev);
   if (p < 0.002) return { error: "These picks can't all win together (or almost never do). Change one of them." };
   const fair = Math.floor(100 / (p * (1 + BUILDER_MARGIN)));
   // Never pay more than the same picks as separate odds multiplied.

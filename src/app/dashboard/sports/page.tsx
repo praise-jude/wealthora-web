@@ -9,6 +9,7 @@ import { ButtonLink } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatDateTime, formatDayLabel } from "@/lib/format";
 import { looksFor } from "@/server/teamlook";
+import { loadPlayerNames } from "@/server/playerstats";
 import { requireUser } from "@/server/auth";
 import { betBalance, BOOKING_RE, editableBet, hotPicks, listOpenFixtures } from "@/server/betting";
 import { listFreeBets } from "@/server/promos";
@@ -28,6 +29,7 @@ export default async function SportsPage({ searchParams }: PageProps<"/dashboard
   const real = cfg.realBetting;
   const [fixtures, balance, freeBets, rg, tips, favourites] = await Promise.all([listOpenFixtures(), betBalance(user.id, real ? "real" : "demo"), listFreeBets(user.id), getRg(user.id), listTips(3), listFavourites(user.id)]);
   const looks = await looksFor(fixtures);
+  const players: Record<string, string> = await loadPlayerNames(fixtures.flatMap((f) => Object.keys(f.prices).filter((k) => k.startsWith("gs:") || k.startsWith("bk:")).map((k) => k.slice(3)))).catch(() => ({}));
   const hot = real ? await hotPicks(10).catch(() => []) : [];
   const [boostTop, promos] = await Promise.all([effectiveBoostTop(cfg.accaBoostTop), real ? livePromos().catch(() => []) : Promise.resolve([])]);
   // Edit Bet: the member's own open bet, loaded into the slip.
@@ -59,6 +61,7 @@ export default async function SportsPage({ searchParams }: PageProps<"/dashboard
       ) : (
         <Sportsbook
           balance={balance}
+          players={players}
           t={{ ...m.slip, ...m.bet }}
           boostTop={boostTop}
           hot={hot}

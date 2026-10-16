@@ -12,7 +12,7 @@ import { eloTables } from "./eloratings";
 import { fullMarkets } from "@/lib/ratings";
 import { ownFootballPrices } from "@/lib/ownodds";
 import { ELO_SPORTS, eloChance, eloPrices } from "@/lib/elo";
-import { parseMarket } from "@/lib/betting";
+import { parseMarket, partialMarket } from "@/lib/betting";
 
 const MAX = 100_000;
 /** A buyer's margin from the query: 0 to 25 %, 5 when not given. */
@@ -27,7 +27,7 @@ export function reprice(prices: Record<string, number>, margin: number): Record<
   const byMarket = new Map<string, [string, number][]>();
   for (const [k, odds] of Object.entries(prices)) {
     const [market = "", outcome = ""] = k.split(":");
-    if (parseMarket(market)?.family === "cs" || odds <= 100) continue;
+    if (partialMarket(market) || odds <= 100) continue;
     (byMarket.get(market) ?? byMarket.set(market, []).get(market)!).push([outcome, odds]);
   }
   const out: Record<string, number> = {};

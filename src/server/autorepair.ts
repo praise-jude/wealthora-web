@@ -67,7 +67,9 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
   // 1. Sports results that weren't fully paid.
   await step("Sports results paid", async () => {
     const r = await sql<{ id: string }>(
-      `SELECT DISTINCT f.id FROM ${tableName("fixtures")} f JOIN ${tableName("bet_legs")} l ON l.fixture_id = f.id AND l.status = 'open' WHERE f.status IN ('settled', 'void') LIMIT 25`,
+      // Goalscorer, booking and card picks wait for the match's event data on purpose (playerstats.ts settles them).
+      `SELECT DISTINCT f.id FROM ${tableName("fixtures")} f JOIN ${tableName("bet_legs")} l ON l.fixture_id = f.id AND l.status = 'open'
+        WHERE (f.status = 'void' OR (f.status = 'settled' AND l.market NOT IN ('gs', 'bk') AND l.market NOT LIKE 'cd%')) LIMIT 25`,
     );
     for (const { id } of r.rows) await finishSettlement(id);
     return r.rows.length ? { state: "fixed", detail: `Finished paying ${r.rows.length} match${r.rows.length === 1 ? "" : "es"} whose settlement had stopped halfway.` } : { state: "ok", detail: "Every settled match has been paid." };

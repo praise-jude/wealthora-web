@@ -27,14 +27,30 @@ export const IN_PLAY_DELAY_MS = 5_000;
  */
 export const SPORTS = ["Football", "Basketball", "Tennis", "Ice Hockey", "American Football", "MMA", "Boxing"] as const;
 export type Sport = (typeof SPORTS)[number];
-export type Family = "1x2" | "dc" | "dnb" | "ml" | "ou" | "btts" | "ht1x2" | "hc" | "cs" | "oe" | "hts" | "ats";
+export type Family = "1x2" | "dc" | "dnb" | "ml" | "ou" | "btts" | "ht1x2" | "hc" | "cs" | "oe" | "hts" | "ats" | "gs" | "bk" | "cd";
 export type Market = { key: string; family: Family; line: number | null };
 /** Score at half time, needed only to settle first-half markets. */
 export type HalfTime = { home: number; away: number } | null;
 
-const PLAIN: Family[] = ["1x2", "dc", "dnb", "ml", "btts", "ht1x2", "cs", "oe", "hts", "ats"];
+const PLAIN: Family[] = ["1x2", "dc", "dnb", "ml", "btts", "ht1x2", "cs", "oe", "hts", "ats", "gs", "bk"];
+
+/**
+ * Event markets: settled from match events (goalscorers, cards), not from the final score. The score settlement leaves them
+ * open; src/server/playerstats.ts settles them when the match's event data is in. gs = anytime goalscorer and bk = player to
+ * be booked (outcome = the player's id), cd35 = total cards over/under 3.5.
+ */
+export const EVENT_FAMILIES: Family[] = ["gs", "bk", "cd"];
+export const isEventMarket = (market: string) => EVENT_FAMILIES.includes(parseMarket(market)?.family as Family);
+/** Player markets list their players from the prices, not from a fixed outcome list. */
+export const isPlayerMarket = (market: string) => market === "gs" || market === "bk";
+/** Player names by id, for labels (filled on the server from the players table and in the browser from the page data). */
+const PLAYER_NAMES = new Map<string, string>();
+export function rememberPlayers(names: Record<string, string>) {
+  for (const [id, name] of Object.entries(names)) PLAYER_NAMES.set(id, name);
+}
+export const playerName = (id: string) => PLAYER_NAMES.get(id) ?? "Player";
 /** Display order of markets on a fixture. */
-const ORDER: Family[] = ["1x2", "ml", "dc", "dnb", "ou", "btts", "hts", "ats", "oe", "hc", "ht1x2", "cs"];
+const ORDER: Family[] = ["1x2", "ml", "dc", "dnb", "ou", "btts", "hts", "ats", "oe", "hc", "ht1x2", "cs", "gs", "cd", "bk"];
 
 export function parseMarket(key: string): Market | null {
   if ((PLAIN as string[]).includes(key)) return { key, family: key as Family, line: null };
@@ -43,6 +59,11 @@ export function parseMarket(key: string): Market | null {
     const tenths = Number(ou[1]);
     // Half lines only, so a total can never land exactly on the line.
     return tenths % 10 === 5 ? { key, family: "ou", line: tenths / 10 } : null;
+  }
+  const cd = /^cd(\d{1,3})$/.exec(key);
+  if (cd) {
+    const tenths = Number(cd[1]);
+    return tenths % 10 === 5 ? { key, family: "cd", line: tenths / 10 } : null;
   }
   const hc = /^hc([+-])(\d{1,4})$/.exec(key);
   if (hc) {
@@ -58,6 +79,7 @@ export function parseMarket(key: string): Market | null {
 export function marketKey(family: Family, line?: number | null): string {
   const tenths = Math.round(Math.abs(line ?? 0) * 10);
   if (family === "ou") return `ou${tenths}`;
+  if (family === "cd") return `cd${tenths}`;
   if (family === "hc") return `hc${(line ?? 0) < 0 ? "-" : "+"}${tenths}`;
   return family;
 }
@@ -87,7 +109,12 @@ export function outcomesOf(market: string, sport?: string): { key: string; label
     case "ml":
       return two;
     case "ou":
+    case "cd":
       return [{ key: "over", label: "Over" }, { key: "under", label: "Under" }];
+    case "gs":
+    case "bk":
+      // One outcome per player, taken from the match's prices.
+      return [];
     case "btts":
     case "hts":
     case "ats":
@@ -118,6 +145,12 @@ export function marketLabel(market: string, sport?: string): string {
       return `Total ${unitOf(sport)} ${m.line}`;
     case "btts":
       return "Both teams to score";
+    case "gs":
+      return "Anytime goalscorer";
+    case "bk":
+      return "Player to be booked";
+    case "cd":
+      return `Total cards ${m.line}`;
     case "hts":
       return "Home team to score";
     case "ats":
@@ -134,11 +167,11 @@ export function marketLabel(market: string, sport?: string): string {
 }
 
 /** Every outcome must be priced for a market to be offered, except correct score, where any number of scores can be. */
-export const partialMarket = (market: string) => parseMarket(market)?.family === "cs";
+export const partialMarket = (market: string) => ["cs", "gs", "bk"].includes(parseMarket(market)?.family ?? "");
 
 /** Markets an admin can price for each sport. `lines` are the lines the form starts with; the admin can change them. */
 export const SPORT_MARKETS: Record<Sport, { family: Family; lines?: number[] }[]> = {
-  Football: [{ family: "1x2" }, { family: "dc" }, { family: "dnb" }, { family: "ou", lines: [0.5, 1.5, 2.5, 3.5, 4.5] }, { family: "btts" }, { family: "hts" }, { family: "ats" }, { family: "oe" }, { family: "hc", lines: [-1, 1, -1.5] }, { family: "ht1x2" }, { family: "cs" }],
+  Football: [{ family: "1x2" }, { family: "dc" }, { family: "dnb" }, { family: "ou", lines: [0.5, 1.5, 2.5, 3.5, 4.5] }, { family: "btts" }, { family: "hts" }, { family: "ats" }, { family: "oe" }, { family: "hc", lines: [-1, 1, -1.5] }, { family: "ht1x2" }, { family: "cs" }, { family: "gs" }, { family: "bk" }, { family: "cd" }],
   Basketball: [{ family: "ml" }, { family: "hc", lines: [-5.5] }, { family: "ou", lines: [165.5] }],
   Tennis: [{ family: "ml" }, { family: "hc", lines: [-1.5] }, { family: "ou", lines: [2.5] }, { family: "cs" }],
   // Moneyline sports (no draw in the main market): winner, plus a total where the sport has a score.
@@ -197,6 +230,12 @@ export function pickLabel(market: string, outcome: string, home: string, away: s
       return `${outcome === "over" ? "Over" : "Under"} ${m.line} ${unitOf(sport)}`;
     case "btts":
       return outcome === "yes" ? "Both teams to score" : "Both teams not to score";
+    case "gs":
+      return `${playerName(outcome)} to score (anytime)`;
+    case "bk":
+      return `${playerName(outcome)} to be booked`;
+    case "cd":
+      return `${outcome === "over" ? "Over" : "Under"} ${m.line} cards`;
     case "hts":
       return outcome === "yes" ? `${home} to score` : `${home} not to score`;
     case "ats":
@@ -218,7 +257,9 @@ const winner = (home: number, away: number) => (home > away ? "home" : home < aw
  */
 export function resolveOutcome(market: string, outcome: string, home: number, away: number, ht: HalfTime = null): LegResult {
   const m = parseMarket(market);
-  if (!m || (m.family !== "cs" && !outcomesOf(market).some((o) => o.key === outcome))) return "void";
+  // Event markets are never settled from the score (see EVENT_FAMILIES); callers skip them.
+  if (!m || EVENT_FAMILIES.includes(m.family)) return "void";
+  if (m.family !== "cs" && !outcomesOf(market).some((o) => o.key === outcome)) return "void";
   const result = winner(home, away);
   switch (m.family) {
     case "1x2":
@@ -239,6 +280,10 @@ export function resolveOutcome(market: string, outcome: string, home: number, aw
       return (away > 0 ? "yes" : "no") === outcome ? "won" : "lost";
     case "oe":
       return ((home + away) % 2 === 1 ? "odd" : "even") === outcome ? "won" : "lost";
+    case "gs":
+    case "bk":
+    case "cd":
+      return "void";
     case "ht1x2":
       if (!ht) return "void";
       return outcome === winner(ht.home, ht.away) ? "won" : "lost";

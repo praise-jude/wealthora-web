@@ -8,7 +8,7 @@ import { formatOdds, parseMarket } from "@/lib/betting";
 
 export type BuilderMarket = { market: string; label: string; outcomes: { id: string; label: string; pick: string; odds: number }[] };
 /** The score model fitted to this match's prices: expected goals, most likely scores and key chances (0–1). */
-export type BuilderAnalysis = { xg: [number, number]; scores: { score: string; p: number }[]; chances: { label: string; p: number }[] };
+export type BuilderAnalysis = { xg: [number, number]; scores: { score: string; p: number }[]; chances: { label: string; p: number }[]; scorers?: { name: string; side: "h" | "a"; p: number }[] };
 /** A ready-made build: its picks (selection ids), price and chance. */
 export type BuilderPreset = { label: string; ids: string[]; odds: number; chance: number };
 
@@ -21,6 +21,8 @@ const TABS: [string, (family: string) => boolean][] = [
   ["Goals", (f) => ["ou", "btts", "oe"].includes(f)],
   ["Teams", (f) => ["hts", "ats"].includes(f)],
   ["Handicap", (f) => f === "hc"],
+  ["Players", (f) => f === "gs" || f === "bk"],
+  ["Cards", (f) => f === "cd" || f === "bk"],
   ["Correct score", (f) => f === "cs"],
 ];
 
@@ -116,7 +118,17 @@ export function BetBuilder({
                 ))}
               </ul>
             </div>
-            <span className="text-[10px] text-muted">From our score model fitted to this match&apos;s odds. A guide, not a promise.</span>
+            {analysis.scorers && analysis.scorers.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="text-[11px] text-muted">Likely scorers:</span>
+                {analysis.scorers.map((x) => (
+                  <span key={x.name} className="rounded-full bg-card px-2.5 py-1">
+                    {x.name} <strong className="tabular-nums">{pct(x.p)}</strong>
+                  </span>
+                ))}
+              </div>
+            )}
+            <span className="text-[10px] text-muted">From our score model fitted to this match&apos;s odds and players&apos; season numbers. A guide, not a promise.</span>
           </section>
         )}
 

@@ -10,7 +10,7 @@ import { FavStar } from "@/components/dashboard/SocialButtons";
 import { mainMarket, MatchHeader, SportRail } from "@/components/dashboard/SportRail";
 import { Flag, TeamMark, type TeamLook } from "@/components/TeamMark";
 import { cn } from "@/components/ui/cn";
-import { BOOST_MIN_ODDS, BOOST_TABLE, BOOST_TOP_PCT, boostBps, combinedOdds, FLEX_RULES, insuranceFee, SYSTEM_MAX_LEGS, SYSTEM_MIN_LEGS, systemLines, featuredMarkets, formatOdds, K, marketLabel, marketsIn, MAX_LEGS, outcomesOf, pickLabel, potentialFor, type BetLimits } from "@/lib/betting";
+import { BOOST_MIN_ODDS, BOOST_TABLE, BOOST_TOP_PCT, boostBps, combinedOdds, FLEX_RULES, insuranceFee, SYSTEM_MAX_LEGS, SYSTEM_MIN_LEGS, systemLines, featuredMarkets, formatOdds, isPlayerMarket, K, marketLabel, marketsIn, MAX_LEGS, outcomesOf, pickLabel, playerName, potentialFor, rememberPlayers, type BetLimits } from "@/lib/betting";
 import { formatMoney } from "@/lib/format";
 import { fill, memberDict, type MDict } from "@/lib/i18n/member";
 
@@ -46,8 +46,10 @@ const small = "h-8 rounded-md border border-line px-3 text-xs font-semibold text
  * always come from the latest data, so after an odds change the slip shows (and sends) the new price. The server decides.
  */
 export function Sportsbook({
-  fixtures, balance, real, limits, boost, freeBets, initialCode, forCustomer, edit, insurance, favourites, initialQuery, t = EN, boostTop = BOOST_TOP_PCT, hot = [],
+  fixtures, balance, real, limits, boost, freeBets, initialCode, forCustomer, edit, insurance, favourites, initialQuery, t = EN, boostTop = BOOST_TOP_PCT, hot = [], players,
 }: {
+  /** Names of the players in goalscorer / booking markets (id → name). */
+  players?: Record<string, string>;
   t?: SlipText;
   /** The acca boost at 20 picks, in % (Admin → Settings); the whole boost table scales with it. */
   boostTop?: number;
@@ -65,6 +67,7 @@ export function Sportsbook({
   forCustomer?: boolean;
 }) {
   const router = useRouter();
+  if (players) rememberPlayers(players);
   const [picked, setPicked] = useState<Record<string, string>>(edit?.picks ?? {});
   const [stake, setStake] = useState(edit ? String(edit.stake / K) : "500");
   const [editing, setEditing] = useState(edit ?? null);
@@ -375,7 +378,9 @@ export function Sportsbook({
                           {open && mq && shown.length === 0 && <span className="text-xs text-muted">No market matches &quot;{marketQ[f.id]}&quot;.</span>}
                           <div className="flex flex-wrap gap-x-6 gap-y-3">
                             {shown.map((m) => {
-                              const outcomes = outcomesOf(m, f.sport).filter((o) => f.prices[`${m}:${o.key}`]);
+                              const outcomes = isPlayerMarket(m)
+                                ? Object.keys(f.prices).filter((k) => k.startsWith(`${m}:`)).map((k) => ({ key: k.slice(m.length + 1), label: playerName(k.slice(m.length + 1)).split(" ").slice(-1)[0]! })).sort((a, b) => f.prices[`${m}:${a.key}`]!.odds - f.prices[`${m}:${b.key}`]!.odds)
+                                : outcomesOf(m, f.sport).filter((o) => f.prices[`${m}:${o.key}`]);
                               return (
                                 <div key={m} role="group" aria-label={`${marketLabel(m, f.sport)}, ${f.home} v ${f.away}`} className="flex flex-col gap-1.5">
                                   <span className="text-[11px] font-semibold text-muted">{marketLabel(m, f.sport)}</span>

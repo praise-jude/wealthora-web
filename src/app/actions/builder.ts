@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { builderPrice } from "@/lib/builder";
-import { K } from "@/lib/betting";
+import { isEventMarket, K } from "@/lib/betting";
+import { eventModel } from "@/server/playerstats";
 import { formatMoney } from "@/lib/format";
 import { getMany, listAll, Q } from "@/server/appwrite";
 import { auditOp } from "@/server/audit";
@@ -21,7 +22,8 @@ export async function builderQuoteAction(selectionIds: string[]): Promise<{ odds
   const fixtures = new Set([...sels.values()].map((s) => s.fixture_id));
   if (fixtures.size !== 1) return { error: "A Bet Builder takes picks from one match only." };
   const all = await listAll<SelectionRow>("selections", [Q.equal("fixture_id", [...fixtures][0]!), Q.equal("status", "open")]);
-  return builderPrice(Object.fromEntries(all.map((x) => [`${x.market}:${x.outcome}`, x.odds])), [...sels.values()].map((s) => ({ market: s.market, outcome: s.outcome, odds: s.odds })));
+  const ev = [...sels.values()].some((s) => isEventMarket(s.market)) ? await eventModel([...fixtures][0]!) : null;
+  return builderPrice(Object.fromEntries(all.map((x) => [`${x.market}:${x.outcome}`, x.odds])), [...sels.values()].map((s) => ({ market: s.market, outcome: s.outcome, odds: s.odds })), ev);
 }
 
 export async function placeBuilderAction(selectionIds: string[], builderOdds: number, stakeText: string): Promise<{ error?: string; success?: string; ref?: string; oddsChanged?: boolean }> {
