@@ -38,6 +38,33 @@ const key = (name: "ODDS_API_KEY" | "FOOTBALL_DATA_KEY") => {
 export const freeFeedEnabled = () => Boolean(key("FOOTBALL_DATA_KEY"));
 const oddsApiOn = () => Boolean(key("ODDS_API_KEY"));
 /** "Our own football odds: margin" (Admin → Settings, %); 0 = bookmaker odds instead. */
+/** Fixtures we priced ourselves carry this in created_by, so their results can be checked. */
+const OWN_BY = "own-odds";
+/** The auto-adjust keeps the margin in this range (%). */
+const MARGIN_MIN = 6, MARGIN_MAX = 14;
+
+/**
+ * Once a day: how members did on our own-priced matches over the last 30 days (every settled pick: won = its odds back,
+ * lost = 0). Getting back more than they staked means our prices are too generous → margin +1; getting back under 88% means
+ * we can afford better prices → margin −1. Needs 100+ settled picks; never changes a margin of 0 (own odds switched off).
+ */
+async function tuneMargin(now: number): Promise<string | null> {
+  const margin = await ownMargin();
+  if (margin <= 0) return null;
+  const fx = await listAll<{ $id: string }>("fixtures", [Q.equal("created_by", OWN_BY), Q.equal("status", "settled"), Q.gt("starts_at", new Date(now - 30 * 86_400_000).toISOString()), Q.limit(3000), Q.select([])]);
+  if (!fx.length) return null;
+  const legs: { odds: number; status: string }[] = [];
+  for (let i = 0; i < fx.length; i += 200) legs.push(...(await listAll<{ odds: number; status: string }>("bet_legs", [Q.equal("fixture_id", fx.slice(i, i + 200).map((f) => f.$id)), Q.equal("status", ["won", "lost"]), Q.limit(20_000)])));
+  if (legs.length < 100) return null;
+  const back = legs.reduce((a, l) => a + (l.status === "won" ? l.odds / 100 : 0), 0) / legs.length;
+  const next = back > 1 ? Math.min(MARGIN_MAX, margin + 1) : back < 0.88 ? Math.max(MARGIN_MIN, margin - 1) : margin;
+  if (next === margin) return null;
+  const value = String(next);
+  if (await get("settings", "ownOddsMargin")) await update("settings", "ownOddsMargin", { value, updated_by: null, updated_at: nowIso() });
+  else await create("settings", "ownOddsMargin", { value, updated_by: null, updated_at: nowIso() });
+  return `own odds margin ${margin}% → ${next}% (members got back ${Math.round(back * 100)}% of stakes on ${legs.length} picks)`;
+}
+
 async function ownMargin(): Promise<number> {
   const row = await get<{ value: string }>("settings", "ownOddsMargin").catch(() => null);
   const n = row ? Number(row.value) : 8;
@@ -97,7 +124,7 @@ export const PAID_NAMES: Record<string, string[]> = { CL: ["UEFA Champions Leagu
 /** Stop fetching odds when fewer credits than this are left this month. */
 const KEEP_CREDITS = 20;
 
-type State = { lastRun: string | null; oddsDay: Record<string, string>; credits: number | null; summary: string; error: string | null; scoresAt?: Record<string, string> };
+type State = { lastRun: string | null; oddsDay: Record<string, string>; credits: number | null; summary: string; error: string | null; scoresAt?: Record<string, string>; marginDay?: string };
 /** A fresh empty state each time (the sync writes into oddsDay / scoresAt, so a shared object would carry over between runs). */
 const empty = (): State => ({ lastRun: null, oddsDay: {}, credits: null, summary: "", error: null, scoresAt: {} });
 export async function freeFeedState(): Promise<State> {
@@ -343,6 +370,12 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
       eventsOf.set(lg.odds, ev);
       if (ev.some((e) => { const t = Date.parse(e.commence_time); return t > now && t < now + 36 * HOUR; })) oddsOnlySoon.add(lg.odds);
     }
+    // The margin keeps itself in line with how members do on our own prices (once a day).
+    if (st.marginDay !== today) {
+      st.marginDay = today;
+      const tuned = await tuneMargin(now).catch(() => null);
+      if (tuned) notes.push(tuned);
+    }
     // Our own odds: football leagues the model covers are priced here, so they spend no odds credits.
     const margin = await ownMargin();
     const own = new Set<string>();
@@ -364,7 +397,7 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
         const odds = ownFootballPrices(g, margin);
         if (!odds["1x2:home"]) continue;
         try {
-          await createFixture({ sport: "Football", league: lg.name, home: m.homeTeam.shortName || m.homeTeam.name, away: m.awayTeam.shortName || m.awayTeam.name, startsAt: new Date(ko).toISOString(), odds, extId: `${EXT}fd${m.id}` }, opts.audit);
+          await createFixture({ sport: "Football", league: lg.name, home: m.homeTeam.shortName || m.homeTeam.name, away: m.awayTeam.shortName || m.awayTeam.name, startsAt: new Date(ko).toISOString(), odds, extId: `${EXT}fd${m.id}`, createdBy: OWN_BY }, opts.audit);
           existing.add(`${EXT}fd${m.id}`);
           added++;
         } catch (err) {
@@ -393,7 +426,7 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
             continue;
           }
           try {
-            await createFixture({ sport: lg.sport, league: lg.name, home: e.home_team, away: e.away_team, startsAt: new Date(ko).toISOString(), odds, extId: `${EXT}${e.id}` }, opts.audit);
+            await createFixture({ sport: lg.sport, league: lg.name, home: e.home_team, away: e.away_team, startsAt: new Date(ko).toISOString(), odds, extId: `${EXT}${e.id}`, createdBy: OWN_BY }, opts.audit);
             existing.add(`${EXT}${e.id}`);
             added++;
           } catch (err) {
