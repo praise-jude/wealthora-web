@@ -73,6 +73,7 @@ export function defaultSettings(): Settings {
     adPageWeek: 7_500,
     apiSmsPrice: 6,
     billsLowBalance: 10_000,
+    ownOddsMargin: 8,
     tipMarketCutPct: 30,
     resellerDiscountPct: 2,
     signupsOpen: true,

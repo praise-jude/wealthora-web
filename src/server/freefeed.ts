@@ -10,7 +10,10 @@
  *    says whether they play in the next 36 hours (0 credits), odds as above, and full-time results from its scores endpoint
  *    (2 credits, at most every 3 hours per league and only while one of their matches is waiting for a result), matched to our
  *    fixture exactly by its event id.
- * On when ODDS_API_KEY and FOOTBALL_DATA_KEY are both set. Imported fixtures carry ext_id "free:<odds event id>".
+ *  - Our own odds: the eight football leagues the team-strength model covers are priced by it (src/lib/ownodds.ts, margin in
+ *    Admin → Settings), from football-data.org's free fixture list, so they spend no odds credits. ext_id "free:fd<match id>".
+ * On when FOOTBALL_DATA_KEY is set; ODDS_API_KEY adds bookmaker odds for the other leagues and sports. Fixtures priced from
+ * The Odds API carry ext_id "free:<odds event id>".
  * Results arrive after full time (no live scores on the free plans), so this feed is meant for tips and information; a betting
  * site taking real money should use a paid, licensed feed.
  *
@@ -18,6 +21,7 @@
  */
 import { acquireLock, create, get, listAll, nowIso, Q, update } from "./appwrite.ts";
 import { createFixture, settleFixture, voidFixture, type AuditFn, type FixtureRow } from "./betting.ts";
+import { ownFootballPrices } from "../lib/ownodds.ts";
 
 const ODDS_API = () => (process.env.ODDS_API_URL || "https://api.the-odds-api.com").replace(/\/$/, "");
 const FD_API = () => (process.env.FOOTBALL_DATA_URL || "https://api.football-data.org").replace(/\/$/, "");
@@ -27,7 +31,15 @@ const key = (name: "ODDS_API_KEY" | "FOOTBALL_DATA_KEY") => {
   // Both services' keys are 32 letters/digits. If a label came along in the paste ("API Token: 4786…"), keep just the key.
   return raw.match(/[A-Za-z0-9]{32}/)?.[0] ?? raw;
 };
-export const freeFeedEnabled = () => Boolean(key("ODDS_API_KEY") && key("FOOTBALL_DATA_KEY"));
+/** On with football-data.org alone (our own football odds); The Odds API adds bookmaker odds and the other sports. */
+export const freeFeedEnabled = () => Boolean(key("FOOTBALL_DATA_KEY"));
+const oddsApiOn = () => Boolean(key("ODDS_API_KEY"));
+/** "Our own football odds: margin" (Admin → Settings, %); 0 = bookmaker odds instead. */
+async function ownMargin(): Promise<number> {
+  const row = await get<{ value: string }>("settings", "ownOddsMargin").catch(() => null);
+  const n = row ? Number(row.value) : 8;
+  return Number.isFinite(n) && n >= 0 ? Math.min(25, n) : 8;
+}
 const EXT = "free:";
 const HOUR = 3_600_000;
 
@@ -261,7 +273,7 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
       .filter((f) => f.ext_id?.startsWith(EXT) || (!process.env.SPORTS_FEED_KEY && f.ext_id?.startsWith("apif:")));
     const fd = await fdMatches(day(now - 3 * 86_400_000), day(now + 2 * 86_400_000));
     let settled = 0, voided = 0;
-    const extraLeagues = await oddsLeagues();
+    const extraLeagues = oddsApiOn() ? await oddsLeagues() : [];
     const oddsNames = new Set(extraLeagues.map((l) => l.name));
     // Odds-only leagues (NBA, tennis, fights...) take their results from the scores endpoint below, not football-data.
     for (const f of mine.filter((x) => !(x.ext_id?.startsWith(EXT) && oddsNames.has(x.league)))) {
@@ -324,7 +336,38 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
       const ev = await oddsEvents(lg.odds).catch(() => []);
       if (ev.some((e) => { const t = Date.parse(e.commence_time); return t > now && t < now + 36 * HOUR; })) oddsOnlySoon.add(lg.odds);
     }
-    const leagues: { odds: string; name: string; sport?: string; markets?: string }[] = [...FREE_LEAGUES.filter((lg) => soon.has(lg.fd)), ...extraLeagues.filter((lg) => oddsOnlySoon.has(lg.odds))];
+    // Our own odds: football leagues the model covers are priced here, so they spend no odds credits.
+    const margin = await ownMargin();
+    const own = new Set<string>();
+    if (margin > 0) {
+      const { MODEL_LEAGUES, modelGoals, modelConfidence } = await import("./engine.ts");
+      for (const l of MODEL_LEAGUES) own.add(l.fd);
+      const open = await listAll<FixtureRow>("fixtures", [Q.equal("status", "open"), Q.gt("starts_at", new Date(now).toISOString()), Q.limit(1000)]);
+      for (const m of fd) {
+        const lg = MODEL_LEAGUES.find((l) => l.fd === m.competition?.code);
+        const ko = Date.parse(m.utcDate);
+        if (!lg || !["SCHEDULED", "TIMED"].includes(m.status) || ko < now + 15 * 60_000 || ko > now + 48 * HOUR || existing.has(`${EXT}fd${m.id}`)) continue;
+        // Already on offer (e.g. priced by bookmakers before): leave it.
+        if (open.some((f) => findFdMatch(f, [m]))) continue;
+        // Only teams the model knows well enough: both with 6+ recent league games.
+        const conf = await modelConfidence(lg.name, m.homeTeam.name, m.awayTeam.name, ko).catch(() => null);
+        if (!conf || conf.games < 6) continue;
+        const g = await modelGoals(lg.name, m.homeTeam.name, m.awayTeam.name, ko).catch(() => null);
+        if (!g) continue;
+        const odds = ownFootballPrices(g, margin);
+        if (!odds["1x2:home"]) continue;
+        try {
+          await createFixture({ sport: "Football", league: lg.name, home: m.homeTeam.shortName || m.homeTeam.name, away: m.awayTeam.shortName || m.awayTeam.name, startsAt: new Date(ko).toISOString(), odds, extId: `${EXT}fd${m.id}` }, opts.audit);
+          existing.add(`${EXT}fd${m.id}`);
+          added++;
+        } catch (err) {
+          console.error("[free feed] couldn't add", m.homeTeam.name, "v", m.awayTeam.name, err instanceof Error ? err.message : err);
+        }
+      }
+    }
+    const leagues: { odds: string; name: string; sport?: string; markets?: string }[] = oddsApiOn()
+      ? [...FREE_LEAGUES.filter((lg) => soon.has(lg.fd) && !own.has(lg.fd)), ...extraLeagues.filter((lg) => oddsOnlySoon.has(lg.odds))]
+      : [];
     for (const lg of leagues) {
       if (st.oddsDay[lg.odds] === today) continue;
       if (credits !== null && credits < KEEP_CREDITS) {

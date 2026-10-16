@@ -339,7 +339,7 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
     return warn.length ? { state: "warn", detail: `${warn.join("; ")}.` } : { state: "ok", detail: "Today's tips are posted and sent." };
   });
   await step("Free football feed", async () => {
-    if (!freeFeedEnabled()) return { state: "ok", detail: "Not in use (ODDS_API_KEY and FOOTBALL_DATA_KEY not set)." };
+    if (!freeFeedEnabled()) return { state: "ok", detail: "Not in use (FOOTBALL_DATA_KEY not set)." };
     const st = await freeFeedState();
     if (st.error) return { state: "warn", detail: `Last sync failed: ${st.error.slice(0, 160)}` };
     if (st.credits !== null && st.credits < 60) return { state: "warn", detail: `Only ${st.credits} free odds credits left this month: new matches stop when they run out (they reset monthly at the-odds-api.com).` };
