@@ -25,7 +25,7 @@ export const IN_PLAY_DELAY_MS = 5_000;
  * "ou25" = over/under 2.5, "hc-15" = home side -1.5, "hc+10" = home side +1 (three-way). The score is goals in football,
  * points in basketball and sets in tennis, so the same rules settle every sport.
  */
-export const SPORTS = ["Football", "Basketball", "Tennis"] as const;
+export const SPORTS = ["Football", "Basketball", "Tennis", "Ice Hockey", "American Football", "MMA", "Boxing"] as const;
 export type Sport = (typeof SPORTS)[number];
 export type Family = "1x2" | "dc" | "dnb" | "ml" | "ou" | "btts" | "ht1x2" | "hc" | "cs";
 export type Market = { key: string; family: Family; line: number | null };
@@ -62,7 +62,7 @@ export function marketKey(family: Family, line?: number | null): string {
   return family;
 }
 
-const unitOf = (sport?: string) => (sport === "Basketball" ? "points" : sport === "Tennis" ? "sets" : "goals");
+const unitOf = (sport?: string) => (sport === "Basketball" || sport === "American Football" ? "points" : sport === "Tennis" ? "sets" : sport === "MMA" || sport === "Boxing" ? "rounds" : "goals");
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 
 /** Correct-score outcomes offered per sport (home–away). Tennis is best-of-three set betting. */
@@ -131,6 +131,11 @@ export const SPORT_MARKETS: Record<Sport, { family: Family; lines?: number[] }[]
   Football: [{ family: "1x2" }, { family: "dc" }, { family: "dnb" }, { family: "ou", lines: [1.5, 2.5, 3.5] }, { family: "btts" }, { family: "hc", lines: [-1] }, { family: "ht1x2" }, { family: "cs" }],
   Basketball: [{ family: "ml" }, { family: "hc", lines: [-5.5] }, { family: "ou", lines: [165.5] }],
   Tennis: [{ family: "ml" }, { family: "hc", lines: [-1.5] }, { family: "ou", lines: [2.5] }, { family: "cs" }],
+  // Moneyline sports (no draw in the main market): winner, plus a total where the sport has a score.
+  "Ice Hockey": [{ family: "ml" }, { family: "ou", lines: [5.5] }, { family: "hc", lines: [-1.5] }],
+  "American Football": [{ family: "ml" }, { family: "ou", lines: [44.5] }, { family: "hc", lines: [-3.5] }],
+  MMA: [{ family: "ml" }],
+  Boxing: [{ family: "ml" }],
 };
 /** The market every fixture of a sport must have. */
 export const mainMarket = (sport?: string): string => (sport === "Football" || !sport ? "1x2" : "ml");

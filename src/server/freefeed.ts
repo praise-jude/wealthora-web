@@ -44,10 +44,39 @@ export const FREE_LEAGUES: { odds: string; fd: string; name: string }[] = [
   { odds: "soccer_portugal_primeira_liga", fd: "PPL", name: "Primeira Liga" },
 ];
 /** Leagues with odds and results from The Odds API alone (football-data.org's free plan doesn't have them). */
-export const ODDS_ONLY_LEAGUES: { odds: string; name: string }[] = [
-  { odds: "soccer_uefa_europa_league", name: "Europa League" },
-  { odds: "soccer_uefa_europa_conference_league", name: "Conference League" },
+export type OddsLeague = { odds: string; name: string; sport: string; markets: string; scores: boolean };
+export const ODDS_ONLY_LEAGUES: OddsLeague[] = [
+  { odds: "soccer_uefa_europa_league", name: "Europa League", sport: "Football", markets: "h2h,totals", scores: true },
+  { odds: "soccer_uefa_europa_conference_league", name: "Conference League", sport: "Football", markets: "h2h,totals", scores: true },
+  // Other sports: winner (moneyline) and, where the sport has a score, the main total. Every result arrives by itself from the
+  // scores endpoint (tennis as sets won; MMA / boxing as the winner where the feed gives one). Anything still without a result
+  // 3 days after the start is voided automatically (stakes back), so no result ever has to be typed in by hand.
+  { odds: "basketball_nba", name: "NBA", sport: "Basketball", markets: "h2h,totals", scores: true },
+  { odds: "basketball_euroleague", name: "EuroLeague", sport: "Basketball", markets: "h2h,totals", scores: true },
+  { odds: "icehockey_nhl", name: "NHL", sport: "Ice Hockey", markets: "h2h,totals", scores: true },
+  { odds: "americanfootball_nfl", name: "NFL", sport: "American Football", markets: "h2h,totals", scores: true },
+  { odds: "mma_mixed_martial_arts", name: "MMA", sport: "MMA", markets: "h2h", scores: true },
+  { odds: "boxing_boxing", name: "Boxing", sport: "Boxing", markets: "h2h", scores: true },
 ];
+
+/** Tennis tournaments that are on right now (ATP / WTA), from the free sports list (no credits). Cached for 6 hours. */
+let tennisCache: { at: number; list: OddsLeague[] } | null = null;
+async function tennisLeagues(): Promise<OddsLeague[]> {
+  if (tennisCache && Date.now() - tennisCache.at < 6 * HOUR) return tennisCache.list;
+  try {
+    const res = await fetch(`${ODDS_API()}/v4/sports?apiKey=${encodeURIComponent(key("ODDS_API_KEY"))}`, { signal: AbortSignal.timeout(20_000) });
+    const all = res.ok ? ((await res.json()) as { key: string; title: string; active: boolean }[]) : [];
+    const list = all.filter((x) => x.active && /^tennis_(atp|wta)_/.test(x.key)).slice(0, 4).map((x) => ({ odds: x.key, name: x.title.slice(0, 60), sport: "Tennis", markets: "h2h", scores: true }));
+    tennisCache = { at: Date.now(), list };
+    return list;
+  } catch {
+    return tennisCache?.list ?? [];
+  }
+}
+/** Every odds-only league the feed handles right now. */
+export async function oddsLeagues(): Promise<OddsLeague[]> {
+  return [...ODDS_ONLY_LEAGUES, ...(await tennisLeagues())];
+}
 /** League names the paid feed (API-Football) used, for matching its old fixtures. */
 export const PAID_NAMES: Record<string, string[]> = { CL: ["UEFA Champions League", "Champions League"], ELC: ["Championship"], PD: ["La Liga", "LaLiga"], DED: ["Eredivisie"], PPL: ["Primeira Liga", "Liga Portugal"] };
 /** Stop fetching odds when fewer credits than this are left this month. */
@@ -107,8 +136,8 @@ async function oddsScores(sport: string): Promise<{ scores: OddsScore[]; credits
 }
 export type FdMatch = { id: number; utcDate: string; status: string; homeTeam: { name: string; shortName?: string }; awayTeam: { name: string; shortName?: string }; score: { fullTime: { home: number | null; away: number | null }; halfTime?: { home: number | null; away: number | null } }; competition?: { code: string } };
 
-async function oddsFor(sport: string): Promise<{ events: OddsEvent[]; credits: number | null }> {
-  const url = `${ODDS_API()}/v4/sports/${sport}/odds?apiKey=${encodeURIComponent(key("ODDS_API_KEY"))}&regions=uk&markets=h2h,totals&oddsFormat=decimal&dateFormat=iso`;
+async function oddsFor(sport: string, markets = "h2h,totals"): Promise<{ events: OddsEvent[]; credits: number | null }> {
+  const url = `${ODDS_API()}/v4/sports/${sport}/odds?apiKey=${encodeURIComponent(key("ODDS_API_KEY"))}&regions=uk&markets=${markets}&oddsFormat=decimal&dateFormat=iso`;
   const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
   const credits = Number(res.headers.get("x-requests-remaining") ?? NaN);
   if (!res.ok) throw new Error(`The Odds API: ${res.status} ${(await res.text()).slice(0, 120)}`);
@@ -177,6 +206,37 @@ export function consensus(e: OddsEvent): Record<string, number> {
   return out;
 }
 
+/**
+ * Two-way sports (basketball, ice hockey, American football, tennis, MMA, boxing): the winner as "ml" (draw prices, where a
+ * bookmaker offers one, are left out) and the most-quoted half-point total as an over/under line. Average of the UK bookmakers.
+ */
+export function consensusTwoWay(e: OddsEvent): Record<string, number> {
+  const sums: Record<string, number[]> = {};
+  const add = (k: string, p: number) => (sums[k] ??= []).push(p);
+  const points = new Map<number, number>();
+  for (const b of e.bookmakers) for (const m of b.markets) if (m.key === "totals") for (const o of m.outcomes) if (o.point != null && Math.round(o.point * 10) % 10 === 5) points.set(o.point, (points.get(o.point) ?? 0) + 1);
+  const line = [...points.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  const ouKey = line != null ? `ou${Math.round(line * 10)}` : null;
+  for (const b of e.bookmakers) {
+    for (const m of b.markets) {
+      if (m.key === "h2h") {
+        for (const o of m.outcomes) add(o.name === e.home_team ? "ml:home" : o.name === e.away_team ? "ml:away" : "", o.price);
+      } else if (m.key === "totals" && ouKey) {
+        for (const o of m.outcomes) if (o.point === line) add(o.name === "Over" ? `${ouKey}:over` : o.name === "Under" ? `${ouKey}:under` : "", o.price);
+      }
+    }
+  }
+  delete sums[""];
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(sums)) if (v.length) out[k] = Math.max(101, Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 100));
+  if (!out["ml:home"] || !out["ml:away"]) return {};
+  if (ouKey && (!out[`${ouKey}:over`] || !out[`${ouKey}:under`])) {
+    delete out[`${ouKey}:over`];
+    delete out[`${ouKey}:under`];
+  }
+  return out;
+}
+
 const day = (t: number) => new Date(t).toISOString().slice(0, 10);
 const lagosDay = (t: number) => new Date(t + HOUR).toISOString().slice(0, 10);
 
@@ -201,11 +261,18 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
       .filter((f) => f.ext_id?.startsWith(EXT) || (!process.env.SPORTS_FEED_KEY && f.ext_id?.startsWith("apif:")));
     const fd = await fdMatches(day(now - 3 * 86_400_000), day(now + 2 * 86_400_000));
     let settled = 0, voided = 0;
-    for (const f of mine) {
+    const extraLeagues = await oddsLeagues();
+    const oddsNames = new Set(extraLeagues.map((l) => l.name));
+    // Odds-only leagues (NBA, tennis, fights...) take their results from the scores endpoint below, not football-data.
+    for (const f of mine.filter((x) => !(x.ext_id?.startsWith(EXT) && oddsNames.has(x.league)))) {
       const ko = Date.parse(f.starts_at);
       const m = findFdMatch(f, fd);
       if (!m) {
-        // Not found two days after kick-off: leave it for an admin (Auto-repair warns about old matches without results).
+        // No result anywhere three days after kick-off: call it off so stakes go back (never waits on manual input).
+        if (now - ko > 3 * 86_400_000) {
+          const r = await voidFixture(f.$id, opts.audit);
+          if (r.ok) voided++;
+        }
         continue;
       }
       if (m.status === "FINISHED" && m.score.fullTime.home != null && m.score.fullTime.away != null) {
@@ -220,7 +287,7 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
     // Odds-only leagues: results from The Odds API scores, matched by event id, only while a match of theirs waits (2.5 h after
     // kick-off, up to 3 days), and at most every 3 hours per league.
     st.scoresAt ??= {};
-    for (const lg of ODDS_ONLY_LEAGUES) {
+    for (const lg of extraLeagues.filter((x) => x.scores)) {
       const waiting = mine.filter((f) => f.league === lg.name && f.ext_id?.startsWith(EXT) && now - Date.parse(f.starts_at) > 2.5 * HOUR && now - Date.parse(f.starts_at) < 3 * 86_400_000);
       if (!waiting.length) continue;
       if (st.scoresAt[lg.odds] && now - Date.parse(st.scoresAt[lg.odds]!) < 3 * HOUR) continue;
@@ -237,6 +304,11 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
         if (r.ok) settled++;
       }
     }
+    // No result 3 days after the start (the feed never reported one, or the event was called off): void it, stakes back.
+    for (const f of mine.filter((x) => x.ext_id?.startsWith(EXT) && oddsNames.has(x.league) && now - Date.parse(x.starts_at) > 3 * 86_400_000)) {
+      const r = await voidFixture(f.$id, opts.audit);
+      if (r.ok) voided++;
+    }
     if (settled || voided) notes.push(`${settled} result${settled === 1 ? "" : "s"} in${voided ? `, ${voided} called off` : ""}`);
 
     // 2. Odds: once a day per league with matches in the next 36 hours, while credits last.
@@ -247,28 +319,29 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
     const existing = new Set((await listAll<{ ext_id: string | null }>("fixtures", [Q.gt("starts_at", new Date(now - 6 * HOUR).toISOString()), Q.limit(2000)])).map((f) => f.ext_id).filter(Boolean));
     // Odds-only leagues play soon? Their free events list says (no credits).
     const oddsOnlySoon = new Set<string>();
-    for (const lg of ODDS_ONLY_LEAGUES) {
+    for (const lg of extraLeagues) {
       if (st.oddsDay[lg.odds] === today) continue;
       const ev = await oddsEvents(lg.odds).catch(() => []);
       if (ev.some((e) => { const t = Date.parse(e.commence_time); return t > now && t < now + 36 * HOUR; })) oddsOnlySoon.add(lg.odds);
     }
-    const leagues = [...FREE_LEAGUES.filter((lg) => soon.has(lg.fd)), ...ODDS_ONLY_LEAGUES.filter((lg) => oddsOnlySoon.has(lg.odds))];
+    const leagues: { odds: string; name: string; sport?: string; markets?: string }[] = [...FREE_LEAGUES.filter((lg) => soon.has(lg.fd)), ...extraLeagues.filter((lg) => oddsOnlySoon.has(lg.odds))];
     for (const lg of leagues) {
       if (st.oddsDay[lg.odds] === today) continue;
       if (credits !== null && credits < KEEP_CREDITS) {
         notes.push("free odds credits nearly used up this month");
         break;
       }
-      const { events, credits: left } = await oddsFor(lg.odds);
+      const { events, credits: left } = await oddsFor(lg.odds, lg.markets ?? "h2h,totals");
       credits = left ?? credits;
       st.oddsDay[lg.odds] = today;
       for (const e of events) {
         const ko = Date.parse(e.commence_time);
         if (ko < now + 15 * 60_000 || ko > now + 48 * HOUR || existing.has(`${EXT}${e.id}`)) continue;
-        const odds = consensus(e);
-        if (!odds["1x2:home"]) continue;
+        const sport = lg.sport ?? "Football";
+        const odds = sport === "Football" ? consensus(e) : consensusTwoWay(e);
+        if (!odds["1x2:home"] && !odds["ml:home"]) continue;
         try {
-          await createFixture({ sport: "Football", league: lg.name, home: e.home_team, away: e.away_team, startsAt: new Date(ko).toISOString(), odds, extId: `${EXT}${e.id}` }, opts.audit);
+          await createFixture({ sport, league: lg.name, home: e.home_team, away: e.away_team, startsAt: new Date(ko).toISOString(), odds, extId: `${EXT}${e.id}` }, opts.audit);
           existing.add(`${EXT}${e.id}`);
           added++;
         } catch (err) {
