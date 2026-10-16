@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { GameArt } from "@/components/dashboard/GameArt";
+import { FaClover, FaDragon, FaGem, FaShapes, FaWandMagicSparkles } from "react-icons/fa6";
+import { GiCardAceSpades, GiPokerHand, GiTwoCoins } from "react-icons/gi";
 import { FaBus, FaDiceFive, FaSeedling, FaHandFist, FaPlane, FaTableTennisPaddleBall } from "react-icons/fa6";
-import { FaFutbol as FaBall, FaTicket, FaCrown, FaBasketball, FaDog, FaHorseHead, FaTrophy as FaTrophyIcon } from "react-icons/fa6";
-import { FaArrowsUpDown, FaBomb, FaCircleDot, FaCoins, FaDharmachakra, FaDice, FaFutbol, FaHorse, FaRocket, FaSpinner, FaTableCells, Fa7, FaClone } from "react-icons/fa6";
+import { FaFutbol as FaBall, FaTicket, FaBasketball, FaDog, FaHorseHead, FaTrophy as FaTrophyIcon } from "react-icons/fa6";
+import { FaArrowsUpDown, FaBomb, FaCircleDot, FaDharmachakra, FaDice, FaFutbol, FaHorse, FaRocket, FaSpinner, FaTableCells, Fa7 } from "react-icons/fa6";
 import { BigWinsTicker, FreeSpinCard, JackpotBanner, TournamentCard } from "@/components/dashboard/GamesExtras";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -36,14 +39,14 @@ const LIST: { href: string; name: string; blurb: string; icon: ReactNode; tag: s
   { href: "/dashboard/games/livewheel", name: "Live Wheel", blurb: "One big wheel for everyone, every 2 minutes.", icon: <FaSpinner />, tag: "Up to 24x" },
   { href: "/dashboard/games/keno80", name: "Keno 80", blurb: "Pick up to 10 of 80. 20 balls drawn every 4 minutes.", icon: <FaTableCells />, tag: "Up to 10,000x" },
   { href: "/dashboard/games/lotto90", name: "Lotto 5/90", blurb: "The classic lottery: pick up to 5 of 90. 5 balls every 5 minutes.", icon: <FaTicket />, tag: "Up to 100,000x" },
-  { href: "/dashboard/games/lucky6", name: "Lucky 6", blurb: "Pick 6 numbers. 12 balls drawn every 5 minutes.", icon: <FaTicket />, tag: "Up to 415x" },
+  { href: "/dashboard/games/lucky6", name: "Lucky 6", blurb: "Pick 6 numbers. 12 balls drawn every 5 minutes.", icon: <FaClover />, tag: "Up to 415x" },
   { href: "/dashboard/games/penalty", name: "Penalty Shootout", blurb: "Beat the keeper five times. Each goal grows your win 1.5x.", icon: <FaBall />, tag: "Up to 7.3x" },
-  { href: "/dashboard/games/scratch", name: "Scratch Card", blurb: "Scratch nine squares. Match three amounts to win.", icon: <FaTicket />, tag: "Up to 1000x" },
-  { href: "/dashboard/games/whot", name: "Naija Whot!", blurb: "The card game everybody knows: beat the computer at Whot and win 1.8x. Pick two, general market, I need!", icon: <FaClone />, tag: "New · 1.8x" },
-  { href: "/dashboard/games/poker", name: "Video Poker", blurb: "Jacks or Better: hold, draw, win up to 800x.", icon: <FaCrown />, tag: "Royal 800x" },
-  { href: "/dashboard/games/dragon", name: "Dragon Tiger", blurb: "One card each. Back the higher card. Seconds per round.", icon: <FaCrown />, tag: "Tie 12x" },
-  { href: "/dashboard/games/baccarat", name: "Baccarat", blurb: "Player, Banker or Tie. Closest to 9 wins.", icon: <FaCrown />, tag: "Tie 9x" },
-  { href: "/dashboard/games/blackjack", name: "Blackjack", blurb: "Beat the dealer to 21. Blackjack pays 3 to 2.", icon: <FaClone />, tag: "Classic" },
+  { href: "/dashboard/games/scratch", name: "Scratch Card", blurb: "Scratch nine squares. Match three amounts to win.", icon: <FaWandMagicSparkles />, tag: "Up to 1000x" },
+  { href: "/dashboard/games/whot", name: "Naija Whot!", blurb: "The card game everybody knows: beat the computer at Whot and win 1.8x. Pick two, general market, I need!", icon: <FaShapes />, tag: "New · 1.8x" },
+  { href: "/dashboard/games/poker", name: "Video Poker", blurb: "Jacks or Better: hold, draw, win up to 800x.", icon: <GiPokerHand />, tag: "Royal 800x" },
+  { href: "/dashboard/games/dragon", name: "Dragon Tiger", blurb: "One card each. Back the higher card. Seconds per round.", icon: <FaDragon />, tag: "Tie 12x" },
+  { href: "/dashboard/games/baccarat", name: "Baccarat", blurb: "Player, Banker or Tie. Closest to 9 wins.", icon: <FaGem />, tag: "Tie 9x" },
+  { href: "/dashboard/games/blackjack", name: "Blackjack", blurb: "Beat the dealer to 21. Blackjack pays 3 to 2.", icon: <GiCardAceSpades />, tag: "Classic" },
   { href: "/dashboard/games/roulette", name: "Roulette", blurb: "European wheel: red, black, dozens or a single number.", icon: <FaDharmachakra />, tag: "Up to 36x" },
   { href: "/dashboard/games/hilo", name: "Hi-Lo", blurb: "Higher or lower? Build a run and cash out.", icon: <FaArrowsUpDown />, tag: "No limit" },
   { href: "/dashboard/games/race", name: "Horse Racing", blurb: "Back the winner of a six-horse race and watch it run.", icon: <FaHorse />, tag: "Odds to 19x" },
@@ -52,7 +55,7 @@ const LIST: { href: string; name: string; blurb: string; icon: ReactNode; tag: s
   { href: "/dashboard/games/plinko", name: "Plinko", blurb: "Drop the ball and watch it bounce to a multiplier.", icon: <FaCircleDot />, tag: "Up to 5.6x" },
   { href: "/dashboard/games/dice", name: "Dice", blurb: "Pick your chance: roll over or under your number.", icon: <FaDice />, tag: "Up to 48.5x" },
   { href: "/dashboard/games/wheel", name: "Wheel", blurb: "Spin the wheel for up to 6x your stake.", icon: <FaSpinner />, tag: "Up to 6x" },
-  { href: "/dashboard/games/coin", name: "Heads or Tails", blurb: "Call it and flip. The simplest bet there is.", icon: <FaCoins />, tag: "1.94x" },
+  { href: "/dashboard/games/coin", name: "Heads or Tails", blurb: "Call it and flip. The simplest bet there is.", icon: <GiTwoCoins />, tag: "1.94x" },
   { href: "/dashboard/cup", name: "Virtual Nations Cup", blurb: "16 African nations, a full tournament every 18 minutes.", icon: <FaTrophyIcon />, tag: "New cup every 18 min" },
   { href: "/dashboard/racing/ludo", name: "Ludo Race", blurb: "Red, Green, Yellow or Blue? Back a colour to bring its piece home first. Every 2 minutes.", icon: <FaDiceFive />, tag: "New · every 2 min" },
   { href: "/dashboard/racing/dogs", name: "Virtual Greyhounds", blurb: "Six dogs, a new race every 2 minutes. Win or place.", icon: <FaDog />, tag: "Every 2 min" },
@@ -104,16 +107,14 @@ export default async function GamesPage({ searchParams }: PageProps<"/dashboard/
       <BigWinsTicker wins={wins} />
       <JackpotBanner amount={jackpot} />
       <FreeSpinCard status={spin} />
-      <section aria-label="Games" className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-3">
+      <section aria-label="Games" className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,160px),1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(220px,1fr))]">
         {shown.map((g) => (
-          <Link key={g.href} href={g.href} prefetch={false} className="group flex flex-col gap-2 rounded-2xl bg-black p-5 text-white no-underline shadow-card hover:ring-2 hover:ring-orange">
-            <span className="flex items-center justify-between">
-              <span className="text-3xl text-orange">{g.icon}</span>
-              <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold">{g.tag}</span>
+          <Link key={g.href} href={g.href} prefetch={false} className="group flex flex-col overflow-hidden rounded-2xl bg-card text-ink no-underline shadow-card ring-1 ring-line transition hover:-translate-y-0.5 hover:ring-2 hover:ring-orange">
+            <GameArt game={g.href.split("/").pop()!} icon={g.icon} name={g.name} tag={g.tag} />
+            <span className="flex items-center justify-between gap-2 p-2.5 sm:p-3">
+              <span className="hidden text-xs leading-snug text-muted sm:line-clamp-2">{t.blurbs[g.href.split("/").pop()!] ?? g.blurb}</span>
+              <span className="w-full flex-none rounded-full bg-orange px-3 py-1.5 text-center text-xs font-bold text-white sm:w-auto sm:py-1">{t.play.replace(/\s*→\s*$/, "")}</span>
             </span>
-            <span className="text-lg font-extrabold">{g.name}</span>
-            <span className="text-sm text-gray-300">{t.blurbs[g.href.split("/").pop()!] ?? g.blurb}</span>
-            <span className="mt-1 text-sm font-bold text-orange group-hover:underline">{t.play}</span>
           </Link>
         ))}
       </section>
