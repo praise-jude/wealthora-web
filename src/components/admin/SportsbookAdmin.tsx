@@ -191,8 +191,8 @@ export function FixtureControls({ id, sport, status, started, openLegs, prices, 
     if (oddsState?.success || settleState?.success || liveState?.success || streamState?.success) router.refresh();
   }, [oddsState, settleState, liveState, streamState, router]);
 
-  async function run(command: "close" | "open" | "void" | "finish" | "live_on" | "live_off") {
-    if (command === "void" && !window.confirm("Cancel this fixture? Every pick on it becomes void and single bets are refunded. This can't be undone.")) return;
+  async function run(command: "close" | "open" | "void" | "undo_void" | "finish" | "live_on" | "live_off") {
+    if (command === "void" && !window.confirm("Cancel this fixture? Every pick on it becomes void and single bets are refunded. It can only be undone if nobody had a bet on it.")) return;
     if (
       command === "live_on" &&
       !window.confirm("Turn on live betting for this match?\n\nBets will be taken DURING the match. Someone must watch it the whole time: enter each goal straight away (that pauses betting), update the odds, then resume. If nobody is watching, members can bet on things that already happened.")
@@ -212,6 +212,11 @@ export function FixtureControls({ id, sport, status, started, openLegs, prices, 
         {openLegs > 0 && (
           <button type="button" disabled={busy} className={btn} onClick={() => run("finish")}>
             Finish settling {openLegs} pick{openLegs === 1 ? "" : "s"}
+          </button>
+        )}
+        {status === "void" && (
+          <button type="button" disabled={busy} className={btn} onClick={() => run("undo_void")}>
+            Undo cancel
           </button>
         )}
         <Feedback state={quick ?? settleState} />

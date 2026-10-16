@@ -341,20 +341,34 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
       .filter((f) => f.ext_id?.startsWith(EXT) || (!process.env.SPORTS_FEED_KEY && f.ext_id?.startsWith("apif:")));
     const fd = await fdMatches(day(now - 3 * 86_400_000), day(now + 2 * 86_400_000));
     let settled = 0, voided = 0;
+    const byDay = new Map<string, FdMatch[] | null>();
+    let lookups = 0;
     const extraLeagues = oddsApiOn() ? await oddsLeagues() : [];
     const oddsNames = new Set(extraLeagues.map((l) => l.name));
     // Odds-only leagues (NBA, tennis, fights...) take their results from the scores endpoint below, not football-data.
     for (const f of mine.filter((x) => !(x.ext_id?.startsWith(EXT) && oddsNames.has(x.league)))) {
       const ko = Date.parse(f.starts_at);
-      const m = findFdMatch(f, fd);
-      if (!m) {
-        // No result anywhere three days after kick-off: call it off so stakes go back (never waits on manual input).
-        if (now - ko > 3 * 86_400_000) {
-          const r = await voidFixture(f.$id, opts.audit);
-          if (r.ok) voided++;
+      let m = findFdMatch(f, fd);
+      if (!m && now - ko > 3 * 86_400_000) {
+        // Older than the usual window: look on the match's own date first (a few lookups per run, kept to the free rate limit).
+        const key = day(ko);
+        if (!byDay.has(key) && lookups < 4) {
+          lookups++;
+          byDay.set(key, await fdMatches(day(ko - 86_400_000), day(ko + 86_400_000)).catch(() => null));
         }
-        continue;
+        if (!byDay.has(key)) continue; // not looked up yet: next run
+        const old = byDay.get(key);
+        m = old ? findFdMatch(f, old) : undefined;
+        if (!m) {
+          // No result anywhere (and none on its own date): call it off so stakes go back (never waits on manual input).
+          if (old) {
+            const r = await voidFixture(f.$id, opts.audit);
+            if (r.ok) voided++;
+          }
+          continue;
+        }
       }
+      if (!m) continue;
       if (m.status === "FINISHED" && m.score.fullTime.home != null && m.score.fullTime.away != null) {
         const ht = m.score.halfTime?.home != null && m.score.halfTime.away != null ? { home: m.score.halfTime.home, away: m.score.halfTime.away } : null;
         const r = await settleFixture(f.$id, m.score.fullTime.home, m.score.fullTime.away, opts.audit, ht);

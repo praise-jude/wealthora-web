@@ -943,6 +943,30 @@ export async function voidFixture(fixtureId: string, audit: AuditFn = noAudit): 
   });
 }
 
+/**
+ * Undo a cancellation made by mistake. Only when nobody had a bet on the match (no money moved when it was cancelled):
+ * the match is reopened with its prices; one that has already kicked off is left with betting stopped, so its result comes
+ * in automatically (the free feed), and one still to come can take bets again.
+ */
+export async function undoVoid(fixtureId: string, audit: AuditFn = noAudit): Promise<AdminResult> {
+  return withLock(`fixture:${fixtureId}`, async (): Promise<AdminResult> => {
+    const f = await get<FixtureRow>("fixtures", fixtureId);
+    if (!f) return { ok: false, error: "That fixture no longer exists." };
+    if (f.status !== "void") return { ok: false, error: "This fixture isn't cancelled." };
+    const legs = await listAll<LegRow>("bet_legs", [Q.equal("fixture_id", fixtureId), Q.select([]), Q.limit(1)]);
+    if (legs.length) return { ok: false, error: "Bets on this match were refunded when it was cancelled, so it can't be undone (that would take money back from members)." };
+    const sels = await listAll<SelectionRow>("selections", [Q.equal("fixture_id", fixtureId)]);
+    const upcoming = new Date(f.starts_at).getTime() > Date.now() + 5 * 60_000;
+    const a = audit(`undid the cancellation of ${f.home} v ${f.away} (no bets were on it)`, fixtureId);
+    await transact([
+      op.update("fixtures", fixtureId, { status: upcoming ? "open" : "closed", settled_at: null }),
+      ...sels.map((s) => op.update("selections", s.$id, { status: "open" })),
+      ...(a ? [a] : []),
+    ]);
+    return { ok: true, message: upcoming ? "Cancellation undone: the match is taking bets again." : "Cancellation undone. Its result will come in automatically from the results feed; if no result can be found it is called off again." };
+  });
+}
+
 /** Finish a settlement or cancellation that stopped halfway (for example the server restarted). Pays nothing twice. */
 export async function finishSettlement(fixtureId: string): Promise<AdminResult> {
   const f = await get<FixtureRow>("fixtures", fixtureId);

@@ -7,7 +7,7 @@ import { clientIp, requireAdmin, type SessionUser } from "@/server/auth";
 import { parseHosts, toEmbed } from "@/lib/stream";
 import { getSettings } from "@/server/settings";
 import { repriceAfterManualScore } from "@/server/live";
-import { createFixture, finishSettlement, setBetting, setStream, setInPlay, setLiveScore, settleFixture, updateOdds, voidFixture, type AdminResult, type AuditFn } from "@/server/betting";
+import { createFixture, finishSettlement, setBetting, setStream, setInPlay, setLiveScore, settleFixture, updateOdds, voidFixture, type AdminResult, type AuditFn, undoVoid } from "@/server/betting";
 
 export type SportsbookState = { error?: string; success?: string } | undefined;
 
@@ -126,10 +126,11 @@ export async function streamAction(id: string, _prev: SportsbookState, form: For
   return done(r);
 }
 
-export async function fixtureCommand(id: string, command: "close" | "open" | "void" | "finish" | "live_on" | "live_off"): Promise<SportsbookState> {
+export async function fixtureCommand(id: string, command: "close" | "open" | "void" | "undo_void" | "finish" | "live_on" | "live_off"): Promise<SportsbookState> {
   const admin = await requireAdmin("sportsbook.manage");
   const audit = auditAs(admin, await clientIp());
   if (command === "finish") return done(await finishSettlement(id));
+  if (command === "undo_void") return done(await undoVoid(id, audit));
   if (command === "live_on" || command === "live_off") return done(await setInPlay(id, command === "live_on", audit));
   return done(command === "void" ? await voidFixture(id, audit) : await setBetting(id, command === "open", audit));
 }
