@@ -24,7 +24,8 @@
 import { acquireLock, create, get, listAll, nowIso, Q, update } from "./appwrite.ts";
 import { createFixture, settleFixture, voidFixture, type AuditFn, type FixtureRow } from "./betting.ts";
 import { ownFootballPrices } from "../lib/ownodds.ts";
-import { ELO_SPORTS, eloChance, eloPrices, fitElo, type EloTable } from "../lib/elo.ts";
+import { ELO_SPORTS, eloChance, eloPrices, type EloTable } from "../lib/elo.ts";
+import { eloTables, forgetElo } from "./eloratings.ts";
 
 const ODDS_API = () => (process.env.ODDS_API_URL || "https://api.the-odds-api.com").replace(/\/$/, "");
 const FD_API = () => (process.env.FOOTBALL_DATA_URL || "https://api.football-data.org").replace(/\/$/, "");
@@ -445,11 +446,10 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
     if (margin > 0) {
       let elo: Map<string, EloTable> | null = null;
       for (const lg of extraLeagues.filter((l) => ELO_SPORTS[l.sport] && oddsOnlySoon.has(l.odds))) {
-        elo ??= fitElo(
-          (await listAll<FixtureRow>("fixtures", [Q.equal("status", "settled"), Q.equal("sport", Object.keys(ELO_SPORTS)), Q.gt("starts_at", new Date(now - 400 * 86_400_000).toISOString()), Q.limit(5000)]))
-            .filter((f) => f.home_score != null && f.away_score != null)
-            .map((f) => ({ sport: f.sport, league: f.league, home: f.home, away: f.away, hs: f.home_score!, as: f.away_score!, at: Date.parse(f.starts_at) })),
-        );
+        if (!elo) {
+          forgetElo();
+          elo = await eloTables(now);
+        }
         let missing = 0;
         for (const e of eventsOf.get(lg.odds) ?? []) {
           const ko = Date.parse(e.commence_time);

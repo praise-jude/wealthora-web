@@ -215,6 +215,17 @@ export const tables: Record<string, TableDef> = {
       s("prize_type", 10), s("sponsor", 60)],
     indexes: [k("status"), k("created_at")],
   },
+  // White-label prediction contests run by API customers (product "contests"): free to enter, prizes given by the business.
+  // fixtures = JSON list of fixture ids; test = made with a sandbox key. status: open | closed (ended early by the business).
+  contests: {
+    columns: [s("user_id", 40, true), s("title", 80, true), s("brand", 60, true), s("prize", 200), t("fixtures", true), d("closes_at", true), s("status", 10, true), b("test"), d("created_at", true)],
+    indexes: [k("user_id"), k("status")],
+  },
+  // One entry per phone number per contest (row id from contest + phone hash). picks = JSON fixture id → home | draw | away.
+  contest_entries: {
+    columns: [s("contest_id", 40, true), s("name", 40, true), s("phone_hash", 64, true), s("phone_last4", 4), t("picks", true), d("created_at", true), d("updated_at", true), s("ip", 64)],
+    indexes: [k("contest_id")],
+  },
   predict_entries: { columns: [s("round_id", 40, true), s("user_id", 40, true), t("picks", true), d("created_at", true), d("updated_at", true), i("paid")], indexes: [k("round_id"), k("user_id")] },
   // Deposit bonus campaigns: a share of a qualifying deposit given as a free bet (min odds + expiry are the wagering rules).
   // kind: first (a member's first deposit only) | reload (any deposit). Amounts kobo; percent whole %; min_odds x100;

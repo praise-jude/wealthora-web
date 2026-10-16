@@ -249,6 +249,52 @@ POST /api/v1/bills/pay     {"service":"mtn-data","target":"08031234567","variati
 GET  /api/v1/bills/status/{ref}                     pending | delivered | refunded, with token`}</code>
         </div>
 
+        <div className="flex flex-col gap-3">
+          <h2 className={h2}>15. Odds Feed API</h2>
+          <p className="m-0 text-sm text-body">{product("odds").tagline}</p>
+          <p className="m-0 text-sm text-body">
+            You choose the margin (0 to 25%): each market&apos;s chances are worked out with no margin, then priced with yours. &quot;source&quot; says whether a price comes from our football model, our ratings or the
+            bookmaker average. The prices are our estimates, not a guarantee: set your own stake and payout limits.
+          </p>
+          {plans("odds")}
+          <code className={code}>{`GET /api/v1/odds/feed[?margin=6&sport=Basketball&league=NBA]          every match we offer, priced at your margin
+GET /api/v1/odds/price?league=PL&home=Arsenal&away=Chelsea&margin=6     full football markets for any pairing (PL, PD, SA, BL1, FL1, ELC, DED, PPL)
+GET /api/v1/odds/price?sport=basketball&league=NBA&home=...&away=...    winner odds from our ratings (basketball, ice hockey, american football, tennis)`}</code>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <h2 className={h2}>16. Power Rankings API</h2>
+          <p className="m-0 text-sm text-body">{product("rankings").tagline} Ratings start at 1500; a side is &quot;rated&quot; once it has 10+ results with us.</p>
+          {plans("rankings")}
+          <code className={code}>{`GET /api/v1/rankings[?sport=Basketball&group=NBA]                          ratings tables, best first
+GET /api/v1/rankings/match?sport=Basketball&league=NBA&home=...&away=...    each side's win chance`}</code>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <h2 className={h2}>17. Bet Slip Checker API</h2>
+          <p className="m-0 text-sm text-body">{product("slipcheck").tagline} Picks: 1, X, 2, 1X, 12, X2, GG, NG, over2.5, under1.5, home, away, or market:outcome.</p>
+          {plans("slipcheck")}
+          <code className={code}>{`POST /api/v1/slips/check  {"picks": [{"home": "Arsenal", "away": "Chelsea", "date": "2026-10-18", "pick": "1"},
+                                     {"fixture": "<our fixture id>", "pick": "over2.5"}]}
+POST /api/v1/slips/check  {"code": "K7M2QX"}        a Wealthora booking code
+→ {"status": "won" | "lost" | "pending" | "void" | "incomplete", "picks": [{"status": "won", "score": "2–1", ...}]}`}</code>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <h2 className={h2}>18. Prediction Contests (white-label)</h2>
+          <p className="m-0 text-sm text-body">
+            {product("contests").tagline} Players enter on your contest page with a name and phone number (no account needed), or through your own app with the entries endpoint. Free to enter; you give
+            the prize. Sandbox contests work the same and are marked TEST.
+          </p>
+          {plans("contests")}
+          <code className={code}>{`POST   /api/v1/contests  {"title": "Weekend Predict & Win", "brand": "Cool FM", "prize": "₦20,000 airtime", "matches": 10}
+       → {"contest": {"id": "...", "url": "https://www.wealthorabet.com/c/...", ...}}   share the url
+GET    /api/v1/contests                       your contests
+GET    /api/v1/contests/{id}                  matches, results and the leaderboard (scored automatically)
+POST   /api/v1/contests/{id}/entries  {"name": "Tunde", "phone": "08031234567", "picks": {"<fixture id>": "1", ...}}
+DELETE /api/v1/contests/{id}                  end it early`}</code>
+        </div>
+
         {partners.length > 0 && (
           <div className="flex flex-col gap-3 rounded-xl border border-line bg-card p-5">
             <h2 className={h2}>Payments and identity checks</h2>

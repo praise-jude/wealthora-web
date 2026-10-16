@@ -6,7 +6,7 @@ export type ApiPlan = { key: string; name: string; price: number; perDay: number
  * "tips" is the original AI Tips plan (kept in api_accounts.plan with the keys "starter" / "pro"); the others are in api_subs.
  * Messaging and bills aren't subscriptions: an admin approves the business and each message or payment is paid from its wallet.
  */
-export type ProductKey = "tips" | "analytics" | "ai" | "markets" | "sports" | "betmath" | "tgbot" | "lookup" | "previews" | "vtustore";
+export type ProductKey = "tips" | "analytics" | "ai" | "markets" | "sports" | "betmath" | "tgbot" | "lookup" | "previews" | "vtustore" | "odds" | "rankings" | "slipcheck" | "contests";
 export type ApiProduct = { key: ProductKey; name: string; tagline: string; plans: ApiPlan[]; needs: string };
 
 const plan = (key: string, name: string, naira: number, perDay: number, blurb: string): ApiPlan => ({ key, name, price: naira * 100, perDay, blurb });
@@ -89,6 +89,38 @@ export const API_PRODUCTS: ApiProduct[] = [
     needs: "Approved reseller (Bills) account.",
     plans: [
       plan("vtustore_starter", "Starter", 5_000, 1, "1 branded store page, unlimited orders."),
+    ],
+  },
+  {
+    key: "odds", name: "Odds Feed", tagline: "Ready-priced odds for every match we cover, at YOUR margin, and a price-any-match endpoint: football from our model, basketball, hockey, NFL and tennis from our ratings.",
+    needs: "Nothing extra: our own model and ratings. Buyers set their own margin and limits; the prices are estimates, not a guarantee.",
+    plans: [
+      plan("odds_starter", "Starter", 25_000, 5_000, "The full odds feed and match pricing. 5,000 calls a day."),
+      plan("odds_pro", "Pro", 75_000, 50_000, "Everything in Starter with 50,000 calls a day, for a live sportsbook."),
+    ],
+  },
+  {
+    key: "rankings", name: "Power Rankings", tagline: "Ratings tables for the NBA, EuroLeague, NHL, NFL, ATP and WTA, and any matchup's win chance, from our own rating model.",
+    needs: "Nothing: our own ratings from results.",
+    plans: [
+      plan("rankings_starter", "Starter", 4_000, 2_000, "Every rankings table and matchup. 2,000 calls a day."),
+      plan("rankings_pro", "Pro", 12_000, 20_000, "Everything in Starter with 20,000 calls a day."),
+    ],
+  },
+  {
+    key: "slipcheck", name: "Bet Slip Checker", tagline: "Send picks (our match ids or just the team names) and get each one back as won, lost, void or pending, graded automatically from results.",
+    needs: "Nothing: our own results.",
+    plans: [
+      plan("slipcheck_starter", "Starter", 3_000, 2_000, "Up to 50 picks per call. 2,000 calls a day."),
+      plan("slipcheck_pro", "Pro", 9_000, 20_000, "Everything in Starter with 20,000 calls a day."),
+    ],
+  },
+  {
+    key: "contests", name: "Prediction Contests (white-label)", tagline: "Run a free Predict & Win contest for your followers under your own name: your page, your prize, our matches and automatic scoring.",
+    needs: "Nothing: free-to-enter contests, prizes are given by the business that runs them.",
+    plans: [
+      plan("contests_starter", "Starter", 10_000, 2_000, "Up to 2 contests running at a time, unlimited players."),
+      plan("contests_pro", "Pro", 30_000, 20_000, "Up to 10 contests running at a time, unlimited players."),
     ],
   },
 ];
