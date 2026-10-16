@@ -12,6 +12,8 @@
  *    fixture exactly by its event id.
  *  - Our own odds: the eight football leagues the team-strength model covers are priced by it (src/lib/ownodds.ts, margin in
  *    Admin → Settings), from football-data.org's free fixture list, so they spend no odds credits. ext_id "free:fd<match id>".
+ *  - Our own winner odds for basketball, ice hockey, NFL and tennis (src/lib/elo.ts, ratings from results settled here): the
+ *    free events list gives the matches, and a league only costs an odds call on a day when one of its matches can't be priced.
  * On when FOOTBALL_DATA_KEY is set; ODDS_API_KEY adds bookmaker odds for the other leagues and sports. Fixtures priced from
  * The Odds API carry ext_id "free:<odds event id>".
  * Results arrive after full time (no live scores on the free plans), so this feed is meant for tips and information; a betting
@@ -22,6 +24,7 @@
 import { acquireLock, create, get, listAll, nowIso, Q, update } from "./appwrite.ts";
 import { createFixture, settleFixture, voidFixture, type AuditFn, type FixtureRow } from "./betting.ts";
 import { ownFootballPrices } from "../lib/ownodds.ts";
+import { ELO_SPORTS, eloChance, eloPrices, fitElo, type EloTable } from "../lib/elo.ts";
 
 const ODDS_API = () => (process.env.ODDS_API_URL || "https://api.the-odds-api.com").replace(/\/$/, "");
 const FD_API = () => (process.env.FOOTBALL_DATA_URL || "https://api.football-data.org").replace(/\/$/, "");
@@ -95,13 +98,15 @@ export const PAID_NAMES: Record<string, string[]> = { CL: ["UEFA Champions Leagu
 const KEEP_CREDITS = 20;
 
 type State = { lastRun: string | null; oddsDay: Record<string, string>; credits: number | null; summary: string; error: string | null; scoresAt?: Record<string, string> };
-const EMPTY: State = { lastRun: null, oddsDay: {}, credits: null, summary: "", error: null, scoresAt: {} };
+/** A fresh empty state each time (the sync writes into oddsDay / scoresAt, so a shared object would carry over between runs). */
+const empty = (): State => ({ lastRun: null, oddsDay: {}, credits: null, summary: "", error: null, scoresAt: {} });
 export async function freeFeedState(): Promise<State> {
   const r = await get<{ value: string }>("settings", "freeFeedState");
   try {
-    return r ? { ...EMPTY, ...(JSON.parse(r.value) as State) } : EMPTY;
+    const s = r ? (JSON.parse(r.value) as Partial<State>) : {};
+    return { ...empty(), ...s, oddsDay: { ...s.oddsDay }, scoresAt: { ...s.scoresAt } };
   } catch {
-    return EMPTY;
+    return empty();
   }
 }
 async function saveState(s: State) {
@@ -134,10 +139,10 @@ export function sameTeam(a: string, b: string): number {
 type OddsEvent = { id: string; commence_time: string; home_team: string; away_team: string; bookmakers: { markets: { key: string; outcomes: { name: string; price: number; point?: number }[] }[] }[] };
 type OddsScore = { id: string; completed: boolean; home_team: string; away_team: string; scores: { name: string; score: string }[] | null };
 /** Matches of one odds sport in the coming days, without prices: free (no credits). */
-async function oddsEvents(sport: string): Promise<{ id: string; commence_time: string }[]> {
+async function oddsEvents(sport: string): Promise<{ id: string; commence_time: string; home_team: string; away_team: string }[]> {
   const res = await fetch(`${ODDS_API()}/v4/sports/${sport}/events?apiKey=${encodeURIComponent(key("ODDS_API_KEY"))}&dateFormat=iso`, { signal: AbortSignal.timeout(30_000) });
   if (!res.ok) throw new Error(`The Odds API events: ${res.status} ${(await res.text()).slice(0, 120)}`);
-  return (await res.json()) as { id: string; commence_time: string }[];
+  return (await res.json()) as { id: string; commence_time: string; home_team: string; away_team: string }[];
 }
 /** Results of the last 3 days for one odds sport (2 credits). */
 async function oddsScores(sport: string): Promise<{ scores: OddsScore[]; credits: number | null }> {
@@ -331,9 +336,11 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
     const existing = new Set((await listAll<{ ext_id: string | null }>("fixtures", [Q.gt("starts_at", new Date(now - 6 * HOUR).toISOString()), Q.limit(2000)])).map((f) => f.ext_id).filter(Boolean));
     // Odds-only leagues play soon? Their free events list says (no credits).
     const oddsOnlySoon = new Set<string>();
+    const eventsOf = new Map<string, Awaited<ReturnType<typeof oddsEvents>>>();
     for (const lg of extraLeagues) {
       if (st.oddsDay[lg.odds] === today) continue;
       const ev = await oddsEvents(lg.odds).catch(() => []);
+      eventsOf.set(lg.odds, ev);
       if (ev.some((e) => { const t = Date.parse(e.commence_time); return t > now && t < now + 36 * HOUR; })) oddsOnlySoon.add(lg.odds);
     }
     // Our own odds: football leagues the model covers are priced here, so they spend no odds credits.
@@ -362,6 +369,41 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
           added++;
         } catch (err) {
           console.error("[free feed] couldn't add", m.homeTeam.name, "v", m.awayTeam.name, err instanceof Error ? err.message : err);
+        }
+      }
+    }
+    // Our own winner odds for basketball, hockey, NFL and tennis (Elo on our settled results): a league whose upcoming matches
+    // are all priced this way needs no paid odds call today.
+    if (margin > 0) {
+      let elo: Map<string, EloTable> | null = null;
+      for (const lg of extraLeagues.filter((l) => ELO_SPORTS[l.sport] && oddsOnlySoon.has(l.odds))) {
+        elo ??= fitElo(
+          (await listAll<FixtureRow>("fixtures", [Q.equal("status", "settled"), Q.equal("sport", Object.keys(ELO_SPORTS)), Q.gt("starts_at", new Date(now - 400 * 86_400_000).toISOString()), Q.limit(5000)]))
+            .filter((f) => f.home_score != null && f.away_score != null)
+            .map((f) => ({ sport: f.sport, league: f.league, home: f.home, away: f.away, hs: f.home_score!, as: f.away_score!, at: Date.parse(f.starts_at) })),
+        );
+        let missing = 0;
+        for (const e of eventsOf.get(lg.odds) ?? []) {
+          const ko = Date.parse(e.commence_time);
+          if (ko < now + 15 * 60_000 || ko > now + 48 * HOUR || existing.has(`${EXT}${e.id}`)) continue;
+          const p = eloChance(elo, lg.sport, lg.name, e.home_team, e.away_team);
+          const odds = p === null ? {} : eloPrices(p, margin);
+          if (!odds["ml:home"]) {
+            missing++;
+            continue;
+          }
+          try {
+            await createFixture({ sport: lg.sport, league: lg.name, home: e.home_team, away: e.away_team, startsAt: new Date(ko).toISOString(), odds, extId: `${EXT}${e.id}` }, opts.audit);
+            existing.add(`${EXT}${e.id}`);
+            added++;
+          } catch (err) {
+            missing++;
+            console.error("[free feed] couldn't add", e.home_team, "v", e.away_team, err instanceof Error ? err.message : err);
+          }
+        }
+        if (!missing) {
+          st.oddsDay[lg.odds] = today;
+          oddsOnlySoon.delete(lg.odds);
         }
       }
     }
