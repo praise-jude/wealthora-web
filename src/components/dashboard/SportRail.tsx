@@ -9,6 +9,7 @@ import { MdSportsBasketball, MdSportsFootball, MdSportsHockey, MdSportsMma, MdSp
 import { cn } from "@/components/ui/cn";
 import { formatOdds, outcomesOf, SPORTS } from "@/lib/betting";
 import type { SportsFixture } from "@/components/dashboard/Sportsbook";
+import { Flag, TeamMark, type TeamLook } from "@/components/TeamMark";
 
 export const SPORT_ICON: Record<string, IconType> = {
   Football: MdSportsSoccer,
@@ -79,7 +80,13 @@ function Countdown({ at }: { at: string }) {
 }
 
 const HUES = [210, 0, 140, 270, 30, 180, 330, 95];
-function Badge({ name }: { name: string }) {
+function Badge({ name, look }: { name: string; look?: TeamLook }) {
+  if (look?.flag || look?.kit)
+    return (
+      <span className="grid size-12 flex-none place-items-center rounded-full bg-white/10 ring-2 ring-white/15 sm:size-14" aria-hidden>
+        <TeamMark look={look} size={34} />
+      </span>
+    );
   const hue = HUES[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length];
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
   return (
@@ -116,7 +123,7 @@ export function MatchHeader({
     <section aria-label={`${f.home} v ${f.away}`} className="overflow-hidden rounded-xl border border-line bg-[linear-gradient(135deg,#123866_0%,#0c2342_60%,#0a1d38_100%)] text-ink shadow-card">
       <div className="flex items-center justify-between gap-2 border-b border-line-soft px-3 py-2 text-xs text-muted sm:px-4">
         <span className="flex min-w-0 items-center gap-1.5 truncate font-semibold">
-          {createElement(sportIcon(f.sport), { className: "size-4 flex-none", "aria-hidden": true })}
+          {f.look?.league ? <Flag code={f.look.league} height={12} /> : createElement(sportIcon(f.sport), { className: "size-4 flex-none", "aria-hidden": true })}
           <span className="truncate">{f.sport} · {f.league}</span>
         </span>
         <span className="flex flex-none items-center gap-1">
@@ -131,7 +138,7 @@ export function MatchHeader({
       </div>
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 py-4 sm:px-6">
         <div className="flex min-w-0 flex-col items-center gap-2 text-center">
-          <Badge name={f.home} />
+          <Badge name={f.home} look={f.look?.home} />
           <span className="line-clamp-2 text-sm font-bold sm:text-base">{f.home}</span>
         </div>
         <div className="flex flex-col items-center gap-1 text-center">
@@ -151,7 +158,7 @@ export function MatchHeader({
           )}
         </div>
         <div className="flex min-w-0 flex-col items-center gap-2 text-center">
-          <Badge name={f.away} />
+          <Badge name={f.away} look={f.look?.away} />
           <span className="line-clamp-2 text-sm font-bold sm:text-base">{f.away}</span>
         </div>
       </div>

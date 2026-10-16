@@ -225,6 +225,41 @@ export async function fdSeason(code: string, season: number): Promise<FdMatch[]>
 }
 export const historyEnabled = () => Boolean(key("FOOTBALL_DATA_KEY"));
 
+/** A league's clubs with their colours ("Red / White"), from football-data.org (free, 1 call). */
+async function fdTeams(code: string): Promise<{ name: string; shortName?: string; clubColors?: string | null }[]> {
+  const res = await fetch(`${FD_API()}/v4/competitions/${code}/teams`, { headers: { "X-Auth-Token": key("FOOTBALL_DATA_KEY") }, signal: AbortSignal.timeout(30_000) });
+  if (!res.ok) throw new Error(`football-data.org teams ${code}: ${res.status}`);
+  return ((await res.json()) as { teams?: { name: string; shortName?: string; clubColors?: string | null }[] }).teams ?? [];
+}
+export type ClubColours = { at: Record<string, string>; teams: Record<string, string> };
+/** Club colours we have stored: team name (and short name) → "Red / White". */
+export async function clubColours(): Promise<ClubColours> {
+  const row = await get<{ value: string }>("settings", "clubColours").catch(() => null);
+  try {
+    const v = row ? (JSON.parse(row.value) as Partial<ClubColours>) : {};
+    return { at: { ...v.at }, teams: { ...v.teams } };
+  } catch {
+    return { at: {}, teams: {} };
+  }
+}
+/** Refresh one league's club colours when they are 14+ days old (one call per run, so the free rate limit is never hit). */
+async function refreshClubColours(now: number): Promise<string | null> {
+  const cc = await clubColours();
+  const lg = FREE_LEAGUES.find((l) => !cc.at[l.fd] || now - Date.parse(cc.at[l.fd]!) > 14 * 86_400_000);
+  if (!lg) return null;
+  const teams = await fdTeams(lg.fd);
+  for (const t of teams) {
+    if (!t.clubColors) continue;
+    cc.teams[t.name] = t.clubColors;
+    if (t.shortName) cc.teams[t.shortName] = t.clubColors;
+  }
+  cc.at[lg.fd] = new Date(now).toISOString();
+  const value = JSON.stringify(cc);
+  if (await get("settings", "clubColours")) await update("settings", "clubColours", { value, updated_at: nowIso() });
+  else await create("settings", "clubColours", { value, updated_by: null, updated_at: nowIso() });
+  return `club colours for ${lg.name}`;
+}
+
 /** Average decimal price of each outcome across bookmakers (x100), for the result market and the 2.5 goals line. */
 export function consensus(e: OddsEvent): Record<string, number> {
   const sums: Record<string, number[]> = {};
@@ -468,6 +503,8 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
       }
     }
     if (added) notes.push(`${added} match${added === 1 ? "" : "es"} added`);
+    const kits = await refreshClubColours(now).catch(() => null);
+    if (kits) notes.push(kits);
     st.credits = credits;
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);

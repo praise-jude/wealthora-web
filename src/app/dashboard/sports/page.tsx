@@ -8,6 +8,7 @@ import { Sportsbook } from "@/components/dashboard/Sportsbook";
 import { ButtonLink } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatDateTime, formatDayLabel } from "@/lib/format";
+import { looksFor } from "@/server/teamlook";
 import { requireUser } from "@/server/auth";
 import { betBalance, BOOKING_RE, editableBet, hotPicks, listOpenFixtures } from "@/server/betting";
 import { listFreeBets } from "@/server/promos";
@@ -26,6 +27,7 @@ export default async function SportsPage({ searchParams }: PageProps<"/dashboard
   const cfg = await getSettings();
   const real = cfg.realBetting;
   const [fixtures, balance, freeBets, rg, tips, favourites] = await Promise.all([listOpenFixtures(), betBalance(user.id, real ? "real" : "demo"), listFreeBets(user.id), getRg(user.id), listTips(3), listFavourites(user.id)]);
+  const looks = await looksFor(fixtures);
   const hot = real ? await hotPicks(10).catch(() => []) : [];
   const [boostTop, promos] = await Promise.all([effectiveBoostTop(cfg.accaBoostTop), real ? livePromos().catch(() => []) : Promise.resolve([])]);
   // Edit Bet: the member's own open bet, loaded into the slip.
@@ -70,7 +72,7 @@ export default async function SportsPage({ searchParams }: PageProps<"/dashboard
           initialCode={initialCode}
           freeBets={freeBets.filter((b) => b.status === "available").map((b) => ({ id: b.id, amount: b.amount, minOdds: b.minOdds, expires: formatDayLabel(b.expiresAt) }))}
           fixtures={fixtures.map((f) => ({
-            id: f.id, sport: f.sport, league: f.league, home: f.home, away: f.away, kickoff: formatDateTime(f.startsAt), startsAt: f.startsAt, live: f.live,
+            id: f.id, sport: f.sport, league: f.league, home: f.home, away: f.away, kickoff: formatDateTime(f.startsAt), startsAt: f.startsAt, look: looks.get(f.id), live: f.live,
             score: f.live && f.liveHome !== null && f.liveAway !== null ? `${f.liveHome}–${f.liveAway}${f.liveNote ? ` · ${f.liveNote}` : ""}` : null,
             prices: f.prices,
             stream: Boolean(f.stream),

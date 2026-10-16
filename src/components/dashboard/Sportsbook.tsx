@@ -8,6 +8,7 @@ import { createBookingAction, loadBookingAction, placeBetAction, type BetState }
 import { createGroupAction } from "@/app/actions/together";
 import { FavStar } from "@/components/dashboard/SocialButtons";
 import { mainMarket, MatchHeader, SportRail } from "@/components/dashboard/SportRail";
+import { Flag, TeamMark, type TeamLook } from "@/components/TeamMark";
 import { cn } from "@/components/ui/cn";
 import { BOOST_MIN_ODDS, BOOST_TABLE, BOOST_TOP_PCT, boostBps, combinedOdds, FLEX_RULES, insuranceFee, SYSTEM_MAX_LEGS, SYSTEM_MIN_LEGS, systemLines, featuredMarkets, formatOdds, K, marketLabel, marketsIn, MAX_LEGS, outcomesOf, pickLabel, potentialFor, type BetLimits } from "@/lib/betting";
 import { formatMoney } from "@/lib/format";
@@ -17,6 +18,8 @@ export type SportsFixture = {
   id: string; sport: string; league: string; home: string; away: string; kickoff: string;
   /** Start time (ISO), for the countdown. */
   startsAt?: string;
+  /** League flag and each side's flag or jersey. */
+  look?: { league: string | null; home: TeamLook; away: TeamLook };
   /** The match is being played and live betting is on. */
   live: boolean;
   /** "1–0 · 63'" while live, when the score has been entered. */
@@ -291,7 +294,13 @@ export function Sportsbook({
         {leagues.map((league) => (
           <section key={league} aria-label={league} className="overflow-hidden rounded-lg border border-line bg-card">
             <h2 className="m-0 flex items-center justify-between gap-2 border-b border-line bg-field px-4 py-2.5 text-[13px] font-bold uppercase tracking-wide text-muted">
-              {league}
+              <span className="flex min-w-0 items-center gap-2">
+                {(() => {
+                  const code = shownFixtures.find((f) => `${f.sport} · ${f.league}` === league)?.look?.league;
+                  return code ? <Flag code={code} height={12} /> : null;
+                })()}
+                <span className="truncate">{league}</span>
+              </span>
               {favourites && <FavStar kind="league" name={league.split(" · ").slice(1).join(" · ")} on={favLeagues.has(league.split(" · ").slice(1).join(" · "))} />}
             </h2>
             <ul className="m-0 list-none p-0">
@@ -301,9 +310,12 @@ export function Sportsbook({
                   <li key={f.id} className="flex flex-col gap-3 border-t border-line-soft p-4 first:border-t-0">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                       <span className="flex flex-wrap items-center gap-1 text-[15px] font-bold">
+                        <TeamMark look={f.look?.home} size={22} className="mr-0.5" />
                         {f.home}
                         {favourites && <FavStar kind="team" name={f.home} on={favTeams.has(f.home)} />}
-                        <span className="font-normal text-muted">v</span> {f.away}
+                        <span className="font-normal text-muted">v</span>
+                        <TeamMark look={f.look?.away} size={22} className="mx-0.5" />
+                        {f.away}
                         {favourites && <FavStar kind="team" name={f.away} on={favTeams.has(f.away)} />}
                       </span>
                       {f.live ? (
