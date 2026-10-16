@@ -115,8 +115,8 @@ let lastSoon = 0;
  * Housekeeping without making the visitor wait: started after the page has been sent, at most once a minute per server.
  * The cron runs it too, so a quiet site is still kept up to date.
  */
-export function runHousekeepingSoon(): void {
-  if (Date.now() - lastSoon < 60_000) return;
+export function runHousekeepingSoon(every = 60_000): void {
+  if (Date.now() - lastSoon < every) return;
   lastSoon = Date.now();
   const run = () => runHousekeeping().catch((e) => console.error("[housekeeping] background run failed:", e instanceof Error ? e.message : e));
   try {
