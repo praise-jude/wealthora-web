@@ -27,14 +27,14 @@ export const IN_PLAY_DELAY_MS = 5_000;
  */
 export const SPORTS = ["Football", "Basketball", "Tennis", "Ice Hockey", "American Football", "MMA", "Boxing"] as const;
 export type Sport = (typeof SPORTS)[number];
-export type Family = "1x2" | "dc" | "dnb" | "ml" | "ou" | "btts" | "ht1x2" | "hc" | "cs";
+export type Family = "1x2" | "dc" | "dnb" | "ml" | "ou" | "btts" | "ht1x2" | "hc" | "cs" | "oe" | "hts" | "ats";
 export type Market = { key: string; family: Family; line: number | null };
 /** Score at half time, needed only to settle first-half markets. */
 export type HalfTime = { home: number; away: number } | null;
 
-const PLAIN: Family[] = ["1x2", "dc", "dnb", "ml", "btts", "ht1x2", "cs"];
+const PLAIN: Family[] = ["1x2", "dc", "dnb", "ml", "btts", "ht1x2", "cs", "oe", "hts", "ats"];
 /** Display order of markets on a fixture. */
-const ORDER: Family[] = ["1x2", "ml", "dc", "dnb", "ou", "btts", "hc", "ht1x2", "cs"];
+const ORDER: Family[] = ["1x2", "ml", "dc", "dnb", "ou", "btts", "hts", "ats", "oe", "hc", "ht1x2", "cs"];
 
 export function parseMarket(key: string): Market | null {
   if ((PLAIN as string[]).includes(key)) return { key, family: key as Family, line: null };
@@ -89,7 +89,11 @@ export function outcomesOf(market: string, sport?: string): { key: string; label
     case "ou":
       return [{ key: "over", label: "Over" }, { key: "under", label: "Under" }];
     case "btts":
+    case "hts":
+    case "ats":
       return [{ key: "yes", label: "Yes" }, { key: "no", label: "No" }];
+    case "oe":
+      return [{ key: "odd", label: "Odd" }, { key: "even", label: "Even" }];
     case "hc":
       return Number.isInteger(m.line) ? three : two;
     case "cs":
@@ -114,6 +118,12 @@ export function marketLabel(market: string, sport?: string): string {
       return `Total ${unitOf(sport)} ${m.line}`;
     case "btts":
       return "Both teams to score";
+    case "hts":
+      return "Home team to score";
+    case "ats":
+      return "Away team to score";
+    case "oe":
+      return `Total ${unitOf(sport)}: odd or even`;
     case "ht1x2":
       return "First-half result";
     case "hc":
@@ -128,7 +138,7 @@ export const partialMarket = (market: string) => parseMarket(market)?.family ===
 
 /** Markets an admin can price for each sport. `lines` are the lines the form starts with; the admin can change them. */
 export const SPORT_MARKETS: Record<Sport, { family: Family; lines?: number[] }[]> = {
-  Football: [{ family: "1x2" }, { family: "dc" }, { family: "dnb" }, { family: "ou", lines: [1.5, 2.5, 3.5] }, { family: "btts" }, { family: "hc", lines: [-1] }, { family: "ht1x2" }, { family: "cs" }],
+  Football: [{ family: "1x2" }, { family: "dc" }, { family: "dnb" }, { family: "ou", lines: [0.5, 1.5, 2.5, 3.5, 4.5] }, { family: "btts" }, { family: "hts" }, { family: "ats" }, { family: "oe" }, { family: "hc", lines: [-1, 1, -1.5] }, { family: "ht1x2" }, { family: "cs" }],
   Basketball: [{ family: "ml" }, { family: "hc", lines: [-5.5] }, { family: "ou", lines: [165.5] }],
   Tennis: [{ family: "ml" }, { family: "hc", lines: [-1.5] }, { family: "ou", lines: [2.5] }, { family: "cs" }],
   // Moneyline sports (no draw in the main market): winner, plus a total where the sport has a score.
@@ -187,6 +197,12 @@ export function pickLabel(market: string, outcome: string, home: string, away: s
       return `${outcome === "over" ? "Over" : "Under"} ${m.line} ${unitOf(sport)}`;
     case "btts":
       return outcome === "yes" ? "Both teams to score" : "Both teams not to score";
+    case "hts":
+      return outcome === "yes" ? `${home} to score` : `${home} not to score`;
+    case "ats":
+      return outcome === "yes" ? `${away} to score` : `${away} not to score`;
+    case "oe":
+      return `${outcome === "odd" ? "Odd" : "Even"} total ${unitOf(sport)}`;
     case "hc":
       return outcome === "home" ? `${home} ${signed(m.line!)}` : outcome === "away" ? `${away} ${signed(-m.line!)}` : `Draw (${home} ${signed(m.line!)})`;
     case "cs":
@@ -217,6 +233,12 @@ export function resolveOutcome(market: string, outcome: string, home: number, aw
       return (home + away > m.line! ? "over" : "under") === outcome ? "won" : "lost";
     case "btts":
       return (home > 0 && away > 0 ? "yes" : "no") === outcome ? "won" : "lost";
+    case "hts":
+      return (home > 0 ? "yes" : "no") === outcome ? "won" : "lost";
+    case "ats":
+      return (away > 0 ? "yes" : "no") === outcome ? "won" : "lost";
+    case "oe":
+      return ((home + away) % 2 === 1 ? "odd" : "even") === outcome ? "won" : "lost";
     case "ht1x2":
       if (!ht) return "void";
       return outcome === winner(ht.home, ht.away) ? "won" : "lost";

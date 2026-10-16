@@ -4,15 +4,15 @@ import { notFound } from "next/navigation";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { BetBuilder, type BuilderMarket } from "@/components/dashboard/BetBuilder";
+import { BetBuilder, type BuilderAnalysis, type BuilderMarket, type BuilderPreset } from "@/components/dashboard/BetBuilder";
 import { LiveTracker } from "@/components/dashboard/LiveTracker";
 import { formatOdds, marketLabel, marketsIn, outcomesOf, parseMarket, pickLabel } from "@/lib/betting";
-import { BUILDER_FAMILIES } from "@/lib/builder";
+import { BUILDER_FAMILIES, builderPrice, fitGoals, jointChance } from "@/lib/builder";
 import { clockNow } from "@/lib/virtual";
 import { formatDateTime } from "@/lib/format";
 import { get, listAll, Q } from "@/server/appwrite";
 import { requireUser } from "@/server/auth";
-import { betBalance } from "@/server/betting";
+import { betBalance, fillFootballMarkets } from "@/server/betting";
 import { betLimits, getSettings } from "@/server/settings";
 import type { FixtureRow, SelectionRow } from "@/server/betting";
 import { isLiveStatus, matchInfo } from "@/server/matchinfo";
@@ -34,6 +34,8 @@ export default async function MatchPage({ params }: PageProps<"/dashboard/match/
   const { id } = await params;
   const f = /^[a-zA-Z0-9]{1,40}$/.test(id) ? await get<FixtureRow & { ext_id?: string | null }>("fixtures", id) : null;
   if (!f) notFound();
+  // An older football match gets its full set of markets the first time it is opened (once; new matches already have them).
+  if (f.sport === "Football" && f.status === "open" && new Date(f.starts_at).getTime() > clockNow() + 10 * 60_000) await fillFootballMarkets(clockNow(), id).catch(() => 0);
   const [sels, info] = await Promise.all([listAll<SelectionRow>("selections", [Q.equal("fixture_id", id)]), matchInfo(f).catch(() => null)]);
   const prices = Object.fromEntries(sels.map((s) => [`${s.market}:${s.outcome}`, s]));
   const live = info ? isLiveStatus(info.status) : false;
@@ -54,6 +56,38 @@ export default async function MatchPage({ params }: PageProps<"/dashboard/match/
           .filter((m) => m.outcomes.length > 0)
       : [];
   const balance = builderMarkets.length ? await betBalance(user.id, "real") : 0;
+  // Bet Builder analysis: the score model fitted to this match's prices (expected goals, likely scores, key chances), and
+  // popular builds priced the same way as any Bet Builder.
+  const open: Record<string, number> = Object.fromEntries(sels.filter((s) => s.status === "open" && s.odds > 100).map((s) => [`${s.market}:${s.outcome}`, s.odds]));
+  let builderAnalysis: BuilderAnalysis | null = null;
+  let presets: BuilderPreset[] = [];
+  if (builderMarkets.length >= 2 && open["1x2:home"] && open["1x2:draw"] && open["1x2:away"]) {
+    const g = fitGoals({ home: open["1x2:home"]!, draw: open["1x2:draw"]!, away: open["1x2:away"]! }, open["ou25:over"] && open["ou25:under"] ? { over: open["ou25:over"]!, under: open["ou25:under"]! } : null);
+    const ch = (market: string, outcome: string) => jointChance([{ market, outcome }], g);
+    const scores: { score: string; p: number }[] = [];
+    for (let i = 0; i <= 5; i++) for (let j = 0; j <= 5; j++) scores.push({ score: `${i}–${j}`, p: ch("cs", `${i}-${j}`) });
+    builderAnalysis = {
+      xg: [+g.lh.toFixed(2), +g.la.toFixed(2)],
+      scores: scores.sort((a, b) => b.p - a.p).slice(0, 5),
+      chances: [
+        { label: `${f.home} win`, p: ch("1x2", "home") }, { label: "Draw", p: ch("1x2", "draw") }, { label: `${f.away} win`, p: ch("1x2", "away") },
+        { label: "Over 1.5 goals", p: ch("ou15", "over") }, { label: "Over 2.5 goals", p: ch("ou25", "over") }, { label: "Over 3.5 goals", p: ch("ou35", "over") },
+        { label: "Both teams score", p: ch("btts", "yes") }, { label: `${f.home} to score`, p: ch("hts", "yes") }, { label: `${f.away} to score`, p: ch("ats", "yes") },
+      ],
+    };
+    const PRESETS: [string, string[]][] = [
+      [`${f.home} win & over 1.5 goals`, ["1x2:home", "ou15:over"]], [`${f.away} win & over 1.5 goals`, ["1x2:away", "ou15:over"]],
+      ["Both teams score & over 2.5", ["btts:yes", "ou25:over"]], [`${f.home} win & both teams score`, ["1x2:home", "btts:yes"]],
+      [`${f.home} win to nil`, ["1x2:home", "ats:no"]], [`${f.away} win to nil`, ["1x2:away", "hts:no"]],
+      [`${f.home} or draw & under 3.5`, ["dc:1x", "ou35:under"]], ["Tight game: no BTTS & under 2.5", ["btts:no", "ou25:under"]],
+      ["Goals: over 2.5, odd total & BTTS", ["ou25:over", "oe:odd", "btts:yes"]],
+    ];
+    presets = PRESETS.flatMap(([label, keys]) => {
+      if (!keys.every((k) => prices[k]?.status === "open")) return [];
+      const q = builderPrice(open, keys.map((k) => ({ market: k.split(":")[0]!, outcome: k.split(":")[1]!, odds: open[k]! })));
+      return "odds" in q ? [{ label, ids: keys.map((k) => prices[k]!.$id), odds: q.odds, chance: q.chance }] : [];
+    }).slice(0, 6);
+  }
   const limits = betLimits(cfg);
   // Live video: members who have made a deposit can watch (like the big bookmakers, to keep the stream for real customers).
   const canWatch = f.stream_url
@@ -131,7 +165,7 @@ export default async function MatchPage({ params }: PageProps<"/dashboard/match/
         <Card id="builder" className="flex scroll-mt-4 flex-col gap-3 p-5">
           <CardTitle>Bet Builder</CardTitle>
           <p className="m-0 text-sm text-body">Combine picks from this match, like a win and over 2.5 goals, into one bet with one price.</p>
-          <BetBuilder markets={builderMarkets} balance={balance} minStake={limits.minStake} maxStake={limits.maxStake} />
+          <BetBuilder markets={builderMarkets} balance={balance} minStake={limits.minStake} maxStake={limits.maxStake} analysis={builderAnalysis} presets={presets} home={f.home} away={f.away} />
         </Card>
       )}
 

@@ -13,7 +13,7 @@ import { betLimits, getSettings } from "@/server/settings";
 const okIds = (ids: unknown): ids is string[] => Array.isArray(ids) && ids.length <= 6 && ids.every((x) => typeof x === "string" && x.length <= 80);
 
 /** The Bet Builder price for these selections of one match (odds x100), or why it can't be built. */
-export async function builderQuoteAction(selectionIds: string[]): Promise<{ odds: number } | { error: string }> {
+export async function builderQuoteAction(selectionIds: string[]): Promise<{ odds: number; chance?: number } | { error: string }> {
   await requireUser();
   if (!okIds(selectionIds)) return { error: "Your picks couldn't be read." };
   const sels = await getMany<SelectionRow>("selections", selectionIds);

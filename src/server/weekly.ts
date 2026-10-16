@@ -27,6 +27,7 @@ import { sweepGroups } from "./groups";
 import { sweepAllSavings } from "./savings";
 import { payCashbacks } from "./promotions";
 import { runAutoJackpot } from "./predict";
+import { fillFootballMarkets } from "./betting";
 import { auditOp } from "./audit";
 import { get, nowIso, op, transact } from "./appwrite";
 import { payWeeklyCashback } from "./vip";
@@ -62,6 +63,8 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
     await step("duels", () => sweepDuels());
     await step("bills", () => sweepBills());
     await step("fantasy", () => settleFantasy());
+    // Football matches get the full set of markets (Bet Builder and sportsbook).
+    await step("markets", () => fillFootballMarkets());
     // Weekly Jackpot: pays or refunds finished rounds and starts the next one by itself.
     await step("jackpot", () =>
       runAutoJackpot(

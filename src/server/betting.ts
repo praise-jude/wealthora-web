@@ -19,9 +19,9 @@ import { create, get, getMany, isConflict, list, listAll, newId, nowIso, op, Q, 
 import { sql } from "./sql.ts";
 import {
   betOutcome, boostBps, boostTopOf, insuranceFee, cashOutValue, FLEX_RULES, SYSTEM_MAX_LEGS, SYSTEM_MIN_LEGS, systemLines, checkPrices, combinedOdds, DEFAULT_LIMITS, IN_PLAY_DELAY_MS, K, LIVE_WINDOW_MIN, mainMarket, MAX_LEGS, parseMarket, pickLabel, PLAY_GRANT, potentialFor,
-  insuredAmount, resolveOutcome, selectionId, type BetLimits, type HalfTime, type Insurance, type LegResult,
+  insuredAmount, outcomesOf, resolveOutcome, selectionId, type BetLimits, type HalfTime, type Insurance, type LegResult,
 } from "../lib/betting.ts";
-import { builderPrice } from "../lib/builder.ts";
+import { builderPrice, deriveFootballPrices } from "../lib/builder.ts";
 import { rgBetBlock } from "./rg.ts";
 import { freeBetOps } from "./promos.ts";
 import { notifyFavourites } from "./favourites.ts";
@@ -598,13 +598,16 @@ export async function createFixture(f: NewFixture, audit: AuditFn = noAudit): Pr
   const main = mainMarket(f.sport);
   if (!Object.keys(checked.prices).some((k) => k.startsWith(`${main}:`))) throw new Error(`A ${f.sport} fixture needs ${main === "1x2" ? "match result" : "winner"} odds.`);
   const id = newId();
+  // Football: every match also gets the full set of markets (goal lines, both teams / each team to score, odd-even,
+  // handicaps, correct score), priced from its own result odds; markets given in `odds` always win.
+  const prices = f.sport === "Football" ? { ...deriveFootballPrices(checked.prices, footballOutcomes), ...checked.prices } : checked.prices;
   const ops: Op[] = [
     op.create("fixtures", id, {
       sport: f.sport, league: f.league, home: f.home, away: f.away, starts_at: f.startsAt, status: "open", home_score: null, away_score: null,
       featured: false, created_by: f.createdBy ?? null, settled_at: null, created_at: nowIso(), in_play: false, ext_id: f.extId ?? null, odds_at: f.extId ? nowIso() : null,
     }),
   ];
-  for (const [k, odds] of Object.entries(checked.prices)) {
+  for (const [k, odds] of Object.entries(prices)) {
     const [market, outcome] = k.split(":") as [string, string];
     ops.push(op.create("selections", selectionId(id, market, outcome), { fixture_id: id, market, outcome, odds, status: "open" }));
   }
@@ -613,6 +616,43 @@ export async function createFixture(f: NewFixture, audit: AuditFn = noAudit): Pr
   await transact(ops);
   await notifyFavourites({ home: f.home, away: f.away, league: f.league, startsAt: f.startsAt });
   return id;
+}
+
+const footballOutcomes = (market: string) => outcomesOf(market, "Football").map((o) => o.key);
+
+/**
+ * Football matches already on offer that don't have the full set of markets yet get them (once: a match that has the odd/even
+ * market is done). Pre-match only, priced from the match's current result odds. Returns how many matches were filled.
+ */
+export async function fillFootballMarkets(now = Date.now(), onlyId?: string): Promise<number> {
+  const fx = await listAll<FixtureRow>("fixtures", [
+    ...(onlyId ? [Q.equal("$id", onlyId)] : []),
+    Q.equal("status", "open"), Q.equal("sport", "Football"), Q.gt("starts_at", new Date(now + 10 * 60_000).toISOString()), Q.limit(300),
+  ]);
+  if (!fx.length) return 0;
+  const sels = await listAll<SelectionRow>("selections", [Q.equal("fixture_id", fx.map((f) => f.$id)), Q.limit(50_000)]);
+  const by = new Map<string, SelectionRow[]>();
+  for (const s of sels) (by.get(s.fixture_id) ?? by.set(s.fixture_id, []).get(s.fixture_id)!).push(s);
+  let n = 0;
+  for (const f of fx) {
+    const mine = by.get(f.$id) ?? [];
+    if (mine.some((s) => s.market === "oe")) continue;
+    const prices: Record<string, number> = {};
+    for (const s of mine) if (s.status === "open" && s.odds > 100) prices[`${s.market}:${s.outcome}`] = s.odds;
+    const add = deriveFootballPrices(prices, footballOutcomes);
+    const ops = Object.entries(add).map(([k, odds]) => {
+      const [market, outcome] = k.split(":") as [string, string];
+      return op.create("selections", selectionId(f.$id, market, outcome), { fixture_id: f.$id, market, outcome, odds, status: "open" });
+    });
+    if (!ops.length) continue;
+    try {
+      await transact(ops);
+      n++;
+    } catch (e) {
+      if (!isConflict(e)) throw e;
+    }
+  }
+  return n;
 }
 
 export type AdminResult = { ok: true; message: string } | { ok: false; error: string };

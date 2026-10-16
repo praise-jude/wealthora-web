@@ -12,7 +12,7 @@ import { parseMarket, resolveOutcome } from "./betting.ts";
 
 export const BUILDER_MARGIN = 0.1;
 export const BUILDER_MAX_PICKS = 6;
-export const BUILDER_FAMILIES = ["1x2", "dc", "ou", "btts", "hc", "cs"];
+export const BUILDER_FAMILIES = ["1x2", "dc", "ou", "btts", "hts", "ats", "oe", "hc", "cs"];
 const MAX_GOALS = 10;
 
 const pois = (l: number, k: number) => {
@@ -93,11 +93,11 @@ export function jointChance(picks: { market: string; outcome: string }[], goals:
  * Price a Bet Builder (odds x100), or an error. `prices` = every open price of the match, "market:outcome" → odds x100.
  * `picks` = the chosen selections with their own odds.
  */
-export function builderPrice(prices: Record<string, number>, picks: { market: string; outcome: string; odds: number }[]): { odds: number } | { error: string } {
+export function builderPrice(prices: Record<string, number>, picks: { market: string; outcome: string; odds: number }[]): { odds: number; chance: number } | { error: string } {
   if (picks.length < 2) return { error: "Pick at least two selections from this match." };
   if (picks.length > BUILDER_MAX_PICKS) return { error: `A Bet Builder can have up to ${BUILDER_MAX_PICKS} picks.` };
   if (new Set(picks.map((p) => p.market)).size !== picks.length) return { error: "Only one pick per market." };
-  if (picks.some((p) => !BUILDER_FAMILIES.includes(parseMarket(p.market)?.family ?? ""))) return { error: "Bet Builder takes full-time result, double chance, goals, both teams to score, handicap and correct score picks." };
+  if (picks.some((p) => !BUILDER_FAMILIES.includes(parseMarket(p.market)?.family ?? ""))) return { error: "Bet Builder takes full-time result, double chance, goals, both teams to score, team to score, odd/even, handicap and correct score picks." };
   const home = prices["1x2:home"], draw = prices["1x2:draw"], away = prices["1x2:away"];
   if (!home || !draw || !away) return { error: "Bet Builder needs the match result market." };
   const ou = prices["ou25:over"] && prices["ou25:under"] ? { over: prices["ou25:over"]!, under: prices["ou25:under"]! } : null;
@@ -108,5 +108,43 @@ export function builderPrice(prices: Record<string, number>, picks: { market: st
   // Never pay more than the same picks as separate odds multiplied.
   const product = picks.reduce((acc, k) => acc * (k.odds / 100), 1) * 100;
   const odds = Math.max(101, Math.min(fair, Math.floor(product), 100_000));
-  return { odds };
+  return { odds, chance: p };
+}
+
+/** Markets we add to every football match from its own result (and 2.5 goals) prices, when the match doesn't have them yet. */
+export const DERIVED_MARKETS = ["dc", "ou5", "ou15", "ou25", "ou35", "ou45", "btts", "hts", "ats", "oe", "hc-10", "hc+10", "hc-15", "cs"];
+/** Margin on the derived prices; correct score carries a bigger one, as at every bookmaker. */
+const DERIVED_MARGIN = 0.07, CS_MARGIN = 0.2;
+
+/**
+ * The extra markets for a football match, priced from the same score model as the Bet Builder (fitted to the match's own
+ * prices), "market:outcome" → odds x100. Markets the match already has are left alone; an outcome too unlikely to price
+ * sensibly drops its whole market (correct score: just that score).
+ */
+export function deriveFootballPrices(prices: Record<string, number>, outcomes: (market: string) => string[]): Record<string, number> {
+  const home = prices["1x2:home"], draw = prices["1x2:draw"], away = prices["1x2:away"];
+  if (!home || !draw || !away) return {};
+  const ou = prices["ou25:over"] && prices["ou25:under"] ? { over: prices["ou25:over"]!, under: prices["ou25:under"]! } : null;
+  const goals = fitGoals({ home, draw, away }, ou);
+  const have = new Set(Object.keys(prices).map((k) => k.split(":")[0]));
+  const out: Record<string, number> = {};
+  for (const market of DERIVED_MARKETS) {
+    if (have.has(market)) continue;
+    const cs = market === "cs";
+    const m = 1 + (cs ? CS_MARGIN : DERIVED_MARGIN);
+    const priced: [string, number][] = [];
+    let skip = false;
+    for (const o of outcomes(market)) {
+      const p = jointChance([{ market, outcome: o }], goals);
+      if (p < (cs ? 0.01 : 0.02) || p > 0.96) {
+        if (cs) continue;
+        skip = true;
+        break;
+      }
+      priced.push([o, Math.max(101, Math.min(cs ? 25_000 : 5_000, Math.floor(100 / (p * m))))]);
+    }
+    if (skip || !priced.length) continue;
+    for (const [o, v] of priced) out[`${market}:${o}`] = v;
+  }
+  return out;
 }
