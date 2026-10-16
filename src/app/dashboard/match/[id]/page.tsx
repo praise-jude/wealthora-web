@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -38,8 +39,10 @@ export default async function MatchPage({ params }: PageProps<"/dashboard/match/
   // An older football match gets its full set of markets the first time it is opened (once; new matches already have them).
   if (f.sport === "Football" && f.status === "open" && new Date(f.starts_at).getTime() > clockNow() + 10 * 60_000) {
     await fillFootballMarkets(clockNow(), id).catch(() => 0);
-    // Goalscorer, booking and card markets (big-five leagues, within 48 hours of kick-off).
-    await addPlayerMarkets(clockNow(), id).catch(() => 0);
+    // Goalscorer, booking and card markets (big-five leagues, within 48 hours of kick-off): after the page is sent, as they may
+    // need a call to the stats source; they show on the next refresh (the housekeeping run adds them anyway).
+    const now = clockNow();
+    after(() => addPlayerMarkets(now, id).catch(() => 0));
   }
   const [sels, info] = await Promise.all([listAll<SelectionRow>("selections", [Q.equal("fixture_id", id)]), matchInfo(f).catch(() => null)]);
   const prices = Object.fromEntries(sels.map((s) => [`${s.market}:${s.outcome}`, s]));

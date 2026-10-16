@@ -11,7 +11,7 @@ import { requireUser } from "@/server/auth";
 import { leaderboard } from "@/server/betting";
 import { getSettings } from "@/server/settings";
 import { sportsRaceBoard } from "@/server/extras";
-import { runHousekeeping } from "@/server/weekly";
+import { runHousekeepingSoon } from "@/server/weekly";
 import { weekStart } from "@/lib/vip";
 import { clockNow } from "@/lib/virtual";
 import { formatDateTime } from "@/lib/format";
@@ -29,7 +29,7 @@ export default async function LeaderboardPage() {
   const user = await requireUser();
   const cfg = await getSettings();
   const real = cfg.realBetting;
-  await runHousekeeping();
+  runHousekeepingSoon();
   const week = weekStart(clockNow());
   const prizes = [cfg.sportsFirst, cfg.sportsSecond, cfg.sportsThird];
   const [rows, race] = await Promise.all([leaderboard(real ? "real" : "demo", 7, 20), real && prizes.some((p) => p > 0) ? sportsRaceBoard(week, 10) : Promise.resolve([])]);

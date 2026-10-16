@@ -2,6 +2,7 @@ import { looksFor } from "@/server/teamlook";
 import type { Metadata } from "next";
 import { FaFutbol } from "react-icons/fa6";
 import { Sportsbook } from "@/components/dashboard/Sportsbook";
+import { compactPrices } from "@/lib/compact";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatDateTime } from "@/lib/format";
 import { requireAgent } from "@/server/auth";
@@ -41,7 +42,7 @@ export default async function AgentBetPage() {
           fixtures={fixtures.map((f) => ({
             id: f.id, sport: f.sport, league: f.league, home: f.home, away: f.away, kickoff: formatDateTime(f.startsAt), startsAt: f.startsAt, look: looks.get(f.id), live: f.live,
             score: f.live && f.liveHome !== null && f.liveAway !== null ? `${f.liveHome}–${f.liveAway}${f.liveNote ? ` · ${f.liveNote}` : ""}` : null,
-            prices: f.prices,
+            ...compactPrices(f.prices),
           }))}
         />
       )}

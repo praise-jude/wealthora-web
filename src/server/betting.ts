@@ -15,7 +15,7 @@
  *  - A cash-out uses the same fixed payout id as a win, so a bet is paid out once: either cashed out or settled, never both.
  */
 import { randomBytes } from "node:crypto";
-import { create, get, getMany, isConflict, list, listAll, newId, nowIso, op, Q, tableName, transact, update, withLock, type Op, type Row } from "./appwrite.ts";
+import { create, forget, get, getMany, isConflict, list, listAll, newId, nowIso, op, Q, tableName, transact, ttl, update, withLock, type Op, type Row } from "./appwrite.ts";
 import { sql } from "./sql.ts";
 import {
   betOutcome, boostBps, boostTopOf, insuranceFee, cashOutValue, FLEX_RULES, SYSTEM_MAX_LEGS, SYSTEM_MIN_LEGS, systemLines, checkPrices, combinedOdds, DEFAULT_LIMITS, IN_PLAY_DELAY_MS, K, LIVE_WINDOW_MIN, mainMarket, MAX_LEGS, parseMarket, pickLabel, PLAY_GRANT, potentialFor,
@@ -618,6 +618,7 @@ export async function createFixture(f: NewFixture, audit: AuditFn = noAudit): Pr
   const a = audit(`created fixture ${f.home} v ${f.away} (${f.league})`, id);
   if (a) ops.push(a);
   await transact(ops);
+  openFixturesChanged();
   await notifyFavourites({ home: f.home, away: f.away, league: f.league, startsAt: f.startsAt });
   return id;
 }
@@ -651,6 +652,7 @@ export async function fillFootballMarkets(now = Date.now(), onlyId?: string): Pr
     if (!ops.length) continue;
     try {
       await transact(ops);
+      openFixturesChanged();
       n++;
     } catch (e) {
       if (!isConflict(e)) throw e;
@@ -693,6 +695,7 @@ export async function updateOdds(fixtureId: string, odds: Record<string, number>
     const a = audit(`changed odds on ${f.home} v ${f.away}: ${notes.join("; ")}`.slice(0, 900), fixtureId);
     if (a) ops.push(a);
     await transact(ops);
+    openFixturesChanged();
     await runAutoCashOut(fixtureId);
     return { ok: true, message: "Odds updated. Bets already placed keep their old odds." };
   });
@@ -707,6 +710,7 @@ export async function setBetting(fixtureId: string, open: boolean, audit: AuditF
     if (open && started(f) && !liveNow(f)) return { ok: false, error: f.in_play ? "Live betting on this match has run past its time limit. Enter the result instead." : "This match has kicked off. Turn on live betting first if you want to take bets during the match." };
     const a = audit(`${open ? "reopened" : "closed"} betting on ${f.home} v ${f.away}`, fixtureId);
     await transact([op.update("fixtures", fixtureId, { status: open ? "open" : "closed" }), ...(a ? [a] : [])]);
+    openFixturesChanged();
     if (open) await runAutoCashOut(fixtureId);
     return { ok: true, message: open ? "Betting is open again." : "Betting is closed." };
   });
@@ -729,6 +733,7 @@ export async function setInPlay(fixtureId: string, on: boolean, audit: AuditFn =
     const patch: Record<string, unknown> = { in_play: on };
     if (!on && started(f)) patch.status = "closed";
     await transact([op.update("fixtures", fixtureId, patch), ...(a ? [a] : [])]);
+    openFixturesChanged();
     return { ok: true, message: on ? `Live betting is on. Bets are taken during the match for up to ${LIVE_WINDOW_MIN} minutes after kick-off, with a short delay on each bet.` : "Live betting is off." };
   });
 }
@@ -747,6 +752,7 @@ export async function setLiveScore(fixtureId: string, home: number, away: number
     const changed = (f.live_home ?? 0) !== home || (f.live_away ?? 0) !== away;
     const a = audit(`live score ${f.home} ${home}–${away} ${f.away}${note ? ` (${note})` : ""}${changed ? " · betting paused" : ""}`, fixtureId);
     await transact([op.update("fixtures", fixtureId, { live_home: home, live_away: away, live_note: note.slice(0, 40) || null, ...(changed ? { status: "closed" } : {}) }), ...(a ? [a] : [])]);
+    openFixturesChanged();
     return { ok: true, message: changed ? "Score saved and betting paused. Update the odds, then press Resume betting." : "Saved." };
   });
 }
@@ -855,6 +861,7 @@ async function settleLeg(leg: Row<LegRow>, result: LegResult): Promise<"paid" | 
     if (ops.length === 0) return "waiting";
     try {
       await transact(ops);
+      openFixturesChanged();
     } catch (e) {
       // The fixed payout id already exists: this bet was settled by an earlier run. Nothing more to do.
       if (isConflict(e)) return "waiting";
@@ -919,6 +926,7 @@ export async function settleFixture(fixtureId: string, home: number, away: numbe
         ...sels.filter((s) => !isEventMarket(s.market)).map((s) => op.update("selections", s.$id, { status: resolveOutcome(s.market, s.outcome, home, away, half) })),
         ...(a ? [a] : []),
       ]);
+      openFixturesChanged();
     }
     const t = await sweepLegs(fixtureId, (leg) => (isEventMarket(leg.market) ? null : resolveOutcome(leg.market, leg.outcome, home, away, half)));
     // Accumulators still running on other matches may now have reached their auto cash-out target.
@@ -937,6 +945,7 @@ export async function voidFixture(fixtureId: string, audit: AuditFn = noAudit): 
       const sels = await listAll<SelectionRow>("selections", [Q.equal("fixture_id", fixtureId)]);
       const a = audit(`cancelled fixture ${f.home} v ${f.away} (stakes returned)`, fixtureId);
       await transact([op.update("fixtures", fixtureId, { status: "void", settled_at: nowIso() }), ...sels.map((s) => op.update("selections", s.$id, { status: "void" })), ...(a ? [a] : [])]);
+      openFixturesChanged();
     }
     const t = await sweepLegs(fixtureId, () => "void");
     return { ok: true, message: `Cancelled. ${t.legs} pick${t.legs === 1 ? "" : "s"} made void, ${t.refunded} bet${t.refunded === 1 ? "" : "s"} refunded.` };
@@ -963,6 +972,7 @@ export async function undoVoid(fixtureId: string, audit: AuditFn = noAudit): Pro
       ...sels.map((s) => op.update("selections", s.$id, { status: "open" })),
       ...(a ? [a] : []),
     ]);
+    openFixturesChanged();
     return { ok: true, message: upcoming ? "Cancellation undone: the match is taking bets again." : "Cancellation undone. Its result will come in automatically from the results feed; if no result can be found it is called off again." };
   });
 }
@@ -1018,7 +1028,15 @@ async function withPrices(rows: Row<FixtureRow>[]): Promise<FixtureView[]> {
 }
 
 /** Fixtures members can bet on right now: open, and either not started or live. Live matches first, then soonest first. */
-export async function listOpenFixtures(): Promise<FixtureView[]> {
+/**
+ * Fixtures members can bet on right now. The same for everyone, so it is shared for a few seconds between requests (the home
+ * page, the sportsbook and the APIs all read it); any change to a fixture clears it at once (openFixturesChanged). Bets are
+ * always checked against the latest prices when placed, so a cached list can never take a stale price.
+ */
+export const listOpenFixtures = (): Promise<FixtureView[]> => ttl("openFixtures", 8_000, loadOpenFixtures);
+export const openFixturesChanged = () => forget("openFixtures");
+
+async function loadOpenFixtures(): Promise<FixtureView[]> {
   const since = new Date(Date.now() - LIVE_WINDOW_MIN * 60_000).toISOString();
   const { rows } = await list<FixtureRow>("fixtures", [Q.equal("status", "open"), Q.gt("starts_at", since), Q.asc("starts_at"), Q.limit(150)]);
   const now = Date.now();
@@ -1166,5 +1184,6 @@ export async function setStream(fixtureId: string, url: string | null, audit: Au
   if (!f) return { ok: false, error: "That fixture no longer exists." };
   const a = audit(url ? `set the live stream for ${f.home} v ${f.away}` : `removed the live stream from ${f.home} v ${f.away}`, fixtureId);
   await transact([op.update("fixtures", fixtureId, { stream_url: url }), ...(a ? [a] : [])]);
+  openFixturesChanged();
   return { ok: true, message: url ? "Live stream saved. Members see it on the match page." : "Live stream removed." };
 }

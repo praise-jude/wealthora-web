@@ -82,16 +82,15 @@ const section = "px-[clamp(20px,4vw,80px)] py-[clamp(56px,8vw,96px)]";
 const h2 = "m-0 text-[clamp(28px,3.5vw,40px)] font-extrabold leading-tight";
 
 export default async function LandingPage() {
-  const [open, tips, viewer, round, campaigns, wins] = await Promise.all([
+  // Everything the page needs, in one round (each part on its own, so one slow source can't hold up the others).
+  const [open, tips, viewer, round, campaigns, wins, reviews, streams, cfg, { t }, sponsors] = await Promise.all([
     listOpenFixtures().catch(() => []), listTips(3).catch(() => []), getCurrentUser().catch(() => null), currentRound().catch(() => null), liveCampaigns().catch(() => []),
-    bigWins(20).catch(() => []),
+    bigWins(20).catch(() => []), approvedReviews(6).catch(() => []), liveStreams().catch(() => []),
+    getSettings().catch(() => defaultSettings()), getDict(), listSponsors().catch(() => []),
   ]);
-  const reviews = await approvedReviews(6).catch(() => []);
-  const streams = await liveStreams().catch(() => []);
   const fixtures = open.slice(0, 6);
   const openBySport = (sport: string) => open.filter((f) => f.sport === sport).length;
   const lead = fixtures[0];
-  const [cfg, { t }, sponsors] = await Promise.all([getSettings().catch(() => defaultSettings()), getDict(), listSponsors().catch(() => [])]);
   // Only promote what is actually switched on.
   const slides: PromoSlide[] = [
     { ...t.slides.newHere, href: "/sign-up" },

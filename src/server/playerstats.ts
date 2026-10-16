@@ -13,7 +13,7 @@
  * Plain TypeScript with explicit .ts imports so it also runs from Node scripts and tests.
  */
 import { create, get, getMany, isConflict, listAll, nowIso, op, Q, transact, update } from "./appwrite.ts";
-import { settleEventLegs, type FixtureRow, type SelectionRow } from "./betting.ts";
+import { openFixturesChanged, settleEventLegs, type FixtureRow, type SelectionRow } from "./betting.ts";
 import { sameTeam, FREE_LEAGUES, PAID_NAMES } from "./freefeed.ts";
 import { XG_LEAGUES } from "./xgfeed.ts";
 import { fitGoals, type EventModel } from "../lib/builder.ts";
@@ -195,6 +195,7 @@ export async function addPlayerMarkets(now = Date.now(), onlyId?: string): Promi
       if (!isConflict(e)) throw e;
     }
   }
+  if (n) openFixturesChanged();
   return n;
 }
 

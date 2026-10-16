@@ -14,7 +14,7 @@
  * Plain TypeScript with explicit .ts imports so it also runs from Node scripts and tests.
  */
 import { acquireLock, get, getMany, listAll, nowIso, op, Q, transact, update, type Row } from "./appwrite.ts";
-import { settleFixture, type FixtureRow, type SelectionRow } from "./betting.ts";
+import { openFixturesChanged, settleFixture, type FixtureRow, type SelectionRow } from "./betting.ts";
 import { fdMatches, findFdMatch, freeFeedEnabled, liveCovered } from "./freefeed.ts";
 import { fitGoals } from "../lib/builder.ts";
 import { livePrices, matchMinute } from "../lib/liveodds.ts";
@@ -51,6 +51,7 @@ export async function repriceLive(f: Row<LiveFixture>, score: { home: number; aw
     } else if (s.odds !== next || s.status !== "open") ops.push(op.update("selections", s.$id, { odds: next, status: "open" }));
   }
   for (let i = 0; i < ops.length; i += 50) await transact(ops.slice(i, i + 50));
+  if (ops.length) openFixturesChanged();
   return ops.length;
 }
 
@@ -94,6 +95,7 @@ export async function syncLive(opts: { autoLive: boolean; now?: number }): Promi
         await update("fixtures", f.$id, { live_home: hs, live_away: as, live_note: clock.note, status: "open" });
       repriced += (await repriceLive(f, { home: hs, away: as }, clock.minute)) ? 1 : 0;
     }
+    openFixturesChanged();
     return `${live.length} live · ${repriced} re-priced · ${settled} finished`;
   } finally {
     await release().catch(() => {});
@@ -106,5 +108,6 @@ export async function repriceAfterManualScore(fixtureId: string, now = Date.now(
   if (!f || f.live_home == null || f.live_away == null) return false;
   const n = await repriceLive(f, { home: f.live_home, away: f.live_away }, matchMinute(f.starts_at, now).minute);
   if (n >= 0) await update("fixtures", fixtureId, { status: "open" });
+  openFixturesChanged();
   return true;
 }

@@ -1,4 +1,5 @@
 import "server-only";
+import { after } from "next/server";
 import { payReferralGamesIfDue, paySportsRaceIfDue, payTournamentIfDue } from "./extras";
 import { settleLotto } from "./lotto";
 import { betLimits, getSettings } from "./settings";
@@ -107,4 +108,20 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
   // Once a day: look for fraud patterns and raise alerts in Admin → Fraud.
   await step("fraudScan", () => scanFraudDaily());
   return out;
+}
+
+let lastSoon = 0;
+/**
+ * Housekeeping without making the visitor wait: started after the page has been sent, at most once a minute per server.
+ * The cron runs it too, so a quiet site is still kept up to date.
+ */
+export function runHousekeepingSoon(): void {
+  if (Date.now() - lastSoon < 60_000) return;
+  lastSoon = Date.now();
+  const run = () => runHousekeeping().catch((e) => console.error("[housekeeping] background run failed:", e instanceof Error ? e.message : e));
+  try {
+    after(run);
+  } catch {
+    void run();
+  }
 }

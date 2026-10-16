@@ -10,7 +10,7 @@ import { FavStar } from "@/components/dashboard/SocialButtons";
 import { mainMarket, MatchHeader, SportRail } from "@/components/dashboard/SportRail";
 import { Flag, TeamMark, type TeamLook } from "@/components/TeamMark";
 import { cn } from "@/components/ui/cn";
-import { BOOST_MIN_ODDS, BOOST_TABLE, BOOST_TOP_PCT, boostBps, combinedOdds, FLEX_RULES, insuranceFee, SYSTEM_MAX_LEGS, SYSTEM_MIN_LEGS, systemLines, featuredMarkets, formatOdds, isPlayerMarket, K, marketLabel, marketsIn, MAX_LEGS, outcomesOf, pickLabel, playerName, potentialFor, rememberPlayers, type BetLimits } from "@/lib/betting";
+import { BOOST_MIN_ODDS, BOOST_TABLE, BOOST_TOP_PCT, boostBps, combinedOdds, FLEX_RULES, insuranceFee, SYSTEM_MAX_LEGS, SYSTEM_MIN_LEGS, systemLines, featuredMarkets, formatOdds, isPlayerMarket, selectionId, K, marketLabel, marketsIn, MAX_LEGS, outcomesOf, pickLabel, playerName, potentialFor, rememberPlayers, type BetLimits } from "@/lib/betting";
 import { formatMoney } from "@/lib/format";
 import { fill, memberDict, type MDict } from "@/lib/i18n/member";
 
@@ -28,6 +28,23 @@ export type SportsFixture = {
   /** The match has live video on its match page. */
   stream?: boolean;
 };
+/**
+ * What the server sends: each price as just its odds ("market:outcome" → odds x100), plus the keys that are suspended. Ids and
+ * statuses are rebuilt here (a selection's id is always selectionId(fixture, market, outcome)), which keeps the page small.
+ */
+export type CompactFixture = Omit<SportsFixture, "prices"> & { odds: Record<string, number>; off?: string[] };
+function expand(f: CompactFixture): SportsFixture {
+  const off = new Set(f.off ?? []);
+  const { odds, off: _off, ...rest } = f;
+  void _off;
+  return {
+    ...rest,
+    prices: Object.fromEntries(Object.entries(odds).map(([k, v]) => {
+      const [market = "", outcome = ""] = k.split(":");
+      return [k, { id: selectionId(f.id, market, outcome), odds: v, status: off.has(k) ? "suspended" : "open" }];
+    })),
+  };
+}
 export type SlipFreeBet = { id: string; amount: number; minOdds: number; expires: string };
 /** A pick many members are backing right now ("Hot right now"). key = "market:outcome". */
 export type HotPick = { fixtureId: string; key: string; label: string; match: string; bets: number };
@@ -46,10 +63,11 @@ const small = "h-8 rounded-md border border-line px-3 text-xs font-semibold text
  * always come from the latest data, so after an odds change the slip shows (and sends) the new price. The server decides.
  */
 export function Sportsbook({
-  fixtures, balance, real, limits, boost, freeBets, initialCode, forCustomer, edit, insurance, favourites, initialQuery, t = EN, boostTop = BOOST_TOP_PCT, hot = [], players,
+  fixtures: sent, balance, real, limits, boost, freeBets, initialCode, forCustomer, edit, insurance, favourites, initialQuery, t = EN, boostTop = BOOST_TOP_PCT, hot = [], players,
 }: {
   /** Names of the players in goalscorer / booking markets (id → name). */
   players?: Record<string, string>;
+  fixtures: CompactFixture[];
   t?: SlipText;
   /** The acca boost at 20 picks, in % (Admin → Settings); the whole boost table scales with it. */
   boostTop?: number;
@@ -58,7 +76,7 @@ export function Sportsbook({
   initialQuery?: string;
   /** The member's starred teams and leagues (search and "Favourites only" use them). */
   favourites?: { teams: string[]; leagues: string[] };
-  fixtures: SportsFixture[]; balance: number; real: boolean; limits: BetLimits; boost: boolean; freeBets: SlipFreeBet[]; initialCode?: string;
+  balance: number; real: boolean; limits: BetLimits; boost: boolean; freeBets: SlipFreeBet[]; initialCode?: string;
   /** Edit Bet: one of the member's open bets loaded into the slip; placing it replaces that bet. */
   edit?: { betId: string; ref: string; stake: number; picks: Record<string, string> };
   /** Acca insurance rules, when switched on (cap in kobo). */
@@ -68,6 +86,7 @@ export function Sportsbook({
 }) {
   const router = useRouter();
   if (players) rememberPlayers(players);
+  const fixtures = useMemo(() => sent.map(expand), [sent]);
   const [picked, setPicked] = useState<Record<string, string>>(edit?.picks ?? {});
   const [stake, setStake] = useState(edit ? String(edit.stake / K) : "500");
   const [editing, setEditing] = useState(edit ?? null);

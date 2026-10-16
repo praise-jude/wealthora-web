@@ -16,7 +16,7 @@ import { formatDateTime, formatMoney } from "@/lib/format";
 import { formatMult } from "@/lib/games";
 import { requireUser } from "@/server/auth";
 import { bigWins, jackpotAmount, spinStatus, tournamentBoard } from "@/server/extras";
-import { runHousekeeping } from "@/server/weekly";
+import { runHousekeepingSoon } from "@/server/weekly";
 import { gameHistory } from "@/server/games";
 import { weekStart } from "@/lib/vip";
 import { clockNow } from "@/lib/virtual";
@@ -87,7 +87,7 @@ export default async function GamesPage({ searchParams }: PageProps<"/dashboard/
   const shown = LIST.filter((g) => !controls[gameKeyOf(g.href)]?.off);
   const prizes = [cfg.tournamentFirst, cfg.tournamentSecond, cfg.tournamentThird].map((n) => n * 100);
   // Weekly prizes and timed games are settled by the first visit after they are due too (once: fixed ids).
-  await runHousekeeping();
+  runHousekeepingSoon();
   const week = weekStart(clockNow());
   const [history, jackpot, wins, spin, board] = await Promise.all([
     gameHistory(user.id, 15), jackpotAmount(cfg.jackpotSeed * 100), bigWins(20), spinStatus(user.id, cfg.dailySpinBase * 100), tournamentBoard(week, 10),

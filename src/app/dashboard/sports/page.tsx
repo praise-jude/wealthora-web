@@ -5,6 +5,7 @@ import { TipsStrip } from "@/components/TipsStrip";
 import { listTips } from "@/server/tips";
 import { listFavourites } from "@/server/favourites";
 import { Sportsbook } from "@/components/dashboard/Sportsbook";
+import { compactPrices } from "@/lib/compact";
 import { ButtonLink } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatDateTime, formatDayLabel } from "@/lib/format";
@@ -23,18 +24,22 @@ import { PromoStrip } from "@/components/PromoStrip";
 export const metadata: Metadata = { title: "Sports" };
 
 export default async function SportsPage({ searchParams }: PageProps<"/dashboard/sports">) {
-  const user = await requireUser();
-  const { code, edit, q } = await searchParams;
-  const cfg = await getSettings();
+  const [user, { code, edit, q }, cfg] = await Promise.all([requireUser(), searchParams, getSettings()]);
   const real = cfg.realBetting;
-  const [fixtures, balance, freeBets, rg, tips, favourites] = await Promise.all([listOpenFixtures(), betBalance(user.id, real ? "real" : "demo"), listFreeBets(user.id), getRg(user.id), listTips(3), listFavourites(user.id)]);
-  const looks = await looksFor(fixtures);
-  const players: Record<string, string> = await loadPlayerNames(fixtures.flatMap((f) => Object.keys(f.prices).filter((k) => k.startsWith("gs:") || k.startsWith("bk:")).map((k) => k.slice(3)))).catch(() => ({}));
-  const hot = real ? await hotPicks(10).catch(() => []) : [];
-  const [boostTop, promos] = await Promise.all([effectiveBoostTop(cfg.accaBoostTop), real ? livePromos().catch(() => []) : Promise.resolve([])]);
-  // Edit Bet: the member's own open bet, loaded into the slip.
-  const editing = typeof edit === "string" && /^[a-zA-Z0-9]{1,40}$/.test(edit) ? await editableBet(user.id, edit) : null;
-  const m = memberDict(await getLang());
+  // One round for everything that doesn't depend on the match list, then one for what does.
+  const [fixtures, balance, freeBets, rg, tips, favourites, hot, boostTop, promos, editing, lang] = await Promise.all([
+    listOpenFixtures(), betBalance(user.id, real ? "real" : "demo"), listFreeBets(user.id), getRg(user.id), listTips(3), listFavourites(user.id),
+    real ? hotPicks(10).catch(() => []) : Promise.resolve([]),
+    effectiveBoostTop(cfg.accaBoostTop), real ? livePromos().catch(() => []) : Promise.resolve([]),
+    // Edit Bet: the member's own open bet, loaded into the slip.
+    typeof edit === "string" && /^[a-zA-Z0-9]{1,40}$/.test(edit) ? editableBet(user.id, edit) : Promise.resolve(null),
+    getLang(),
+  ]);
+  const [looks, players] = await Promise.all([
+    looksFor(fixtures),
+    loadPlayerNames(fixtures.flatMap((f) => Object.keys(f.prices).filter((k) => k.startsWith("gs:") || k.startsWith("bk:")).map((k) => k.slice(3)))).catch(() => ({}) as Record<string, string>),
+  ]);
+  const m = memberDict(lang);
   const initialCode = typeof code === "string" && BOOKING_RE.test(code.toUpperCase()) ? code.toUpperCase() : undefined;
 
   return (
@@ -77,7 +82,7 @@ export default async function SportsPage({ searchParams }: PageProps<"/dashboard
           fixtures={fixtures.map((f) => ({
             id: f.id, sport: f.sport, league: f.league, home: f.home, away: f.away, kickoff: formatDateTime(f.startsAt), startsAt: f.startsAt, look: looks.get(f.id), live: f.live,
             score: f.live && f.liveHome !== null && f.liveAway !== null ? `${f.liveHome}–${f.liveAway}${f.liveNote ? ` · ${f.liveNote}` : ""}` : null,
-            prices: f.prices,
+            ...compactPrices(f.prices),
             stream: Boolean(f.stream),
           }))}
         />

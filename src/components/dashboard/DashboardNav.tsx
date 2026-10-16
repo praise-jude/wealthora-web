@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { FaEllipsis, FaXmark } from "react-icons/fa6";
 import { Logo } from "@/components/ui/Logo";
@@ -11,12 +11,22 @@ import { activeSlug, userBottomNav, userDrawerNav, userNav } from "@/lib/nav";
 const BASE = "/dashboard";
 const href = (slug: string) => (slug ? `${BASE}/${slug}` : BASE);
 
+/**
+ * Start loading a page as soon as the pointer is over its link or a finger touches it, so the tap opens it at once. (Loading
+ * every one of the ~25 menu pages up front would waste members' data; the 5 bottom-bar pages load up front.)
+ */
+function useWarm() {
+  const router = useRouter();
+  return (to: string) => ({ onMouseEnter: () => router.prefetch(to), onFocus: () => router.prefetch(to), onTouchStart: () => router.prefetch(to) });
+}
+
 /** ≥1024px: sticky black sidebar with all 12 items. */
 /** Menu text in the member's language, by slug (English when missing). */
 type Labels = Record<string, string>;
 const say = (labels: Labels | undefined, slug: string, fallback: string) => labels?.[slug] ?? fallback;
 
 export function DashboardSidebar({ labels, hidden = [] }: { labels?: Labels; hidden?: string[] }) {
+  const warm = useWarm();
   const active = activeSlug(usePathname(), BASE);
   return (
     <aside className="sticky top-0 hidden h-dvh w-[248px] flex-none flex-col gap-7 bg-black px-4 py-6 text-white lg:flex">
@@ -29,6 +39,7 @@ export function DashboardSidebar({ labels, hidden = [] }: { labels?: Labels; hid
               key={n.slug}
               prefetch={false}
               href={href(n.slug)}
+              {...warm(href(n.slug))}
               aria-current={on ? "page" : undefined}
               className={cn(
                 "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium hover:text-orange",
@@ -49,6 +60,7 @@ export function DashboardSidebar({ labels, hidden = [] }: { labels?: Labels; hid
 
 /** <1024px: fixed bottom tabs plus a "More" button that opens the secondary-items drawer. */
 export function DashboardMobileNav({ labels, hidden = [] }: { labels?: Labels; hidden?: string[] }) {
+  const warm = useWarm();
   const pathname = usePathname();
   const active = activeSlug(pathname, BASE);
   const [open, setOpen] = useState(false);
@@ -91,6 +103,7 @@ export function DashboardMobileNav({ labels, hidden = [] }: { labels?: Labels; h
                     key={n.slug}
                     prefetch={false}
                     href={href(n.slug)}
+                    {...warm(href(n.slug))}
                     onClick={() => setOpen(false)}
                     aria-current={on ? "page" : undefined}
                     className={cn(
@@ -119,7 +132,6 @@ export function DashboardMobileNav({ labels, hidden = [] }: { labels?: Labels; h
           return (
             <Link
               key={n.slug}
-              prefetch={false}
               href={href(n.slug)}
               aria-current={on ? "page" : undefined}
               className={cn("flex min-h-[52px] flex-col items-center justify-center gap-1 text-[11px] font-semibold", on ? "text-orange" : "text-muted")}
