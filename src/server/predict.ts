@@ -1,7 +1,7 @@
 /**
  * Predict & Win: a free weekly game. An admin picks 5–15 upcoming football matches and a prize; members predict the result
  * (1, X or 2) of each, free, and can change their picks until the first match kicks off. One point per correct result, worked
- * out from the results entered or imported for those matches. When every match is finished, an admin can pay the prize,
+ * out from the results imported for those matches. When every match is finished the prize is paid automatically (runAutoJackpot),
  * split equally between the top scorers, into their Reward wallets (once: the payment rows have fixed ids).
  *
  * Jackpot pools: a round can instead charge an entry fee, taken once with a member's first picks (fixed ledger id). The pool is
@@ -329,4 +329,48 @@ export async function payPrize(id: string, audit?: AuditFn): Promise<PredictResu
 export async function eligibleMatches(): Promise<{ id: string; label: string; startsAt: string }[]> {
   const rows = await listAll<FixtureRow>("fixtures", [Q.equal("status", "open"), Q.equal("sport", "Football"), Q.gt("starts_at", new Date(Date.now() + 30 * 60_000).toISOString()), Q.asc("starts_at")]);
   return rows.filter((f) => !isDemoFixture(f)).slice(0, 80).map((f) => ({ id: f.$id, label: `${f.home} v ${f.away} · ${f.league}`, startsAt: f.starts_at }));
+}
+
+/** created_by of the rounds the site starts by itself. */
+export const AUTO_BY = "auto";
+/** Matches in an automatic jackpot round. */
+const AUTO_MATCHES = 12;
+
+/**
+ * Jackpot rounds without anyone at the controls (runs with the housekeeping):
+ *  1. Every round whose matches all have results is paid (top scorers share the pool, or the prize). A jackpot round where
+ *     nobody got a result right, or nobody entered, is cancelled instead, so every entry fee goes back.
+ *  2. When no round is taking picks and the automatic jackpot is on (an entry fee in Admin → Settings), a new round starts with
+ *     the 12 soonest football matches kicking off 12 hours to 7 days from now. Picks close at the first kick-off.
+ * Returns how many rounds were paid, refunded or started. Safe to repeat: payPrize / cancelRound never pay twice.
+ */
+export async function runAutoJackpot(cfg: { fee: number; housePct: number; guarantee: number; realMoney: boolean }, audit?: AuditFn, now = Date.now()): Promise<number> {
+  let n = 0;
+  const live = await listAll<RoundRow>("predict_rounds", [Q.equal("status", "open"), Q.limit(50)]);
+  for (const r of live) {
+    if (r.paid_at) continue;
+    const v = await view(r, now);
+    if (v.status !== "finished") continue;
+    if (!r.entry_fee && !r.prize_amount) continue; // a described-only prize is handed over by the admin
+    const paid = await payPrize(r.$id, audit);
+    if (paid.ok) n++;
+    else if (r.entry_fee && /Nobody got a result right|pool is empty/.test(paid.error)) {
+      if ((await cancelRound(r.$id, audit)).ok) n++;
+    }
+  }
+  if (cfg.fee <= 0 || !cfg.realMoney) return n;
+  if (live.some((r) => !r.paid_at && new Date(r.closes_at).getTime() > now)) return n;
+  const picks = (await eligibleMatches()).filter((m) => { const t = Date.parse(m.startsAt); return t > now + 12 * 3_600_000 && t < now + 7 * 86_400_000; }).slice(0, AUTO_MATCHES);
+  if (picks.length < 10) return n;
+  const first = new Date(Math.min(...picks.map((m) => Date.parse(m.startsAt))));
+  const made = await createRound(
+    {
+      title: `Weekly Jackpot · ${first.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Africa/Lagos" })}`,
+      prize: "Top scorers share the whole pool", prizeAmount: null, fixtureIds: picks.map((m) => m.id),
+      entryFee: cfg.fee, housePct: cfg.housePct, guarantee: cfg.guarantee, realMoney: true,
+    },
+    AUTO_BY,
+    audit,
+  );
+  return made.ok ? n + 1 : n;
 }

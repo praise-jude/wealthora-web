@@ -26,6 +26,8 @@ import { scanFraudDaily } from "./fraudrun";
 import { sweepGroups } from "./groups";
 import { sweepAllSavings } from "./savings";
 import { payCashbacks } from "./promotions";
+import { runAutoJackpot } from "./predict";
+import { auditOp } from "./audit";
 import { get, nowIso, op, transact } from "./appwrite";
 import { payWeeklyCashback } from "./vip";
 import { weekKey, weekStart } from "../lib/vip";
@@ -60,6 +62,13 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
     await step("duels", () => sweepDuels());
     await step("bills", () => sweepBills());
     await step("fantasy", () => settleFantasy());
+    // Weekly Jackpot: pays or refunds finished rounds and starts the next one by itself.
+    await step("jackpot", () =>
+      runAutoJackpot(
+        { fee: cfg.autoJackpotFee * 100, housePct: cfg.autoJackpotHousePct, guarantee: cfg.autoJackpotGuarantee * 100, realMoney: cfg.realBetting },
+        (action, target) => auditOp({ actor: null, action: `Weekly Jackpot: ${action}`, target }),
+      ),
+    );
     await step("weeklyReports", () => sendWeeklyReports());
     await step("groups", () => sweepGroups({ limits: betLimits(cfg), boost: cfg.accaBoost, boostTop: cfg.accaBoostTop }));
     await step("cashback", () => payCashbacks(cfg.freeBetMinOdds, cfg.freeBetDays));

@@ -62,6 +62,9 @@ export type NumberKey =
   | "apiSmsPrice"
   | "billsLowBalance"
   | "ownOddsMargin"
+  | "autoJackpotFee"
+  | "autoJackpotHousePct"
+  | "autoJackpotGuarantee"
   | "tipMarketCutPct"
   | "resellerDiscountPct"
   | "transferDaily";
@@ -141,6 +144,9 @@ export const SETTING_DEFS: SettingDef[] = [
   { key: "maxStake", group: "Betting limits", label: "Maximum stake", help: "The largest stake on one bet.", unit: "₦", min: 100, max: 100_000_000 },
   { key: "maxPayout", group: "Betting limits", label: "Maximum payout per bet", help: "A bet that could pay more than this is refused, so one bet can never cost you more.", unit: "₦", min: 1_000, max: 1_000_000_000 },
   { key: "maxPickLiability", group: "Betting limits", label: "Most you accept to owe on one pick", help: "Real money only. When the open bets on one outcome could already pay this much, new bets on it are refused. 0 = no cap.", unit: "₦", min: 0, max: 10_000_000_000 },
+  { key: "autoJackpotFee", group: "Promotions", label: "Weekly Jackpot (automatic): entry fee", help: "The site starts a Predict & Win jackpot round by itself whenever none is running: the 12 soonest football matches 12 hours to 7 days away. Members pay this to enter; top scorers share the pool. Rounds are paid automatically when every result is in, and refunded if nobody scores. 0 = no automatic rounds.", unit: "₦", min: 0, max: 100_000 },
+  { key: "autoJackpotHousePct", group: "Promotions", label: "Weekly Jackpot (automatic): our share of entry fees", help: "Kept by the site from each automatic round's entry fees; the rest is the prize pool.", unit: "%", min: 0, max: 50 },
+  { key: "autoJackpotGuarantee", group: "Promotions", label: "Weekly Jackpot (automatic): guaranteed pool", help: "The smallest pool an automatic round pays, topped up by the site when fewer people enter. Draws players in, but you pay the difference. 0 = no guarantee.", unit: "₦", min: 0, max: 100_000_000 },
   { key: "ownOddsMargin", group: "Betting limits", label: "Our own odds: margin", help: "Football (Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Championship, Eredivisie, Primeira Liga) is priced by our own model, and basketball, ice hockey, NFL and tennis winners by our own ratings once both sides have 10+ results on the site, with this margin on top of the chances. No paid odds feed is used for those. It adjusts itself once a day between 6% and 14%: up 1 when members got back more than they staked on these matches in the last 30 days, down 1 when they got back under 88% (needs 100+ settled picks). Higher = safer for the house, lower = better prices for members. 0 = bookmaker odds from The Odds API instead (and no automatic changes).", unit: "%", min: 0, max: 25 },
   { key: "liveMaxStake", group: "Betting limits", label: "Live betting: maximum stake", help: "The largest stake on a bet with a match that has already started. Keep it lower than the normal maximum: live scores reach the site about a minute after TV. 0 = the normal maximum stake.", unit: "₦", min: 0, max: 100_000_000 },
   { key: "liveDelaySec", group: "Betting limits", label: "Live betting: wait before accepting", help: "A live bet waits this many seconds and is refused if a price moved meanwhile (a goal moves the prices). Longer is safer.", unit: "count", min: 3, max: 60 },
