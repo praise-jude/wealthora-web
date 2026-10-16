@@ -35,7 +35,13 @@ export async function sendSmsDetailed(phone: string, text: string, via?: { chann
   // Sender ID not approved (or not registered) yet: send it from a Termii number instead, so the message still arrives.
   if (!first.ok && !via && /sender/i.test(first.detail)) {
     const second = await sendByNumber(to, text.slice(0, maxChars));
-    return second.ok ? { ok: true, detail: `Sent from a Termii number (sender ID not approved yet). ${second.detail}` } : { ok: false, detail: `${first.detail} · Number API: ${second.detail}` };
+    if (second.ok) return { ok: true, detail: `Sent from a Termii number (sender ID not approved yet). ${second.detail}` };
+    // Say what to do, in plain words: both fixes are on Termii's side.
+    const hint = [
+      /NOT_APPROVED|not registered/i.test(first.detail) ? `the sender ID "${process.env.TERMII_SENDER_ID}" isn't approved for this Termii account yet (Termii dashboard → Sender ID: request it or wait for approval, and check the spelling matches TERMII_SENDER_ID exactly)` : null,
+      /\(404\)/.test(second.detail) ? "Termii's Number API (texts from Termii's own numbers) isn't switched on for this account; ask Termii support to enable it" : null,
+    ].filter(Boolean);
+    return { ok: false, detail: `${first.detail} · Number API: ${second.detail}${hint.length ? ` → To fix: ${hint.join("; and ")}.` : ""}` };
   }
   return first;
 }
