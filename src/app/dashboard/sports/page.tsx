@@ -70,7 +70,7 @@ export default async function SportsPage({ searchParams }: PageProps<"/dashboard
           initialCode={initialCode}
           freeBets={freeBets.filter((b) => b.status === "available").map((b) => ({ id: b.id, amount: b.amount, minOdds: b.minOdds, expires: formatDayLabel(b.expiresAt) }))}
           fixtures={fixtures.map((f) => ({
-            id: f.id, sport: f.sport, league: f.league, home: f.home, away: f.away, kickoff: formatDateTime(f.startsAt), live: f.live,
+            id: f.id, sport: f.sport, league: f.league, home: f.home, away: f.away, kickoff: formatDateTime(f.startsAt), startsAt: f.startsAt, live: f.live,
             score: f.live && f.liveHome !== null && f.liveAway !== null ? `${f.liveHome}–${f.liveAway}${f.liveNote ? ` · ${f.liveNote}` : ""}` : null,
             prices: f.prices,
             stream: Boolean(f.stream),

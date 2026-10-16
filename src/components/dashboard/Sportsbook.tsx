@@ -7,6 +7,7 @@ import { FaBolt, FaGift, FaXmark } from "react-icons/fa6";
 import { createBookingAction, loadBookingAction, placeBetAction, type BetState } from "@/app/actions/bets";
 import { createGroupAction } from "@/app/actions/together";
 import { FavStar } from "@/components/dashboard/SocialButtons";
+import { mainMarket, MatchHeader, SportRail } from "@/components/dashboard/SportRail";
 import { cn } from "@/components/ui/cn";
 import { BOOST_MIN_ODDS, BOOST_TABLE, BOOST_TOP_PCT, boostBps, combinedOdds, FLEX_RULES, insuranceFee, SYSTEM_MAX_LEGS, SYSTEM_MIN_LEGS, systemLines, featuredMarkets, formatOdds, K, marketLabel, marketsIn, MAX_LEGS, outcomesOf, pickLabel, potentialFor, type BetLimits } from "@/lib/betting";
 import { formatMoney } from "@/lib/format";
@@ -14,6 +15,8 @@ import { fill, memberDict, type MDict } from "@/lib/i18n/member";
 
 export type SportsFixture = {
   id: string; sport: string; league: string; home: string; away: string; kickoff: string;
+  /** Start time (ISO), for the countdown. */
+  startsAt?: string;
   /** The match is being played and live betting is on. */
   live: boolean;
   /** "1–0 · 63'" while live, when the score has been entered. */
@@ -73,6 +76,12 @@ export function Sportsbook({
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState(initialQuery ?? "");
   const [favOnly, setFavOnly] = useState(false);
+  /** Sport chosen in the rail ("" every sport, "live" only matches being played). */
+  const [sport, setSport] = useState("");
+  /** Which of the featured matches the header shows. */
+  const [focus, setFocus] = useState(0);
+  /** Market search text, per match with all markets open. */
+  const [marketQ, setMarketQ] = useState<Record<string, string>>({});
   /** Bet type: "acca" (normal), "cut1".."cut3" (Flexi Cut) or "sys2".."sys7" (system bet, combinations of that many picks). */
   const [betType, setBetType] = useState("acca");
   /** The booking code the slip was loaded from (a tipster's code earns them a share if the bet wins). */
@@ -86,6 +95,7 @@ export function Sportsbook({
   const q = query.trim().toLowerCase();
   const shownFixtures = fixtures.filter(
     (f) =>
+      (!sport || (sport === "live" ? f.live : f.sport === sport)) &&
       (!q || `${f.home} ${f.away} ${f.league} ${f.sport}`.toLowerCase().includes(q)) &&
       (!favOnly || favTeams.has(f.home) || favTeams.has(f.away) || favLeagues.has(f.league) || Boolean(picked[f.id])),
   );
@@ -206,11 +216,14 @@ export function Sportsbook({
   }
 
   const leagues = [...new Set(shownFixtures.map((f) => `${f.sport} · ${f.league}`))];
+  // The header steps through the next few matches with a winner market (live ones first, as the list is ordered).
+  const featured = shownFixtures.filter((f) => mainMarket(f)).slice(0, 10);
+  const head = featured.length ? featured[((focus % featured.length) + featured.length) % featured.length]! : null;
   const shareLink = booking?.made && typeof window !== "undefined" ? `${window.location.origin}/dashboard/sports?code=${booking.made}` : "";
 
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <div className="flex min-w-0 flex-col gap-5">
+    <div className="sb-blue -mx-4 grid items-start gap-4 bg-page px-3 py-4 sm:mx-0 sm:rounded-xl sm:p-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="flex min-w-0 flex-col gap-4">
         {favourites && (
           <div className="flex flex-wrap items-center gap-3">
             <input
@@ -226,6 +239,25 @@ export function Sportsbook({
               {t.favOnly}
             </label>
           </div>
+        )}
+        <SportRail
+          fixtures={fixtures}
+          value={sport}
+          onChange={(v) => {
+            setSport(v);
+            setFocus(0);
+          }}
+        />
+        {head && (
+          <MatchHeader
+            fixture={head}
+            picked={picked[head.id]}
+            onPick={(key) => toggle(head.id, key)}
+            onPrev={() => setFocus((i) => i - 1)}
+            onNext={() => setFocus((i) => i + 1)}
+            position={`${featured.indexOf(head) + 1}/${featured.length}`}
+            linkStats={!forCustomer}
+          />
         )}
         {hot.some((h) => fixtures.some((f) => f.id === h.fixtureId && f.prices[h.key]?.status === "open")) && (
           <section aria-label="Hot right now" className="flex flex-col gap-2">
@@ -313,10 +345,22 @@ export function Sportsbook({
                       const open = expanded.has(f.id);
                       // A pick in a hidden market keeps its market on show, so the slip never points at something out of sight.
                       const pickedMarket = picked[f.id]?.split(":")[0];
-                      const featured = featuredMarkets(markets, MAIN_MARKETS);
-                      const shown = open ? markets : markets.filter((m) => featured.has(m) || m === pickedMarket);
+                      const top = featuredMarkets(markets, MAIN_MARKETS);
+                      const mq = (marketQ[f.id] ?? "").trim().toLowerCase();
+                      const shown = open ? markets.filter((m) => !mq || marketLabel(m, f.sport).toLowerCase().includes(mq) || m === pickedMarket) : markets.filter((m) => top.has(m) || m === pickedMarket);
                       return (
                         <>
+                          {open && markets.length > 6 && (
+                            <input
+                              type="search"
+                              value={marketQ[f.id] ?? ""}
+                              onChange={(e) => setMarketQ((s) => ({ ...s, [f.id]: e.target.value }))}
+                              placeholder={`Search ${markets.length} markets, e.g. corners, goals, handicap`}
+                              aria-label={`Search markets, ${f.home} v ${f.away}`}
+                              className="h-9 w-full rounded-md border border-line bg-field px-3 text-xs text-ink placeholder:text-muted focus:border-orange focus:outline-none"
+                            />
+                          )}
+                          {open && mq && shown.length === 0 && <span className="text-xs text-muted">No market matches &quot;{marketQ[f.id]}&quot;.</span>}
                           <div className="flex flex-wrap gap-x-6 gap-y-3">
                             {shown.map((m) => {
                               const outcomes = outcomesOf(m, f.sport).filter((o) => f.prices[`${m}:${o.key}`]);
@@ -378,7 +422,19 @@ export function Sportsbook({
         ))}
       </div>
 
-      <aside aria-label={t.title} className="flex flex-col gap-4 rounded-lg border border-line bg-card p-5 lg:sticky lg:top-4">
+      {legs.length > 0 && (
+        // Phones and tablets: the slip sits below the matches, so a bar above the bottom menu jumps to it.
+        <a
+          href="#betslip"
+          className="fixed bottom-[calc(68px+env(safe-area-inset-bottom))] left-3 right-[76px] z-20 flex items-center justify-between gap-3 rounded-xl bg-orange px-4 py-3 text-sm font-bold text-white shadow-float hover:text-white lg:hidden"
+        >
+          <span>
+            {t.title} · {legs.length}
+          </span>
+          <span className="tabular-nums">{formatOdds(total)}</span>
+        </a>
+      )}
+      <aside id="betslip" aria-label={t.title} className="flex scroll-mt-4 flex-col gap-4 rounded-lg border border-line bg-card p-5 lg:sticky lg:top-4">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="m-0 text-base font-bold">{t.title}</h2>
           <span className="text-xs text-muted">{legs.length === 0 ? t.empty : legs.length === 1 ? t.single : fill(t.acca, { n: legs.length })}</span>

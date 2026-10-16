@@ -45,7 +45,7 @@ export const API_PRODUCTS: ApiProduct[] = [
     ],
   },
   {
-    key: "sports", name: "Sports Data", tagline: "Fixtures, live scores, results and our odds for every match we cover.",
+    key: "sports", name: "Sports Data", tagline: "Fixtures, live scores, results and odds for football, basketball, tennis, ice hockey, American football, MMA and boxing.",
     needs: "Sports data licence that allows redistribution (fixtures, scores, odds).",
     plans: [
       plan("sports_starter", "Starter", 10_000, 2_000, "Fixtures, live scores, results and odds. 2,000 calls a day."),

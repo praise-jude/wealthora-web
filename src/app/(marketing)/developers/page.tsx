@@ -157,8 +157,13 @@ GET /api/v1/markets/gold                               gold per ounce and per gr
           <h2 className={h2}>6. Sports Data API</h2>
           <p className="m-0 text-sm text-body">{product("sports").tagline}</p>
           {plans("sports")}
-          <code className={code}>{`GET /api/v1/sports/fixtures[?league=Premier&live=1]   matches on offer now, live first: live score and odds per market
-GET /api/v1/sports/scores[?days=1]                     results and live scores from the last 1-3 days, fixtures 3 days ahead`}</code>
+          <p className="m-0 text-sm text-body">
+            Football, basketball (NBA, EuroLeague), tennis (ATP and WTA tournaments on now), ice hockey (NHL), American football (NFL), MMA and boxing.
+            Results settle automatically; tennis scores are in sets. Sandbox keys (wb_test_) return the same live data, 50 calls a day.
+          </p>
+          <code className={code}>{`GET /api/v1/sports/list                                       every sport and league on offer now, with match counts
+GET /api/v1/sports/fixtures[?sport=Basketball&league=NBA&live=1]  matches on offer now, live first: live score and odds per market
+GET /api/v1/sports/scores[?days=1&sport=Tennis]                 results and live scores from the last 0-3 days, fixtures 3 days ahead`}</code>
         </div>
 
         <div className="flex flex-col gap-3">

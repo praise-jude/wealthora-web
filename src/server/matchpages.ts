@@ -18,7 +18,7 @@ const leagueModelOf = (league: string): Promise<LeagueModel | null> => {
 };
 
 export type PublicMatch = {
-  id: string; slug: string; league: string; home: string; away: string; startsAt: string; status: string;
+  id: string; slug: string; sport: string; league: string; home: string; away: string; startsAt: string; status: string;
   live: { home: number; away: number; note: string | null } | null; score: string | null;
   /** The live video player address, while it can be watched (from 30 minutes before kick-off until the result is in). */
   stream: string | null;
@@ -35,7 +35,7 @@ function view(f: Row<FixtureRow>): PublicMatch {
   // The live score shows whenever one has been entered, whether or not in-play betting is on.
   const live = f.live_home != null && f.live_away != null && (f.status === "open" || f.status === "closed") ? { home: f.live_home, away: f.live_away, note: f.live_note ?? null } : null;
   return {
-    id: f.$id, slug: matchSlug(f), league: f.league, home: f.home, away: f.away, startsAt: f.starts_at, status: f.status, live,
+    id: f.$id, slug: matchSlug(f), sport: f.sport, league: f.league, home: f.home, away: f.away, startsAt: f.starts_at, status: f.status, live,
     score: f.status === "settled" && f.home_score != null ? `${f.home_score}–${f.away_score}` : null,
     stream: f.stream_url && (f.status === "open" || f.status === "closed") && Date.parse(f.starts_at) - 30 * 60_000 <= Date.now() && Date.now() - Date.parse(f.starts_at) < 4 * 3_600_000 ? f.stream_url : null,
     hasVideo: Boolean(f.stream_url) && f.status !== "settled" && f.status !== "void",
@@ -51,11 +51,13 @@ export async function liveStreams(now = Date.now()): Promise<PublicMatch[]> {
 }
 
 /** Football from `days` ago to `ahead` days ahead, soonest first. */
-export async function publicMatches(now = Date.now(), daysBack = 1, daysAhead = 3): Promise<PublicMatch[]> {
+/** Football by default (the public match pages); `allSports` for the developer API. */
+export async function publicMatches(now = Date.now(), daysBack = 1, daysAhead = 3, opts: { allSports?: boolean } = {}): Promise<PublicMatch[]> {
   const rows = await listAll<FixtureRow>("fixtures", [
     Q.gt("starts_at", new Date(now - daysBack * 86_400_000).toISOString()), Q.lt("starts_at", new Date(now + daysAhead * 86_400_000).toISOString()), Q.asc("starts_at"), Q.limit(1500),
   ]);
-  return rows.filter(shown).filter((f) => f.status !== "void").map(view);
+  const keep = opts.allSports ? (f: FixtureRow) => !isDemoFixture(f) && f.league !== "Engine Check" : shown;
+  return rows.filter(keep).filter((f) => f.status !== "void").map(view);
 }
 
 export type MatchChances = { home: number; draw: number; away: number; over25: number; btts: number; xgHome: number; xgAway: number; likely: string[] };

@@ -83,6 +83,27 @@
   }
 }
 
+/* Sportsbook: deep blue in light and dark mode alike. Only the colour tokens change, so every part of it follows. */
+.sb-blue {
+  --color-page: #0a1a30;
+  --color-card: #0f2847;
+  --color-field: #153459;
+  --color-line: #21477a;
+  --color-line-soft: #183a64;
+  --color-ink: #eef4ff;
+  --color-body: #c9d7ee;
+  --color-muted: #93abcf;
+  --color-blue: #3b7de6;
+  --color-orange-tint: rgb(255 147 0 / 0.16);
+  --color-blue-tint: rgb(59 125 230 / 0.2);
+  --color-success: #34d27b;
+  --color-success-tint: rgb(52 210 123 / 0.15);
+  --color-danger: #ff6b6b;
+  --color-danger-tint: rgb(255 107 107 / 0.15);
+  color: var(--color-ink);
+  color-scheme: dark;
+}
+
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
