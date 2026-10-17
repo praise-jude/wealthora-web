@@ -37,7 +37,7 @@ export async function saveSettings(_prev: SettingsState, form: FormData): Promis
   const cryptoTwo = form.get("cryptoTwoApprovers") === "on";
   if (cryptoTwo !== current.cryptoTwoApprovers) changes.push({ key: "cryptoTwoApprovers", label: "Second approver for large crypto credits", from: current.cryptoTwoApprovers ? "required" : "not required", to: cryptoTwo ? "required" : "not required", value: String(cryptoTwo) });
 
-  const flagChange = (key: "realBetting" | "virtualReal" | "maintenanceMode" | "cashOut" | "accaBoost" | "accaInsurance" | "missions" | "instantPayouts" | "adminTwoStep" | "transfersWhilePaused" | "billsKyc" | "apiSales" | "liveVideoMembersOnly" | "autoLive", label: string, on: string, off: string) => {
+  const flagChange = (key: "realBetting" | "virtualReal" | "maintenanceMode" | "cashOut" | "accaBoost" | "accaInsurance" | "missions" | "instantPayouts" | "adminTwoStep" | "transfersWhilePaused" | "billsKyc" | "apiSales" | "liveVideoMembersOnly" | "autoLive" | "marketGH" | "marketKE", label: string, on: string, off: string) => {
     const next = form.get(key) === "on";
     if (next !== current[key]) changes.push({ key, label, from: current[key] ? on : off, to: next ? on : off, value: String(next) });
   };
@@ -57,6 +57,11 @@ export async function saveSettings(_prev: SettingsState, form: FormData): Promis
     return { error: "Tick the box confirming your licence covers virtual games with real money before switching them on." };
   }
   flagChange("virtualReal", "Real-money virtual games", "ON", "off");
+  // A country opens only with its own betting licence confirmed.
+  if (form.get("marketGH") === "on" && !current.marketGH && form.get("marketGHConfirm") !== "on") return { error: "Tick the box confirming you hold the Gaming Commission of Ghana licence before opening Ghana." };
+  if (form.get("marketKE") === "on" && !current.marketKE && form.get("marketKEConfirm") !== "on") return { error: "Tick the box confirming you hold the Kenyan BCLB licence before opening Kenya." };
+  flagChange("marketGH", "Ghana (cedi deposits and withdrawals)", "OPEN", "closed");
+  flagChange("marketKE", "Kenya (shilling deposits and withdrawals)", "OPEN", "closed");
   flagChange("maintenanceMode", "Maintenance mode", "ON", "off");
   flagChange("cashOut", "Cash out", "on", "off");
   flagChange("apiSales", "Sell developer API plans", "ON", "off");

@@ -6,7 +6,8 @@ import { submitKyc, type KycState } from "@/app/actions/kyc";
 import { Button } from "@/components/ui/Button";
 import { fieldClass } from "@/components/landing/AuthForm";
 
-export function KycForm() {
+/** `ids` = the ID documents accepted in the member's country (Nigeria: NIN first; Ghana: Ghana Card; Kenya: National ID). */
+export function KycForm({ ids = ["NIN", "BVN", "International passport", "Driver's licence"] }: { ids?: string[] }) {
   const [state, action, pending] = useActionState<KycState, FormData>(submitKyc, undefined);
   const router = useRouter();
   useEffect(() => {
@@ -34,11 +35,10 @@ export function KycForm() {
       </label>
       <label className="flex flex-col gap-1.5 text-sm font-semibold">
         ID type
-        <select name="idType" required className={fieldClass} defaultValue="NIN">
-          <option>NIN</option>
-          <option>BVN</option>
-          <option>International passport</option>
-          <option>Driver&apos;s licence</option>
+        <select name="idType" required className={fieldClass} defaultValue={ids[0]}>
+          {ids.map((t) => (
+            <option key={t}>{t}</option>
+          ))}
         </select>
       </label>
       <label className="flex flex-col gap-1.5 text-sm font-semibold">

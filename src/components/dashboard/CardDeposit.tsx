@@ -17,7 +17,12 @@ const tone: Record<string, [Tone, string]> = {
 };
 
 /** Instant NGN payment through a connected gateway (card, bank transfer, USSD). Credited only after that gateway confirms. */
-export function CardDeposit({ payments, gateways, returnRef }: { payments: CardPaymentView[]; gateways: { id: string; name: string }[]; returnRef?: string }) {
+export type LocalInfo = { currency: string; symbol: string; country: string; fx: number; momo: string[] };
+
+export function CardDeposit({ payments, gateways, local, returnRef }: { payments: CardPaymentView[]; gateways: { id: string; name: string }[]; local?: LocalInfo | null; returnRef?: string }) {
+  const [typed, setTyped] = useState("");
+  // What a local payment will add to the naira wallet, at the rate fixed when the member pays (rounded down, as the server does).
+  const credit = local && /^\d{1,9}(\.\d{1,2})?$/.test(typed.replace(/,/g, "")) ? Math.floor((Math.round(Number(typed.replace(/,/g, "")) * 100) * local.fx) / 100) / 100 : null;
   const [gateway, setGateway] = useState(gateways[0]?.id ?? "");
   const gatewayName = gateways.find((g) => g.id === gateway)?.name ?? "the payment provider";
   const [state, action, pending] = useActionState<CardPayState, FormData>(startCardPayment, undefined);
@@ -44,7 +49,9 @@ export function CardDeposit({ payments, gateways, returnRef }: { payments: CardP
   return (
     <div className="flex flex-col gap-5">
       <p className="m-0 text-sm text-body">
-        Pay in naira with your card, bank transfer or USSD. It&apos;s credited to your Funding wallet within moments of the payment being confirmed.
+        {local
+          ? `Pay in ${local.currency} with ${local.momo.join(", ")} or a card. Your wallet is kept in naira: each payment is converted at ₦${local.fx.toLocaleString("en-US")} per 100 ${local.currency}, fixed when you pay, and credited within moments of the payment being confirmed.`
+          : "Pay in naira with your card, bank transfer or USSD. It's credited to your Funding wallet within moments of the payment being confirmed."}
       </p>
 
       {returnRef && !result && <p className="m-0 rounded-lg border border-line bg-field px-4 py-3 text-sm text-body">Checking your payment…</p>}
@@ -84,8 +91,9 @@ export function CardDeposit({ payments, gateways, returnRef }: { payments: CardP
           </fieldset>
         )}
         <label className="flex max-w-sm flex-col gap-1.5 text-sm font-semibold">
-          Amount (NGN)
-          <input name="amount" inputMode="decimal" required className={fieldClass} placeholder="50,000" autoComplete="off" />
+          Amount ({local?.currency ?? "NGN"})
+          <input name="amount" inputMode="decimal" required className={fieldClass} placeholder={local ? "200" : "50,000"} autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+          {credit !== null && <span className="text-xs font-normal text-muted">Adds {formatMoney(credit)} to your wallet.</span>}
         </label>
         <Button type="submit" disabled={pending} className="w-fit hover:scale-100">
           <FaLock aria-hidden />

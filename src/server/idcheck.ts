@@ -13,7 +13,10 @@ const BASE = () => (process.env.DOJAH_BASE_URL || "https://api.dojah.io").replac
 const dojahEnabled = () => Boolean(process.env.DOJAH_APP_ID && process.env.DOJAH_SECRET_KEY);
 const smileEnabled = () => Boolean(process.env.SMILE_PARTNER_ID && process.env.SMILE_API_KEY);
 export const idCheckEnabled = () => dojahEnabled() || smileEnabled();
-export const AUTO_ID_TYPES = ["NIN", "BVN"];
+/** Checked automatically: Nigeria NIN / BVN (Dojah, then Smile ID), Ghana Card and Kenyan National ID (Smile ID). */
+export const AUTO_ID_TYPES = ["NIN", "BVN", "Ghana Card", "National ID"];
+/** Smile ID country and id_type for each ID we check. */
+const SMILE_ID: Record<string, [string, string]> = { NIN: ["NG", "NIN_V2"], BVN: ["NG", "BVN"], "Ghana Card": ["GH", "GHANA_CARD"], "National ID": ["KE", "NATIONAL_ID"] };
 
 export type IdCheck = { result: "match" | "mismatch" | "not_found" | "unavailable"; detail: string };
 
@@ -48,8 +51,9 @@ export function namesMatch(accountName: string, record: Entity): boolean {
 /** Look the ID up (Dojah first, then Smile ID) and compare it with the member's name and date of birth. Never throws. */
 export async function checkIdentity(idType: string, idNumber: string, accountName: string, dob: string): Promise<IdCheck> {
   if (!idCheckEnabled() || !AUTO_ID_TYPES.includes(idType)) return { result: "unavailable", detail: "No automatic check for this ID type." };
-  if (!/^\d{11}$/.test(idNumber)) return { result: "not_found", detail: `${idType} numbers have 11 digits.` };
-  const first = dojahEnabled() ? await dojahCheck(idType, idNumber, accountName, dob) : null;
+  if ((idType === "NIN" || idType === "BVN") && !/^\d{11}$/.test(idNumber)) return { result: "not_found", detail: `${idType} numbers have 11 digits.` };
+  // Dojah is used for Nigerian IDs only; Ghana and Kenya go to Smile ID.
+  const first = dojahEnabled() && (idType === "NIN" || idType === "BVN") ? await dojahCheck(idType, idNumber, accountName, dob) : null;
   if (first && first.result !== "unavailable") return first;
   if (!smileEnabled()) return first ?? { result: "unavailable", detail: "No automatic check is set up." };
   const second = await smileCheck(idType, idNumber, accountName, dob);
@@ -88,6 +92,9 @@ async function dojahCheck(idType: string, idNumber: string, accountName: string,
  * Smile ID Enhanced KYC: the record's full name and date of birth come back and are compared here with the same rules as Dojah.
  * Signature = base64 HMAC-SHA256 of timestamp + partner id + "sid_request", keyed with the API key.
  */
+/** Ghana Card numbers as Smile ID expects them: GHA-123456789-0. */
+const ghanaCard = (n: string) => n.replace(/-/g, "").toUpperCase().replace(/^GHA(\d{9})(\d)$/, "GHA-$1-$2");
+
 async function smileCheck(idType: string, idNumber: string, accountName: string, dob: string): Promise<IdCheck> {
   const base = (process.env.SMILE_BASE_URL || "https://api.smileidentity.com/v1").replace(/\/$/, "");
   const partner = process.env.SMILE_PARTNER_ID!;
@@ -99,8 +106,8 @@ async function smileCheck(idType: string, idNumber: string, accountName: string,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        source_sdk: "rest_api", source_sdk_version: "2.0.0", partner_id: partner, timestamp, signature, country: "NG",
-        id_type: idType === "NIN" ? "NIN_V2" : "BVN", id_number: idNumber, first_name: firstName, last_name: rest.join(" "), dob,
+        source_sdk: "rest_api", source_sdk_version: "2.0.0", partner_id: partner, timestamp, signature, country: SMILE_ID[idType]![0],
+        id_type: SMILE_ID[idType]![1], id_number: idType === "Ghana Card" ? ghanaCard(idNumber) : idNumber, first_name: firstName, last_name: rest.join(" "), dob,
         partner_params: { job_id: `kyc-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, user_id: "member", job_type: 5 },
       }),
       signal: AbortSignal.timeout(20_000),

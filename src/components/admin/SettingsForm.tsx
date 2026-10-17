@@ -107,6 +107,44 @@ export function SettingsForm({ values }: { values: Settings }) {
       </fieldset>
 
       <fieldset className="m-0 flex min-w-0 flex-col gap-3 rounded-lg border border-line p-5">
+        <legend className="px-2 text-sm font-bold">Countries</legend>
+        <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="marketGH" defaultChecked={values.marketGH} className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong>Open Ghana.</strong>
+            <span className="block text-xs text-muted">
+              Members whose phone number is from Ghana pay in and withdraw in cedis by mobile money, at the rate under Money rules (now ₦{values.fxGhs.toLocaleString("en-US")} per 100). Their wallet stays in naira.
+              Needs Flutterwave or Korapay connected for cedis.
+            </span>
+          </span>
+        </label>
+        <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="marketGHConfirm" defaultChecked={values.marketGH} className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong>I hold the Gaming Commission of Ghana licence to take bets from players in Ghana.</strong>
+            <span className="block text-xs text-muted">Must be ticked to open Ghana. Taking bets there without it is against the law.</span>
+          </span>
+        </label>
+        <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="marketKE" defaultChecked={values.marketKE} className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong>Open Kenya.</strong>
+            <span className="block text-xs text-muted">
+              Members whose phone number is from Kenya pay in and withdraw in shillings by mobile money, at the rate under Money rules (now ₦{values.fxKes.toLocaleString("en-US")} per 100). Their wallet stays in naira.
+              Needs Flutterwave or Korapay connected for shillings.
+            </span>
+          </span>
+        </label>
+        <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="marketKEConfirm" defaultChecked={values.marketKE} className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong>I hold the Kenyan Betting Control and Licensing Board (BCLB) licence to take bets from players in Kenya.</strong>
+            <span className="block text-xs text-muted">Must be ticked to open Kenya. Taking bets there without it is against the law.</span>
+          </span>
+        </label>
+      </fieldset>
+
+      <fieldset className="m-0 flex min-w-0 flex-col gap-3 rounded-lg border border-line p-5">
         <legend className="px-2 text-sm font-bold">Betting features</legend>
         <label className="flex items-start gap-3 text-sm">
           <input type="checkbox" name="cashOut" defaultChecked={values.cashOut} className="mt-1 size-4 accent-orange" />

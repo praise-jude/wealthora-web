@@ -28,16 +28,23 @@ const enabled: Record<Gateway, () => boolean> = {
   monnify: () => Boolean(env("MONNIFY_API_KEY") && env("MONNIFY_SECRET_KEY") && env("MONNIFY_CONTRACT")) && !(live() && /sandbox/i.test(monnifyBase())),
 };
 
-/** The gateways that can take payments right now, in the order members see them. */
-export const activeGateways = (): Gateway[] => (["paystack", "flutterwave", "korapay", "monnify"] as Gateway[]).filter((g) => enabled[g]());
+export type PayCurrency = "NGN" | "GHS" | "KES";
+/** Which money each gateway takes here: cedis (Ghana mobile money) and shillings (M-Pesa) only through Flutterwave and Korapay. */
+const CURRENCIES: Record<Gateway, PayCurrency[]> = { paystack: ["NGN"], monnify: ["NGN"], flutterwave: ["NGN", "GHS", "KES"], korapay: ["NGN", "GHS", "KES"] };
+
+/** The gateways that can take payments in `currency` right now, in the order members see them. */
+export const activeGateways = (currency: PayCurrency = "NGN"): Gateway[] =>
+  (["paystack", "flutterwave", "korapay", "monnify"] as Gateway[]).filter((g) => enabled[g]() && CURRENCIES[g].includes(currency));
 export const gatewayEnabled = (g: string): g is Gateway => g in enabled && enabled[g as Gateway]();
 export const anyGateway = () => activeGateways().length > 0;
 
 /** Every gateway with whether it's connected, for Admin → Payments. */
 export const gatewayStatus = () => (Object.keys(enabled) as Gateway[]).map((g) => ({ id: g, name: GATEWAY_NAMES[g], connected: enabled[g]() }));
 
-type Start = { email: string; name: string; amountKobo: number; reference: string; returnUrl: string; webhookUrl: string; userId: string };
-export type Verified = { ok: boolean; amountKobo: number; currency: string; channel: string | null };
+/** amountMinor is in the smallest unit of `currency` (kobo, pesewas, cents). */
+type Start = { email: string; name: string; amountMinor: number; currency: PayCurrency; reference: string; returnUrl: string; webhookUrl: string; userId: string };
+const FLW_OPTIONS: Record<PayCurrency, string> = { NGN: "card,banktransfer,ussd", GHS: "mobilemoneyghana,card", KES: "mpesa,card" };
+export type Verified = { ok: boolean; amountMinor: number; currency: string; channel: string | null };
 
 async function call<T>(url: string, init: RequestInit & { json?: unknown }): Promise<T> {
   const res = await fetch(url, {
@@ -60,7 +67,7 @@ async function flwStart(p: Start): Promise<string> {
     method: "POST",
     headers: { Authorization: `Bearer ${flwKey()}` },
     json: {
-      tx_ref: p.reference, amount: naira(p.amountKobo), currency: "NGN", redirect_url: p.returnUrl,
+      tx_ref: p.reference, amount: naira(p.amountMinor), currency: p.currency, payment_options: FLW_OPTIONS[p.currency], redirect_url: p.returnUrl,
       customer: { email: p.email, name: p.name }, customizations: { title: "Wealthora Bet deposit" }, meta: { user_id: p.userId },
     },
   });
@@ -73,7 +80,7 @@ async function flwVerify(reference: string): Promise<Verified> {
     { method: "GET", headers: { Authorization: `Bearer ${flwKey()}` } },
   );
   const d = j.data;
-  return { ok: j.status === "success" && d?.status === "successful", amountKobo: kobo(d?.amount ?? 0), currency: d?.currency ?? "", channel: d?.payment_type ?? null };
+  return { ok: j.status === "success" && d?.status === "successful", amountMinor: kobo(d?.amount ?? 0), currency: d?.currency ?? "", channel: d?.payment_type ?? null };
 }
 
 // ---- Korapay (checkout redirect) ----
@@ -82,7 +89,7 @@ async function koraStart(p: Start): Promise<string> {
     method: "POST",
     headers: { Authorization: `Bearer ${koraKey()}` },
     json: {
-      reference: p.reference, amount: naira(p.amountKobo), currency: "NGN", redirect_url: p.returnUrl, notification_url: p.webhookUrl,
+      reference: p.reference, amount: naira(p.amountMinor), currency: p.currency, redirect_url: p.returnUrl, notification_url: p.webhookUrl,
       customer: { email: p.email, name: p.name }, narration: "Wealthora Bet deposit", metadata: { user_id: p.userId },
     },
   });
@@ -95,7 +102,7 @@ async function koraVerify(reference: string): Promise<Verified> {
     { method: "GET", headers: { Authorization: `Bearer ${koraKey()}` } },
   );
   const d = j.data;
-  return { ok: Boolean(j.status) && d?.status === "success", amountKobo: kobo(d?.amount ?? 0), currency: d?.currency ?? "", channel: d?.payment_method ?? null };
+  return { ok: Boolean(j.status) && d?.status === "success", amountMinor: kobo(d?.amount ?? 0), currency: d?.currency ?? "", channel: d?.payment_method ?? null };
 }
 
 // ---- Monnify (checkout redirect; a short-lived login token per call) ----
@@ -116,7 +123,7 @@ async function monnifyStart(p: Start): Promise<string> {
     method: "POST",
     headers: { Authorization: `Bearer ${await monnifyAuth()}` },
     json: {
-      amount: naira(p.amountKobo), customerName: p.name, customerEmail: p.email, paymentReference: p.reference, paymentDescription: "Wealthora Bet deposit",
+      amount: naira(p.amountMinor), customerName: p.name, customerEmail: p.email, paymentReference: p.reference, paymentDescription: "Wealthora Bet deposit",
       currencyCode: "NGN", contractCode: env("MONNIFY_CONTRACT"), redirectUrl: p.returnUrl, paymentMethods: ["CARD", "ACCOUNT_TRANSFER", "USSD"],
     },
   });
@@ -129,12 +136,13 @@ async function monnifyVerify(reference: string): Promise<Verified> {
     { method: "GET", headers: { Authorization: `Bearer ${await monnifyAuth()}` } },
   );
   const d = j.responseBody;
-  return { ok: Boolean(j.requestSuccessful) && d?.paymentStatus === "PAID", amountKobo: kobo(d?.amountPaid ?? 0), currency: d?.currencyCode ?? "NGN", channel: d?.paymentMethod?.toLowerCase() ?? null };
+  return { ok: Boolean(j.requestSuccessful) && d?.paymentStatus === "PAID", amountMinor: kobo(d?.amountPaid ?? 0), currency: d?.currencyCode ?? "NGN", channel: d?.paymentMethod?.toLowerCase() ?? null };
 }
 
 /** Open the provider's secure checkout; returns the page to send the member to. */
 export async function startPayment(g: Gateway, p: Start): Promise<string> {
-  if (g === "paystack") return (await initializeTransaction({ email: p.email, amountKobo: p.amountKobo, reference: p.reference, callbackUrl: p.returnUrl, userId: p.userId })).authorization_url;
+  if (!CURRENCIES[g].includes(p.currency)) throw new Error(`${GATEWAY_NAMES[g]} doesn't take ${p.currency} here`);
+  if (g === "paystack") return (await initializeTransaction({ email: p.email, amountKobo: p.amountMinor, reference: p.reference, callbackUrl: p.returnUrl, userId: p.userId })).authorization_url;
   if (g === "flutterwave") return flwStart(p);
   if (g === "korapay") return koraStart(p);
   return monnifyStart(p);
@@ -144,7 +152,7 @@ export async function startPayment(g: Gateway, p: Start): Promise<string> {
 export async function verifyPayment(g: Gateway, reference: string): Promise<Verified> {
   if (g === "paystack") {
     const v = await verifyTransaction(reference);
-    return { ok: v.status === "success", amountKobo: v.amount, currency: v.currency, channel: v.channel ?? null };
+    return { ok: v.status === "success", amountMinor: v.amount, currency: v.currency, channel: v.channel ?? null };
   }
   if (g === "flutterwave") return flwVerify(reference);
   if (g === "korapay") return koraVerify(reference);

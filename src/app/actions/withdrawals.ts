@@ -14,6 +14,8 @@ import { getSettings } from "@/server/settings";
 import { fundingBalance, kycOf } from "@/server/queries/dashboard";
 import { checkSecondFactor } from "@/server/twostep";
 import { sweepSavings } from "@/server/savings";
+import { localMoney, toKobo } from "@/server/localmoney";
+import { momoNumber } from "@/lib/regions";
 
 const K = 100;
 
@@ -124,12 +126,18 @@ export async function requestWithdrawal(_prev: WithdrawRequestState, form: FormD
   const user = await requireUser();
   // Win & Save puts its share of new winnings aside before anything can be withdrawn.
   await sweepSavings(user.id).catch(() => 0);
-  const amount = Math.round(Number(String(form.get("amount") ?? "").replace(/[,₦\s]/g, "")) * K) / K;
   const method = String(form.get("method") ?? "");
+  const typedAmount = Math.round(Number(String(form.get("amount") ?? "").replace(/[,₦\s]/g, "")) * K) / K;
+  // Ghana / Kenya members (once open) withdraw to mobile money: the amount is typed in their money and taken in naira at the admin rate.
+  const local = method === "Mobile money" ? await localMoney(user.id) : null;
+  if (method === "Mobile money" && !local) return { error: "Mobile money withdrawals aren't available for your account." };
+  const localMinor = local ? Math.round(typedAmount * K) : 0;
+  const amount = local ? toKobo(localMinor, local.fx) / K : typedAmount;
+  const network = String(form.get("network") ?? "");
   const destination = String(form.get("destination") ?? "").replace(/\s/g, "");
   const bankName = String(form.get("bankName") ?? "").trim().replace(/\s+/g, " ");
   const accountName = String(form.get("accountName") ?? "").trim().replace(/\s+/g, " ");
-  const methods = ["Bank transfer", "USDT · TRC-20"];
+  const methods = ["Bank transfer", "USDT · TRC-20", "Mobile money"];
 
   if (await emailCheckPending(user.id)) return { error: "Confirm your email first: open the link we emailed you (or press “Send the link again” at the top of the page)." };
   const kyc = await kycOf(user.id);
@@ -143,10 +151,18 @@ export async function requestWithdrawal(_prev: WithdrawRequestState, form: FormD
     if (bankName.length < 2 || bankName.length > 100) return { error: "Enter the name of your bank." };
     if (!/^\d{10}$/.test(destination)) return { error: "Enter your 10-digit account number." };
     if (accountName.length < 2 || accountName.length > 150) return { error: "Enter the account name exactly as your bank shows it." };
+  } else if (local) {
+    if (!local.momo.includes(network)) return { error: "Choose your mobile money network." };
+    if (!momoNumber(local.code, destination)) return { error: `Enter your ${local.name} mobile money number, for example ${local.code === "KE" ? "0712 345 678" : "024 123 4567"}.` };
+    if (accountName.length < 2 || accountName.length > 150) return { error: "Enter the name the mobile money account is registered in." };
   } else if (!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(destination)) {
     return { error: "Enter a valid TRON (TRC-20) wallet address. It starts with T and has 34 characters." };
   }
-  const fullDestination = method === "Bank transfer" ? `${bankName} · ${destination} · ${accountName}` : `TRC-20 · ${destination}`;
+  // Mobile money: the admin sees exactly what to send, in the member's money.
+  const fullDestination =
+    method === "Bank transfer" ? `${bankName} · ${destination} · ${accountName}`
+    : local ? `${network} · ${momoNumber(local.code, destination)} · ${accountName} · send ${local.symbol}${(localMinor / K).toFixed(2)} (₦${local.fx} per 100 ${local.currency})`
+    : `TRC-20 · ${destination}`;
   const ip = await clientIp();
   // An account with two-step login needs a fresh code for every withdrawal, so a stolen session alone can't take money out.
   if (user.twoStep) {
@@ -163,7 +179,7 @@ export async function requestWithdrawal(_prev: WithdrawRequestState, form: FormD
       const code = randomBytes(3).toString("hex").toUpperCase();
       const ref = `WDR-${code}`;
       const risk: Risk = kyc.level < 2 && amount > 500_000 ? "High" : amount > (await getSettings()).withdrawalThreshold ? "Medium" : "Low";
-      const label = method === "Bank transfer" ? `Bank · ****${destination.slice(-4)}` : `${method} · ${destination.slice(0, 4)}…${destination.slice(-4)}`;
+      const label = method === "Bank transfer" ? `Bank · ****${destination.slice(-4)}` : local ? `${network} · ****${destination.slice(-4)}` : `${method} · ${destination.slice(0, 4)}…${destination.slice(-4)}`;
       const now = nowIso();
       const wid = newId();
       await transact([

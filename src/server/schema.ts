@@ -18,7 +18,7 @@ const u = (column: string): Idx => ({ key: `u_${column}`, type: "unique", column
 
 export const tables: Record<string, TableDef> = {
   users: {
-    columns: [s("email", 254, true), s("name", 200, true), s("password_hash", 300, true), s("role", 30, true), s("referral_code", 40, true), s("referred_by", 40), s("currency", 3), s("phone", 20), b("disabled"), d("created_at", true),
+    columns: [s("email", 254, true), s("name", 200, true), s("password_hash", 300, true), s("role", 30, true), s("referral_code", 40, true), s("referred_by", 40), s("currency", 3), s("phone", 20), s("country", 2), b("disabled"), d("created_at", true),
       // Two-step login (authenticator app). totp_secret is stored encrypted when SECRETS_KEY is set; totp_codes = hashed one-time recovery codes.
       s("totp_secret", 200), b("totp_on"), i("totp_last"), s("totp_codes", 700),
       // chat_muted: an admin stopped this member posting in match chat.
@@ -109,7 +109,7 @@ export const tables: Record<string, TableDef> = {
   },
   // Online (card / bank / USSD) payments through Paystack. Credited only after the provider confirms, once.
   card_payments: {
-    columns: [s("user_id", 40, true), s("reference", 60, true), i("amount", true), s("status", 20, true), s("channel", 30), s("provider", 20), d("credited_at"), d("created_at", true)],
+    columns: [s("user_id", 40, true), s("reference", 60, true), i("amount", true), s("status", 20, true), s("channel", 30), s("provider", 20), s("currency", 3), i("local_amount"), i("fx"), d("credited_at"), d("created_at", true)],
     indexes: [u("reference"), k("user_id"), k("status"), k("created_at")],
   },
   // Company crypto wallets members can pay into (per coin). Added by admins; pooled and paired to members like bank accounts.

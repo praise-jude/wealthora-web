@@ -11,7 +11,7 @@ const K = 100;
 
 export type SettleOutcome = "credited" | "already_credited" | "not_successful" | "unknown_reference" | "mismatch";
 
-type CardRow = { user_id: string; reference: string; amount: number; status: string; provider?: string | null };
+type CardRow = { user_id: string; reference: string; amount: number; status: string; provider?: string | null; currency?: string | null; local_amount?: number | null };
 
 /**
  * Credit an online payment (Paystack, Flutterwave, Korapay or Monnify), at most once. Called by BOTH the webhook and the page the member returns to, so whichever
@@ -32,8 +32,11 @@ export async function settleCardPayment(reference: string): Promise<SettleOutcom
     const name = GATEWAY_NAMES[gw] ?? gw;
     const v = await verifyPayment(gw, reference);
     if (!v.ok) return "not_successful";
-    if (v.currency !== "NGN" || v.amountKobo !== fresh.amount) {
-      console.error(`[${gw}] amount/currency mismatch for ${reference}: recorded ${fresh.amount} NGN, provider ${v.amountKobo} ${v.currency}`);
+    // Cedi / shilling payments are checked in the money the member paid; the naira credit was fixed when they started (amount).
+    const payCurrency = fresh.currency ?? "NGN";
+    const payAmount = payCurrency === "NGN" ? fresh.amount : (fresh.local_amount ?? -1);
+    if (v.currency !== payCurrency || v.amountMinor !== payAmount) {
+      console.error(`[${gw}] amount/currency mismatch for ${reference}: recorded ${payAmount} ${payCurrency}, provider ${v.amountMinor} ${v.currency}`);
       return "mismatch";
     }
 

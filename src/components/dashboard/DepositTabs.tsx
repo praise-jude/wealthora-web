@@ -10,6 +10,7 @@ import type { CryptoAssetMeta } from "@/lib/crypto";
 import type { CardPaymentView } from "@/server/queries/cards";
 import { CardDeposit } from "./CardDeposit";
 import { CryptoDeposit } from "./CryptoDeposit";
+import type { LocalInfo } from "./CardDeposit";
 
 /** Pick how to pay: any currency with a bank account (NGN, USD, GBP, EUR) or crypto. */
 export function DepositTabs({
@@ -20,6 +21,7 @@ export function DepositTabs({
   memo,
   cardEnabled,
   gateways,
+  local,
   cardPayments,
   returnRef,
 }: {
@@ -30,13 +32,15 @@ export function DepositTabs({
   memo: string;
   cardEnabled: boolean;
   gateways: { id: string; name: string }[];
+  /** Set for members in Ghana / Kenya: they pay in their own money by mobile money, and the naira bank accounts aren't offered. */
+  local?: LocalInfo | null;
   cardPayments: CardPaymentView[];
   returnRef?: string;
 }) {
   const methods = [
     // Always listed, so members know card payment is coming; it stays switched off until a payment gateway is connected.
-    { id: "CARD", label: "Pay online", kind: "card" as const },
-    ...currencies.map((c) => ({ id: c, label: isBankCurrency(c) ? `${currencyName[c]} (${c})` : c, kind: "bank" as const })), ...(assets.length ? [{ id: "CRYPTO", label: "Crypto", kind: "crypto" as const }] : []),
+    { id: "CARD", label: local ? `Pay in ${local.currency}` : "Pay online", kind: "card" as const },
+    ...(local ? [] : currencies).map((c) => ({ id: c, label: isBankCurrency(c) ? `${currencyName[c]} (${c})` : c, kind: "bank" as const })), ...(assets.length ? [{ id: "CRYPTO", label: "Crypto", kind: "crypto" as const }] : []),
   ];
   const firstUsable = methods.find((m) => m.id !== "CARD" || cardEnabled)?.id ?? "";
   const [selected, setSelected] = useState(returnRef && cardEnabled ? "CARD" : firstUsable);
@@ -62,7 +66,7 @@ export function DepositTabs({
             {m.kind === "bank" ? <FaBuildingColumns aria-hidden /> : m.kind === "card" ? <FaCreditCard aria-hidden /> : <FaCoins aria-hidden />}
             {m.label}
             {m.kind === "bank" && <span className="font-normal text-muted">· bank transfer</span>}
-            {m.kind === "card" && <span className="font-normal text-muted">{cardEnabled ? "· card, transfer, USSD" : "· not available yet"}</span>}
+            {m.kind === "card" && <span className="font-normal text-muted">{!cardEnabled ? "· not available yet" : local ? `· ${local.momo.join(", ")}, card` : "· card, transfer, USSD"}</span>}
           </button>
         ))}
       </div>
@@ -70,7 +74,7 @@ export function DepositTabs({
         <BankDeposit key={current.id} currency={current.id} deposits={bankDeposits} />
       ) : current.kind === "card" ? (
         cardEnabled ? (
-          <CardDeposit payments={cardPayments} gateways={gateways} returnRef={returnRef} />
+          <CardDeposit payments={cardPayments} gateways={gateways} local={local} returnRef={returnRef} />
         ) : (
           <div role="status" className="flex flex-col gap-2 rounded-lg border border-peach bg-orange-tint px-5 py-4 text-sm text-body" data-testid="card-unavailable">
             <strong className="text-ink">Online card payment is not available yet</strong>

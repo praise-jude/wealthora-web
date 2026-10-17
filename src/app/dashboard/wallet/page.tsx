@@ -13,6 +13,7 @@ import { get, list, Q } from "@/server/appwrite";
 import { openCashRequest } from "@/server/shop";
 import { getDashboardData, kycOf } from "@/server/queries/dashboard";
 import { activeGateways, GATEWAY_NAMES } from "@/server/gateways";
+import { localMoney } from "@/server/localmoney";
 import { describeCampaign, liveCampaigns } from "@/server/promos";
 import { activeCurrencies, listMyBankDeposits } from "@/server/queries/bank";
 import { listMyCardPayments } from "@/server/queries/cards";
@@ -40,7 +41,10 @@ export default async function WalletPage({ searchParams }: PageProps<"/dashboard
   const d = await getDashboardData(user);
   const kyc = await kycOf(user.id);
   const { rows: withdrawals } = await list<{ ref: string; amount: number; method: string; status: string; reason: string | null; payout_ref: string | null; created_at: string }>("withdrawals", [Q.equal("user_id", user.id), Q.desc("created_at"), Q.limit(20)]);
-  const gateways = activeGateways().map((id) => ({ id, name: GATEWAY_NAMES[id] }));
+  // Members in Ghana / Kenya (once that country is open) pay in cedis / shillings by mobile money; everyone else in naira.
+  const local = await localMoney(user.id);
+  const localInfo = local ? { currency: local.currency, symbol: local.symbol, country: local.name, fx: local.fx, momo: local.momo } : null;
+  const gateways = activeGateways(local?.currency ?? "NGN").map((id) => ({ id, name: GATEWAY_NAMES[id] }));
   const cardEnabled = gateways.length > 0;
   // Members who belong to a shop agent can also collect cash from them.
   const me = await get<{ referred_by: string | null }>("users", user.id);
@@ -85,13 +89,13 @@ export default async function WalletPage({ searchParams }: PageProps<"/dashboard
             </span>
           </p>
         ))}
-        <DepositTabs currencies={currencies} assets={assets} bankDeposits={bankDeposits} cryptoDeposits={deposits} memo={memoFor(user.number)} cardEnabled={cardEnabled} gateways={gateways} cardPayments={cardPayments} returnRef={typeof reference === "string" ? reference : undefined} />
+        <DepositTabs currencies={currencies} assets={assets} bankDeposits={bankDeposits} cryptoDeposits={deposits} memo={memoFor(user.number)} cardEnabled={cardEnabled} gateways={gateways} local={localInfo} cardPayments={cardPayments} returnRef={typeof reference === "string" ? reference : undefined} />
       </Card>
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,380px),1fr))] gap-4">
         <Card id="withdraw" className="flex flex-col gap-4 p-[22px]">
           <CardTitle>Withdraw</CardTitle>
-          <WithdrawForm twoStep={user.twoStep} disabledReason={kyc.status !== "verified" ? "Withdrawals unlock once your KYC is verified. Complete verification from your Profile." : undefined} />
+          <WithdrawForm twoStep={user.twoStep} local={localInfo} disabledReason={kyc.status !== "verified" ? "Withdrawals unlock once your KYC is verified. Complete verification from your Profile." : undefined} />
         </Card>
         {hasAgent && (
           <Card id="cash" className="flex flex-col gap-4 p-[22px]">

@@ -8,10 +8,11 @@ import { AUTO_ID_TYPES, checkIdentity } from "@/server/idcheck";
 import { auditOp } from "@/server/audit";
 import { clientIp, requireAdmin, requireUser } from "@/server/auth";
 import { kycOf } from "@/server/queries/dashboard";
+import { idNumberProblem, MARKETS } from "@/lib/regions";
+import { memberMarket } from "@/server/localmoney";
 
 export type KycState = { error?: string; success?: string } | undefined;
 
-const ID_TYPES = ["NIN", "BVN", "International passport", "Driver's licence"];
 
 /** Age in whole years on a date, from a YYYY-MM-DD date of birth. */
 function ageOn(dob: string, now = new Date()): number {
@@ -30,15 +31,19 @@ export async function submitKyc(_prev: KycState, form: FormData): Promise<KycSta
   const user = await requireUser();
   const idType = String(form.get("idType") ?? "");
   const idNumber = String(form.get("idNumber") ?? "").replace(/\s/g, "");
-  if (!ID_TYPES.includes(idType)) return { error: "Choose an ID type." };
-  if (!/^[A-Za-z0-9]{6,20}$/.test(idNumber)) return { error: "Enter a valid ID number (6–20 letters or digits)." };
+  // The ID documents accepted in the member's own country (Nigeria, Ghana, Kenya).
+  const market = await memberMarket(user.id);
+  if (!MARKETS[market].ids.includes(idType)) return { error: "Choose an ID type." };
+  if (!/^[A-Za-z0-9-]{6,20}$/.test(idNumber)) return { error: "Enter a valid ID number (6–20 letters or digits)." };
+  const idProblem = idNumberProblem(idType, idNumber);
+  if (idProblem) return { error: idProblem };
   const dob = String(form.get("dob") ?? "");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || Number.isNaN(new Date(`${dob}T00:00:00Z`).getTime())) return { error: "Enter your date of birth." };
   const age = ageOn(dob);
   if (age > 120) return { error: "Check your date of birth." };
   if (age < 18) return { error: "You must be 18 or older to bet with Wealthora Bet. We can't verify this account." };
   if (form.get("consent") !== "on") return { error: "Please confirm the details are yours and accurate." };
-  const idHash = idFingerprint(idType, idNumber);
+  const idHash = idFingerprint(idType, idNumber.replace(/-/g, ""));
 
   return withLock(`kyc:${user.id}`, async (): Promise<KycState> => {
     const current = (await kycOf(user.id)).status;
@@ -57,7 +62,7 @@ export async function submitKyc(_prev: KycState, form: FormData): Promise<KycSta
       }
     }
 
-    // NIN and BVN are checked against the national records straight away when Dojah is connected. Only a match on both name and
+    // NIN / BVN (Dojah or Smile ID), the Ghana Card and the Kenyan National ID (Smile ID) are checked against the national records straight away. Only a match on both name and
     // date of birth is approved automatically; anything else waits for a KYC admin, with the reason.
     const check = AUTO_ID_TYPES.includes(idType) ? await checkIdentity(idType, idNumber, user.name, dob) : null;
     const auto = check?.result === "match";
@@ -67,10 +72,10 @@ export async function submitKyc(_prev: KycState, form: FormData): Promise<KycSta
       op.create("kyc_submissions", id, {
         user_id: user.id, status: auto ? "verified" : "pending", level: 1, id_type: idType, id_last4: idNumber.slice(-4), id_hash: idHash, dob, created_at: now,
         auto_check: check && check.result !== "unavailable" ? check.detail.slice(0, 200) : null,
-        ...(auto ? { reason: "Matched automatically against national records", reviewed_by: "auto:dojah", reviewed_at: now } : {}),
+        ...(auto ? { reason: "Matched automatically against national records", reviewed_by: "auto:idcheck", reviewed_at: now } : {}),
       }),
       ...(auto ? [op.create("notifications", newId(), { user_id: user.id, title: "You're verified", body: "Your identity matched the national records. KYC Level 1 approved: withdrawals are now unlocked.", read_at: null, created_at: now })] : []),
-      auditOp({ actor: user, action: auto ? `submitted KYC: ${idType} matched automatically (Dojah)` : `submitted KYC${check && check.result !== "unavailable" ? ` · automatic check: ${check.detail}` : ""}`, target: id, ip: await clientIp() }),
+      auditOp({ actor: user, action: auto ? `submitted KYC: ${idType} matched automatically` : `submitted KYC${check && check.result !== "unavailable" ? ` · automatic check: ${check.detail}` : ""}`, target: id, ip: await clientIp() }),
     ]);
     if (auto) {
       await rewardReferrerIfEligible(user.id);

@@ -4,6 +4,7 @@ import { randomInt } from "node:crypto";
 import { formatMoney } from "@/lib/format";
 import { alertAdmins } from "@/server/telegram";
 import { normalizePhone } from "@/lib/phone";
+import { marketFromPhone } from "@/lib/regions";
 import { redirect } from "next/navigation";
 import { count, create, isConflict, first, get, newId, nowIso, op, Q, transact, update } from "@/server/appwrite";
 import { audit, auditOp } from "@/server/audit";
@@ -120,6 +121,8 @@ export async function signUp(_prev: AuthState, form: FormData): Promise<AuthStat
         referral_code: await newReferralCode(name),
         referred_by: referredBy,
         phone,
+        // Ghana (+233) and Kenya (+254) numbers mark the member's country; everyone else is in Nigeria.
+        country: marketFromPhone(phone),
         currency: "NGN",
         disabled: false,
         email_verified: false,

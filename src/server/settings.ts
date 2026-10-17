@@ -19,6 +19,8 @@ export function defaultSettings(): Settings {
     fxUsd: env("FX_NGN_PER_USD", 1_500),
     fxGbp: env("FX_NGN_PER_GBP", 2_000),
     fxEur: env("FX_NGN_PER_EUR", 1_700),
+    fxGhs: env("FX_NGN_PER_100_GHS", 12_000),
+    fxKes: env("FX_NGN_PER_100_KES", 1_150),
     signupBonus: env("SIGNUP_BONUS_NGN", 1_000),
     referralReward: env("REFERRAL_REWARD_NGN", 2_000),
     readPoints: env("READ_DEFAULT_POINTS", 8),
@@ -81,6 +83,8 @@ export function defaultSettings(): Settings {
     resellerDiscountPct: 2,
     signupsOpen: true,
     realBetting: false,
+    marketGH: false,
+    marketKE: false,
     virtualReal: false,
     cashOut: true,
     transfersWhilePaused: false,
@@ -136,6 +140,8 @@ async function load(): Promise<Settings> {
   s.apiSales = flag("apiSales");
   s.liveVideoMembersOnly = flag("liveVideoMembersOnly");
   s.autoLive = flag("autoLive");
+  s.marketGH = flag("marketGH");
+  s.marketKE = flag("marketKE");
   s.maintenanceMessage = byKey.get("maintenanceMessage") ?? "";
   s.bannerText = byKey.get("bannerText") ?? "";
   s.streamHosts = byKey.get("streamHosts") ?? "";

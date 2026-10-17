@@ -8,6 +8,8 @@ import { signOut } from "@/app/actions/auth";
 import { PhoneForm } from "@/components/dashboard/PhoneForm";
 import { displayPhone } from "@/lib/phone";
 import { KycForm } from "@/components/dashboard/KycForm";
+import { MARKETS } from "@/lib/regions";
+import { memberMarket } from "@/server/localmoney";
 import { Button } from "@/components/ui/Button";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { StatusBadge, type Tone } from "@/components/ui/StatusBadge";
@@ -77,7 +79,7 @@ export default async function ProfilePage() {
               <strong>Reviewer note:</strong> {kyc.reason}
             </p>
           )}
-          {(kyc.status === "not_started" || kyc.status === "rejected" || kyc.status === "additional_info") && <KycForm />}
+          {(kyc.status === "not_started" || kyc.status === "rejected" || kyc.status === "additional_info") && <KycForm ids={MARKETS[await memberMarket(user.id)].ids} />}
         </Card>
       </div>
     </>

@@ -8,6 +8,8 @@ export type NumberKey =
   | "fxUsd"
   | "fxGbp"
   | "fxEur"
+  | "fxGhs"
+  | "fxKes"
   | "referralReward"
   | "signupBonus"
   | "readPoints"
@@ -87,6 +89,10 @@ export type Settings = Record<NumberKey, number> & {
   liveVideoMembersOnly: boolean;
   /** Live betting switches itself on for every match that kicks off in a league with live scores, with automatic live odds. */
   autoLive: boolean;
+  /** Ghana is open: members there pay in and withdraw in cedis (mobile money). Only with the Gaming Commission of Ghana licence. */
+  marketGH: boolean;
+  /** Kenya is open: members there pay in and withdraw in shillings (M-Pesa). Only with the BCLB licence. */
+  marketKE: boolean;
   /** Approved bank withdrawals up to instantPayoutMax are sent through Paystack automatically. */
   instantPayouts: boolean;
   /** Daily missions and streaks are offered (rewards are small free bets, or play money in demo). */
@@ -140,6 +146,8 @@ export const SETTING_DEFS: SettingDef[] = [
   { key: "fxUsd", group: "Money rules", label: "Exchange rate: ₦ per US dollar", help: "Used to show naira amounts in US dollars and to value dollar bank deposits.", unit: "₦", min: 100, max: 100_000 },
   { key: "fxGbp", group: "Money rules", label: "Exchange rate: ₦ per British pound", help: "Same, for British pounds.", unit: "₦", min: 100, max: 100_000 },
   { key: "fxEur", group: "Money rules", label: "Exchange rate: ₦ per euro", help: "Same, for euros.", unit: "₦", min: 100, max: 100_000 },
+  { key: "fxGhs", group: "Money rules", label: "Exchange rate: ₦ per 100 Ghana cedis", help: "Values cedi deposits and withdrawals (Ghana). Fixed for each payment when the member pays. Set it a little under the market rate to cover conversion costs.", unit: "₦", min: 100, max: 10_000_000 },
+  { key: "fxKes", group: "Money rules", label: "Exchange rate: ₦ per 100 Kenyan shillings", help: "Same, for shilling deposits and withdrawals (Kenya, M-Pesa).", unit: "₦", min: 10, max: 1_000_000 },
   { key: "minStake", group: "Betting limits", label: "Minimum stake", help: "The smallest bet a member can place.", unit: "₦", min: 10, max: 100_000 },
   { key: "maxStake", group: "Betting limits", label: "Maximum stake", help: "The largest stake on one bet.", unit: "₦", min: 100, max: 100_000_000 },
   { key: "maxPayout", group: "Betting limits", label: "Maximum payout per bet", help: "A bet that could pay more than this is refused, so one bet can never cost you more.", unit: "₦", min: 1_000, max: 1_000_000_000 },
