@@ -43,6 +43,7 @@ export type NavItem = { slug: string; label: string; icon: ReactNode; badge?: nu
 export const userNav: NavItem[] = [
   { slug: "", label: "Dashboard", icon: <FaHouse /> },
   { slug: "sports", label: "Sports", icon: <FaFutbol /> },
+  { slug: "football", label: "Live Scores", icon: <FaNewspaper /> },
   { slug: "virtual", label: "Virtual Football", icon: <FaGamepad /> },
   { slug: "specials", label: "Specials", icon: <FaStar /> },
   { slug: "games", label: "Games", icon: <FaDice /> },

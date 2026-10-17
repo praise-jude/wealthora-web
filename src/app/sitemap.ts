@@ -1,7 +1,6 @@
 import type { MetadataRoute } from "next";
 import { site } from "@/lib/site";
 import { matchPath, publicMatches } from "@/server/matchpages";
-import { COMPETITIONS } from "@/server/scores";
 
 export const revalidate = 3600;
 
@@ -10,9 +9,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const pages = [
     { path: "", priority: 1, changeFrequency: "weekly" as const },
     { path: "/tips", priority: 0.9, changeFrequency: "daily" as const },
-    { path: "/football", priority: 0.9, changeFrequency: "hourly" as const },
-    { path: "/football/news", priority: 0.7, changeFrequency: "daily" as const },
-    ...COMPETITIONS.slice(0, 10).map((c) => ({ path: `/football/${c.code.toLowerCase()}`, priority: 0.7, changeFrequency: "daily" as const })),
     { path: "/matches", priority: 0.9, changeFrequency: "hourly" as const },
     { path: "/markets", priority: 0.9, changeFrequency: "hourly" as const },
     { path: "/events", priority: 0.7, changeFrequency: "daily" as const },

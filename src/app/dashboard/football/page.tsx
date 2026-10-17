@@ -3,19 +3,15 @@ import Link from "next/link";
 import { FaNewspaper } from "react-icons/fa6";
 import { AutoRefresh } from "@/components/football/AutoRefresh";
 import { Crest } from "@/components/football/Crest";
-import { site } from "@/lib/site";
 import { ttl } from "@/server/appwrite";
 import { sameTeam } from "@/server/freefeed";
-import { matchPath, publicMatches, type PublicMatch } from "@/server/matchpages";
+import { requireUser } from "@/server/auth";
+import { publicMatches, type PublicMatch } from "@/server/matchpages";
 import { COMPETITIONS, lagosDayFromToday, latestNews, scoresOn, type ScoreMatch } from "@/server/scores";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Live football scores today: Premier League, Champions League, La Liga and more",
-  description: "Live football scores, half-time and full-time results, fixtures, league tables and top scorers for the Premier League, Champions League, La Liga, Serie A, Bundesliga and more. Updated every minute.",
-  alternates: { canonical: `${site.url}/football` },
-};
+export const metadata: Metadata = { title: "Live scores" };
 
 const DAYS = { yesterday: -1, today: 0, tomorrow: 1 } as const;
 type DayKey = keyof typeof DAYS;
@@ -72,7 +68,7 @@ function MatchRow({ m, mine }: { m: ScoreMatch; mine?: PublicMatch }) {
   return (
     <li>
       {mine ? (
-        <Link href={matchPath(mine)} prefetch={false} className={`${cls} hover:bg-field`}>
+        <Link href={`/dashboard/match/${mine.id}`} prefetch={false} className={`${cls} hover:bg-field`}>
           {body}
         </Link>
       ) : (
@@ -83,7 +79,8 @@ function MatchRow({ m, mine }: { m: ScoreMatch; mine?: PublicMatch }) {
   );
 }
 
-export default async function FootballPage({ searchParams }: PageProps<"/football">) {
+export default async function FootballPage({ searchParams }: PageProps<"/dashboard/football">) {
+  await requireUser();
   const { day: raw } = await searchParams;
   const key: DayKey = raw === "yesterday" || raw === "tomorrow" ? raw : "today";
   const day = lagosDayFromToday(DAYS[key]);
@@ -97,19 +94,19 @@ export default async function FootballPage({ searchParams }: PageProps<"/footbal
   const label = new Date(`${day}T12:00:00+01:00`).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" });
 
   return (
-    <section className="bg-page px-[clamp(16px,4vw,80px)] py-[clamp(24px,5vw,56px)]">
+    <>
       {key === "today" && <AutoRefresh seconds={60} />}
-      <div className="mx-auto grid max-w-275 gap-6 lg:grid-cols-[1fr_300px]">
+      <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
         <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-1">
-            <h1 className="m-0 text-[clamp(24px,4vw,36px)] font-extrabold">Live football scores</h1>
+            <h1 className="m-0 text-2xl font-extrabold">Live scores</h1>
             <p className="m-0 text-sm text-body">{label}{key === "today" ? " · updates every minute" : ""}{live.length ? ` · ${live.length} live now` : ""}</p>
           </div>
           <nav aria-label="Day" className="flex gap-2">
             {(Object.keys(DAYS) as DayKey[]).map((k) => (
               <Link
                 key={k}
-                href={k === "today" ? "/football" : `/football?day=${k}`}
+                href={k === "today" ? "/dashboard/football" : `/dashboard/football?day=${k}`}
                 aria-current={k === key ? "page" : undefined}
                 className={`inline-flex min-h-10 items-center rounded-full border px-4 text-sm font-semibold capitalize no-underline ${k === key ? "border-orange bg-orange-tint text-ink" : "border-line bg-card text-muted hover:text-ink"}`}
               >
@@ -121,7 +118,7 @@ export default async function FootballPage({ searchParams }: PageProps<"/footbal
           {matches !== null && groups.length === 0 && <p className="m-0 rounded-xl border border-line bg-card p-5 text-sm text-body">No matches in our competitions on this day.</p>}
           {groups.map(({ c, list }) => (
             <div key={c.code} className="overflow-hidden rounded-xl border border-line bg-card">
-              <Link href={`/football/${c.code.toLowerCase()}`} className="flex items-center gap-2 border-b border-line bg-field px-4 py-2 no-underline hover:text-orange">
+              <Link href={`/dashboard/football/${c.code.toLowerCase()}`} className="flex items-center gap-2 border-b border-line bg-field px-4 py-2 no-underline hover:text-orange">
                 <Crest src={list[0]!.emblem} size={18} />
                 <span className="text-xs font-bold uppercase tracking-wide text-ink">{c.name}</span>
                 <span className="text-xs text-muted">· {c.country}</span>
@@ -143,7 +140,7 @@ export default async function FootballPage({ searchParams }: PageProps<"/footbal
             <ul className="m-0 list-none p-0">
               {COMPETITIONS.slice(0, 10).map((c) => (
                 <li key={c.code}>
-                  <Link href={`/football/${c.code.toLowerCase()}`} className="flex items-center justify-between px-4 py-2 text-sm text-ink no-underline hover:bg-field">
+                  <Link href={`/dashboard/football/${c.code.toLowerCase()}`} className="flex items-center justify-between px-4 py-2 text-sm text-ink no-underline hover:bg-field">
                     {c.name} <span className="text-xs text-muted">{c.country}</span>
                   </Link>
                 </li>
@@ -151,7 +148,7 @@ export default async function FootballPage({ searchParams }: PageProps<"/footbal
             </ul>
           </div>
           <div className="overflow-hidden rounded-xl border border-line bg-card">
-            <Link href="/football/news" className="flex items-center gap-2 border-b border-line bg-field px-4 py-2 text-xs font-bold uppercase tracking-wide text-muted no-underline hover:text-orange">
+            <Link href="/dashboard/football/news" className="flex items-center gap-2 border-b border-line bg-field px-4 py-2 text-xs font-bold uppercase tracking-wide text-muted no-underline hover:text-orange">
               <FaNewspaper aria-hidden /> Football news
             </Link>
             {news.length === 0 ? (
@@ -160,7 +157,7 @@ export default async function FootballPage({ searchParams }: PageProps<"/footbal
               <ul className="m-0 list-none divide-y divide-line p-0">
                 {news.map((n) => (
                   <li key={n.id}>
-                    <Link href={`/football/news/${n.id}`} className="block px-4 py-2.5 text-sm font-semibold text-ink no-underline hover:bg-field">
+                    <Link href={`/dashboard/football/news/${n.id}`} className="block px-4 py-2.5 text-sm font-semibold text-ink no-underline hover:bg-field">
                       {n.title}
                     </Link>
                   </li>
@@ -168,11 +165,11 @@ export default async function FootballPage({ searchParams }: PageProps<"/footbal
               </ul>
             )}
           </div>
-          <Link href="/tips" className="rounded-xl bg-orange px-4 py-3 text-center text-sm font-bold text-white no-underline hover:bg-blue">
+          <Link href="/dashboard/tips" className="rounded-xl bg-orange px-4 py-3 text-center text-sm font-bold text-white no-underline hover:bg-blue">
             Today&apos;s free AI tips →
           </Link>
         </aside>
       </div>
-    </section>
+    </>
   );
 }

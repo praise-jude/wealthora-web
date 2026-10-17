@@ -2,37 +2,32 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Crest } from "@/components/football/Crest";
-import { site } from "@/lib/site";
+import { requireUser } from "@/server/auth";
 import { competition, leagueTable, roundMatches, topScorers } from "@/server/scores";
 
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata({ params }: PageProps<"/football/[code]">): Promise<Metadata> {
+export async function generateMetadata({ params }: PageProps<"/dashboard/football/[code]">): Promise<Metadata> {
   const c = competition((await params).code);
-  if (!c) return { title: "League not found" };
-  return {
-    title: `${c.name} table, top scorers and results`,
-    description: `The ${c.name} table, top scorers, this round's fixtures and results, updated through the day.`,
-    alternates: { canonical: `${site.url}/football/${c.code.toLowerCase()}` },
-  };
+  return { title: c ? `${c.name} table` : "League not found" };
 }
 
 const time = (iso: string) => new Date(iso).toLocaleString("en-GB", { timeZone: "Africa/Lagos", weekday: "short", hour: "2-digit", minute: "2-digit" });
 // Form comes as "W,D,L,W,W": coloured blocks, newest last.
 const FORM: Record<string, string> = { W: "bg-success", D: "bg-muted", L: "bg-danger" };
 
-export default async function LeaguePage({ params }: PageProps<"/football/[code]">) {
+export default async function LeaguePage({ params }: PageProps<"/dashboard/football/[code]">) {
+  await requireUser();
   const c = competition((await params).code);
   if (!c) notFound();
   const [table, scorers] = await Promise.all([leagueTable(c.code).catch(() => null), topScorers(c.code).catch(() => [])]);
   const round = table?.matchday ? await roundMatches(c.code, table.matchday).catch(() => []) : [];
 
   return (
-    <section className="bg-page px-[clamp(16px,4vw,80px)] py-[clamp(24px,5vw,56px)]">
-      <div className="mx-auto flex max-w-275 flex-col gap-5">
+    <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-1">
-          <Link href="/football" className="w-fit text-sm font-semibold text-orange no-underline">← Live scores</Link>
-          <h1 className="m-0 text-[clamp(24px,4vw,36px)] font-extrabold">{c.name}</h1>
+          <Link href="/dashboard/football" className="w-fit text-sm font-semibold text-orange no-underline">← Live scores</Link>
+          <h1 className="m-0 text-2xl font-extrabold">{c.name}</h1>
           <p className="m-0 text-sm text-body">{c.country}{table?.matchday ? ` · round ${table.matchday}` : ""}</p>
         </div>
 
@@ -121,7 +116,6 @@ export default async function LeaguePage({ params }: PageProps<"/football/[code]
           </div>
         </div>
         <p className="m-0 text-xs text-muted">Data from football-data.org. Tables update through the day.</p>
-      </div>
-    </section>
+    </div>
   );
 }
