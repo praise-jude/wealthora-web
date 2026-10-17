@@ -26,6 +26,7 @@ import { createFixture, settleFixture, voidFixture, type AuditFn, type FixtureRo
 import { ownFootballPrices } from "../lib/ownodds.ts";
 import { ELO_SPORTS, eloChance, eloPrices, type EloTable } from "../lib/elo.ts";
 import { eloTables, forgetElo } from "./eloratings.ts";
+import { shinChances } from "../lib/builder.ts";
 
 const ODDS_API = () => (process.env.ODDS_API_URL || "https://api.the-odds-api.com").replace(/\/$/, "");
 const FD_API = () => (process.env.FOOTBALL_DATA_URL || "https://api.football-data.org").replace(/\/$/, "");
@@ -124,6 +125,9 @@ export async function oddsLeagues(): Promise<OddsLeague[]> {
 export const PAID_NAMES: Record<string, string[]> = { CL: ["UEFA Champions League", "Champions League"], ELC: ["Championship"], PD: ["La Liga", "LaLiga"], DED: ["Eredivisie"], PPL: ["Primeira Liga", "Liga Portugal"] };
 /** Stop fetching odds when fewer credits than this are left this month. */
 const KEEP_CREDITS = 20;
+/** Credits kept back per day left this month before the model leagues are priced from bookmaker odds (the rest of the feed first). */
+const CREDITS_PER_DAY = 12;
+const daysLeftInMonth = (t: number) => { const d = new Date(t); return Math.max(1, Math.ceil((Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - t) / 86_400_000)); };
 
 type State = { lastRun: string | null; oddsDay: Record<string, string>; credits: number | null; summary: string; error: string | null; scoresAt?: Record<string, string>; marginDay?: string };
 /** A fresh empty state each time (the sync writes into oddsDay / scoresAt, so a shared object would carry over between runs). */
@@ -164,7 +168,7 @@ export function sameTeam(a: string, b: string): number {
 }
 
 // ---------- the two APIs ----------
-type OddsEvent = { id: string; commence_time: string; home_team: string; away_team: string; bookmakers: { markets: { key: string; outcomes: { name: string; price: number; point?: number }[] }[] }[] };
+type OddsEvent = { id: string; commence_time: string; home_team: string; away_team: string; bookmakers: { key?: string; markets: { key: string; outcomes: { name: string; price: number; point?: number }[] }[] }[] };
 type OddsScore = { id: string; completed: boolean; home_team: string; away_team: string; scores: { name: string; score: string }[] | null };
 /** Matches of one odds sport in the coming days, without prices: free (no credits). */
 async function oddsEvents(sport: string): Promise<{ id: string; commence_time: string; home_team: string; away_team: string }[]> {
@@ -182,7 +186,7 @@ async function oddsScores(sport: string): Promise<{ scores: OddsScore[]; credits
 export type FdMatch = { id: number; utcDate: string; status: string; homeTeam: { name: string; shortName?: string }; awayTeam: { name: string; shortName?: string }; score: { fullTime: { home: number | null; away: number | null }; halfTime?: { home: number | null; away: number | null } }; competition?: { code: string } };
 
 async function oddsFor(sport: string, markets = "h2h,totals"): Promise<{ events: OddsEvent[]; credits: number | null }> {
-  const url = `${ODDS_API()}/v4/sports/${sport}/odds?apiKey=${encodeURIComponent(key("ODDS_API_KEY"))}&regions=uk&markets=${markets}&oddsFormat=decimal&dateFormat=iso`;
+  const url = `${ODDS_API()}/v4/sports/${sport}/odds?apiKey=${encodeURIComponent(key("ODDS_API_KEY"))}&bookmakers=${ODDS_BOOKMAKERS}&markets=${markets}&oddsFormat=decimal&dateFormat=iso`;
   const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
   const credits = Number(res.headers.get("x-requests-remaining") ?? NaN);
   if (!res.ok) throw new Error(`The Odds API: ${res.status} ${(await res.text()).slice(0, 120)}`);
@@ -261,60 +265,96 @@ async function refreshClubColours(now: number): Promise<string | null> {
   return `club colours for ${lg.name}`;
 }
 
-/** Average decimal price of each outcome across bookmakers (x100), for the result market and the 2.5 goals line. */
-export function consensus(e: OddsEvent): Record<string, number> {
-  const sums: Record<string, number[]> = {};
-  const add = (k: string, p: number) => (sums[k] ??= []).push(p);
-  for (const b of e.bookmakers) {
-    for (const m of b.markets) {
-      if (m.key === "h2h") {
-        for (const o of m.outcomes) add(o.name === e.home_team ? "1x2:home" : o.name === e.away_team ? "1x2:away" : o.name === "Draw" ? "1x2:draw" : "", o.price);
-      } else if (m.key === "totals") {
-        for (const o of m.outcomes) if (o.point === 2.5) add(o.name === "Over" ? "ou25:over" : o.name === "Under" ? "ou25:under" : "", o.price);
-      }
-    }
+/**
+ * The bookmakers asked for (one call, the same credits as one region): Pinnacle and the three exchanges, whose prices are the most
+ * accurate there are (low margins, sharp customers), plus six UK high-street books for breadth.
+ */
+export const ODDS_BOOKMAKERS = "pinnacle,betfair_ex_uk,matchbook,smarkets,williamhill,paddypower,betfred,skybet,ladbrokes_uk,unibet_uk";
+/** How much each bookmaker counts in the consensus; everyone else counts 1. */
+const SHARP_WEIGHT: Record<string, number> = { pinnacle: 4, betfair_ex_uk: 3, matchbook: 2, smarkets: 2 };
+
+/**
+ * Prices (x100) that carry overround `B` (sum of 1/price) and that Shin's method turns back into exactly the chances `p`: the
+ * inverse of shinChances, q_i = S·√((1−z)p_i² + z·p_i) with S = Σ√(…) and S² = B. So the engine, which removes margins with Shin,
+ * reads back the sharp chances, while the sportsbook keeps its margin, loaded on the outsiders the way bookmakers load it.
+ */
+export function shinPrices(p: number[], B: number): number[] {
+  const s = (z: number) => p.reduce((a, x) => a + Math.sqrt((1 - z) * x * x + z * x), 0);
+  if (!(B > 1)) return p.map((x) => Math.max(101, Math.round(100 / x)));
+  let lo = 0, hi = 0.5;
+  if (s(hi) ** 2 < B) return p.map((x) => Math.max(101, Math.round(100 / (x * B)))); // more margin than Shin can carry: spread evenly
+  for (let i = 0; i < 60; i++) {
+    const mid = (lo + hi) / 2;
+    if (s(mid) ** 2 < B) lo = mid;
+    else hi = mid;
   }
-  delete sums[""];
-  const out: Record<string, number> = {};
-  for (const [k, v] of Object.entries(sums)) if (v.length) out[k] = Math.max(101, Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 100));
-  // A market goes in only when every outcome of it has a price.
-  if (!out["1x2:home"] || !out["1x2:draw"] || !out["1x2:away"]) return {};
-  if (!out["ou25:over"] || !out["ou25:under"]) {
-    delete out["ou25:over"];
-    delete out["ou25:under"];
+  const z = (lo + hi) / 2, S = s(z);
+  return p.map((x) => Math.max(101, Math.round(100 / (S * Math.sqrt((1 - z) * x * x + z * x)))));
+}
+
+/**
+ * One market's consensus: each bookmaker's margin is removed (Shin), their chances are averaged with the sharp books counting
+ * most, and prices are rebuilt with overround `B` (default: the average margin of the books that quoted, as the old plain average
+ * of prices roughly had). Quotes with impossible margins (under 1% below fair, or over 25%) are left out: an exchange with stale
+ * offers, or a typo. Returns {} unless at least one bookmaker priced every outcome.
+ */
+export function sharpConsensus(keys: string[], quotes: { book: string; prices: number[] }[], B?: number): Record<string, number> {
+  const good = quotes
+    .filter((q) => q.prices.length === keys.length && q.prices.every((x) => x > 1))
+    .map((q) => ({ ...q, sum: q.prices.reduce((a, x) => a + 1 / x, 0) }))
+    .filter((q) => q.sum >= 0.99 && q.sum <= 1.25);
+  if (!good.length) return {};
+  const fair = keys.map(() => 0);
+  let w = 0;
+  for (const q of good) {
+    const wt = SHARP_WEIGHT[q.book] ?? 1;
+    shinChances(q.prices).forEach((x, i) => (fair[i]! += wt * x));
+    w += wt;
+  }
+  const p = fair.map((x) => x / w);
+  const prices = shinPrices(p, B ?? good.reduce((a, q) => a + q.sum, 0) / good.length);
+  return Object.fromEntries(keys.map((k, i) => [k, prices[i]!]));
+}
+
+/** Each bookmaker's prices for the given outcome names of one market (in `names` order), skipping books that miss one. */
+function quotesFor(e: OddsEvent, market: string, names: string[], point?: number | null): { book: string; prices: number[] }[] {
+  const out: { book: string; prices: number[] }[] = [];
+  for (const b of e.bookmakers) {
+    const m = b.markets.find((x) => x.key === market);
+    if (!m) continue;
+    const outs = m.outcomes.filter((o) => point == null || o.point === point);
+    // A three-way price list in a two-way market (a draw offered) isn't the same bet: leave that book out.
+    if (market === "h2h" && outs.length !== names.length) continue;
+    const prices = names.map((n) => outs.find((o) => o.name === n)?.price ?? 0);
+    if (prices.every((x) => x > 1)) out.push({ book: b.key ?? "", prices });
   }
   return out;
 }
 
 /**
- * Two-way sports (basketball, ice hockey, American football, tennis, MMA, boxing): the winner as "ml" (draw prices, where a
- * bookmaker offers one, are left out) and the most-quoted half-point total as an over/under line. Average of the UK bookmakers.
+ * Football: match result and over/under 2.5 (x100), from the sharp-weighted consensus. `overround` sets the margin of our prices
+ * (e.g. 1.08 for 8%); without it they keep the bookmakers' average margin.
  */
-export function consensusTwoWay(e: OddsEvent): Record<string, number> {
-  const sums: Record<string, number[]> = {};
-  const add = (k: string, p: number) => (sums[k] ??= []).push(p);
+export function consensus(e: OddsEvent, overround?: number): Record<string, number> {
+  const out = sharpConsensus(["1x2:home", "1x2:draw", "1x2:away"], quotesFor(e, "h2h", [e.home_team, "Draw", e.away_team]), overround);
+  // A market goes in only when every outcome of it has a price.
+  if (!out["1x2:home"]) return {};
+  return { ...out, ...sharpConsensus(["ou25:over", "ou25:under"], quotesFor(e, "totals", ["Over", "Under"], 2.5), overround) };
+}
+
+/**
+ * Two-way sports (basketball, ice hockey, American football, tennis, MMA, boxing): the winner as "ml" (books that offer a draw
+ * are left out of it) and the most-quoted half-point total as an over/under line. Sharp-weighted consensus, as for football.
+ */
+export function consensusTwoWay(e: OddsEvent, overround?: number): Record<string, number> {
   const points = new Map<number, number>();
   for (const b of e.bookmakers) for (const m of b.markets) if (m.key === "totals") for (const o of m.outcomes) if (o.point != null && Math.round(o.point * 10) % 10 === 5) points.set(o.point, (points.get(o.point) ?? 0) + 1);
   const line = [...points.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-  const ouKey = line != null ? `ou${Math.round(line * 10)}` : null;
-  for (const b of e.bookmakers) {
-    for (const m of b.markets) {
-      if (m.key === "h2h") {
-        for (const o of m.outcomes) add(o.name === e.home_team ? "ml:home" : o.name === e.away_team ? "ml:away" : "", o.price);
-      } else if (m.key === "totals" && ouKey) {
-        for (const o of m.outcomes) if (o.point === line) add(o.name === "Over" ? `${ouKey}:over` : o.name === "Under" ? `${ouKey}:under` : "", o.price);
-      }
-    }
-  }
-  delete sums[""];
-  const out: Record<string, number> = {};
-  for (const [k, v] of Object.entries(sums)) if (v.length) out[k] = Math.max(101, Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 100));
-  if (!out["ml:home"] || !out["ml:away"]) return {};
-  if (ouKey && (!out[`${ouKey}:over`] || !out[`${ouKey}:under`])) {
-    delete out[`${ouKey}:over`];
-    delete out[`${ouKey}:under`];
-  }
-  return out;
+  const out = sharpConsensus(["ml:home", "ml:away"], quotesFor(e, "h2h", [e.home_team, e.away_team]), overround);
+  if (!out["ml:home"]) return {};
+  if (line == null) return out;
+  const ouKey = `ou${Math.round(line * 10)}`;
+  return { ...out, ...sharpConsensus([`${ouKey}:over`, `${ouKey}:under`], quotesFor(e, "totals", ["Over", "Under"], line), overround) };
 }
 
 const day = (t: number) => new Date(t).toISOString().slice(0, 10);
@@ -426,10 +466,17 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
       const tuned = await tuneMargin(now).catch(() => null);
       if (tuned) notes.push(tuned);
     }
-    // Our own odds: football leagues the model covers are priced here, so they spend no odds credits.
+    // The model's leagues are priced from the bookmakers' sharp consensus whenever this month's credits can carry it: on the live
+    // record the bookmakers' chances are clearly more accurate than our model's (prediction report), so tips and the engine get
+    // the better numbers, while our prices keep the margin set in Admin. With too few credits left they fall back to our own odds.
     const margin = await ownMargin();
+    const marketFootball = oddsApiOn() && (credits === null || credits >= CREDITS_PER_DAY * daysLeftInMonth(now));
+    const { MODEL_LEAGUES } = await import("./engine.ts");
+    const modelCodes = new Set(MODEL_LEAGUES.map((l) => l.fd));
+    const openNow = marketFootball ? await listAll<FixtureRow>("fixtures", [Q.equal("status", "open"), Q.gt("starts_at", new Date(now).toISOString()), Q.limit(1000)]) : [];
+    // Our own odds: football leagues the model covers are priced here when bookmaker odds can't be afforded (no credits spent).
     const own = new Set<string>();
-    if (margin > 0) {
+    if (margin > 0 && !marketFootball) {
       const { MODEL_LEAGUES, modelGoals, modelConfidence } = await import("./engine.ts");
       for (const l of MODEL_LEAGUES) own.add(l.fd);
       const open = await listAll<FixtureRow>("fixtures", [Q.equal("status", "open"), Q.gt("starts_at", new Date(now).toISOString()), Q.limit(1000)]);
@@ -504,8 +551,13 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
       for (const e of events) {
         const ko = Date.parse(e.commence_time);
         if (ko < now + 15 * 60_000 || ko > now + 48 * HOUR || existing.has(`${EXT}${e.id}`)) continue;
+        // Already on offer under our own odds (priced on a day credits were short): leave it, never list a match twice.
+        if (openNow.some((f) => f.league === lg.name && Math.abs(Date.parse(f.starts_at) - ko) < 3 * HOUR && sameTeam(f.home, e.home_team) >= 0.5 && sameTeam(f.away, e.away_team) >= 0.5)) continue;
         const sport = lg.sport ?? "Football";
-        const odds = sport === "Football" ? consensus(e) : consensusTwoWay(e);
+        // The model's leagues carry the margin set in Admin (as our own odds did); other leagues keep the bookmakers' average margin.
+        const fd = FREE_LEAGUES.find((x) => x.odds === lg.odds)?.fd;
+        const overround = fd && modelCodes.has(fd) && margin > 0 ? 1 + margin / 100 : undefined;
+        const odds = sport === "Football" ? consensus(e, overround) : consensusTwoWay(e);
         if (!odds["1x2:home"] && !odds["ml:home"]) continue;
         try {
           await createFixture({ sport, league: lg.name, home: e.home_team, away: e.away_team, startsAt: new Date(ko).toISOString(), odds, extId: `${EXT}${e.id}` }, opts.audit);
