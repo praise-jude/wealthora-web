@@ -68,13 +68,10 @@ function MatchRow({ m, mine }: { m: ScoreMatch; mine?: PublicMatch }) {
   const cls = "grid grid-cols-[48px_1fr_auto] items-center gap-3 px-4 py-2.5 text-sm text-ink no-underline";
   return (
     <li>
-      {mine ? (
-        <Link href={`/dashboard/match/${mine.id}`} prefetch={false} className={`${cls} hover:bg-field`}>
-          {body}
-        </Link>
-      ) : (
-        <div className={cls}>{body}</div>
-      )}
+      {/* Every match opens its Match Centre (scorers, cards, line-ups); the bet button is there when we have odds. */}
+      <Link href={`/dashboard/football/match/${m.id}`} prefetch={false} className={`${cls} hover:bg-field`}>
+        {body}
+      </Link>
       {m.ht && (m.status === "ft" || m.status === "live") && <span className="block px-4 pb-2 pl-19 text-[11px] text-muted">Half-time {m.ht.home}–{m.ht.away}</span>}
     </li>
   );

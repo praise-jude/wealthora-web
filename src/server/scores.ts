@@ -202,3 +202,57 @@ export async function scoresPro(user: { id: string; role: string }): Promise<boo
   if ((await aiOff("tips").catch(() => false)) || (await gameOff("tips-pro").catch(() => false))) return true;
   return Boolean(await proUntil(user.id).catch(() => null));
 }
+
+// ---------- Match Centre (Deep Data plan) ----------
+type Person = { id: number | null; name: string | null };
+type ApiDetail = ApiMatch & {
+  venue?: string | null; attendance?: number | null; injuryTime?: number | null; referees?: { name: string; type?: string }[];
+  goals?: { minute: number; injuryTime: number | null; type: string; team: { id: number }; scorer: Person; assist: Person | null; score: { home: number; away: number } }[];
+  bookings?: { minute: number; team: { id: number }; player: Person; card: string }[];
+  substitutions?: { minute: number; team: { id: number }; playerOut: Person; playerIn: Person }[];
+  homeTeam: Team & DetailTeam; awayTeam: Team & DetailTeam;
+};
+type DetailTeam = { formation?: string | null; lineup?: { name: string; position: string | null; shirtNumber: number | null }[]; bench?: { name: string; position: string | null; shirtNumber: number | null }[] };
+
+export type TimelineEvent = { minute: number; extra: number | null; side: "home" | "away"; kind: "goal" | "own" | "pen" | "yellow" | "red" | "sub"; text: string; detail: string | null; score: string | null };
+export type Lineup = { formation: string | null; starters: { name: string; number: number | null; position: string | null }[]; bench: { name: string; number: number | null; position: string | null }[] };
+export type MatchDetail = ScoreMatch & {
+  venue: string | null; attendance: number | null; referee: string | null;
+  events: TimelineEvent[]; lineups: { home: Lineup; away: Lineup } | null; deep: boolean;
+};
+
+/**
+ * One match's centre: score, the real minute, goals (scorer, assist), cards, substitutions and line-ups. Cached 30 seconds while
+ * it's live, an hour before kick-off, 6 hours once finished; everyone viewing a match shares the one call. `deep` is false when
+ * the key is on a plan without these details (then only the score shows).
+ */
+export function matchDetail(id: number): Promise<MatchDetail | null> {
+  return ttl(`detail:${id}`, 30_000, async () => {
+    const m = await call<ApiDetail>(`/v4/matches/${id}`).catch((e: Error) => (e.message.includes(" 404") ? null : Promise.reject(e)));
+    if (!m) return null;
+    const base = view(m);
+    const side = (teamId: number): "home" | "away" => (teamId === m.awayTeam.id ? "away" : "home");
+    const events: TimelineEvent[] = [
+      ...(m.goals ?? []).map((g) => ({
+        minute: g.minute, extra: g.injuryTime, side: side(g.team.id), kind: (g.type === "OWN" ? "own" : g.type === "PENALTY" ? "pen" : "goal") as TimelineEvent["kind"],
+        text: g.scorer.name ?? "Goal", detail: g.type === "OWN" ? "Own goal" : g.type === "PENALTY" ? "Penalty" : g.assist?.name ? `Assist: ${g.assist.name}` : null,
+        score: `${g.score.home}–${g.score.away}`,
+      })),
+      ...(m.bookings ?? []).map((b) => ({ minute: b.minute, extra: null, side: side(b.team.id), kind: (b.card.includes("RED") ? "red" : "yellow") as TimelineEvent["kind"], text: b.player.name ?? "Card", detail: b.card === "YELLOW_RED" ? "Second yellow" : null, score: null })),
+      ...(m.substitutions ?? []).map((s) => ({ minute: s.minute, extra: null, side: side(s.team.id), kind: "sub" as const, text: s.playerIn.name ?? "On", detail: s.playerOut.name ? `Off: ${s.playerOut.name}` : null, score: null })),
+    ].sort((a, b) => a.minute - b.minute || (a.extra ?? 0) - (b.extra ?? 0));
+    const lineup = (t: DetailTeam): Lineup => ({
+      formation: t.formation ?? null,
+      starters: (t.lineup ?? []).map((p) => ({ name: p.name, number: p.shirtNumber, position: p.position })),
+      bench: (t.bench ?? []).map((p) => ({ name: p.name, number: p.shirtNumber, position: p.position })),
+    });
+    const deep = "goals" in m;
+    return {
+      ...base,
+      // The real minute (and stoppage time) when the plan sends it.
+      minute: base.status !== "live" ? base.minute : typeof m.minute === "number" ? `${m.minute}${m.injuryTime ? `+${m.injuryTime}` : ""}'` : matchMinute(base.kickoff).note,
+      venue: m.venue ?? null, attendance: m.attendance ?? null, referee: m.referees?.find((r) => !r.type || r.type === "REFEREE")?.name ?? null,
+      events, lineups: m.homeTeam.lineup?.length || m.awayTeam.lineup?.length ? { home: lineup(m.homeTeam), away: lineup(m.awayTeam) } : null, deep,
+    };
+  });
+}
