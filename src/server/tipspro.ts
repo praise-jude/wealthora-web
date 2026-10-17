@@ -144,3 +144,58 @@ export async function startProTrial(userId: string, days: number, now = Date.now
     return { ok: true as const, message: `Your free Pro trial runs until ${end}. Enjoy!`, until };
   });
 }
+
+export type ProSales = {
+  today: number; week: number; month: number;
+  /** Plans paid in the last 30 days, by kind (auto-renewals counted on their own). */
+  sold30: { week: number; month: number; renewals: number };
+  trials30: number; trialsPaid30: number;
+  daily: { day: string; income: number; sold: number; trials: number }[];
+  weekly: { start: string; income: number; sold: number; trials: number }[];
+};
+
+/**
+ * For Admin → Pro sales: AI Tips Pro income (kobo) by day for 30 days and by week for 8, plans sold by kind, free trials started
+ * and how many of those members went on to pay. Days are Lagos days. Trials come from the audit log ("started the free AI Tips
+ * Pro trial"), because a trial's tips_pro row is overwritten when the member buys.
+ */
+export async function proSales(now = Date.now()): Promise<ProSales> {
+  const lagosDay = (t: number) => new Date(t + 3_600_000).toISOString().slice(0, 10);
+  const since = new Date(now - 56 * DAY).toISOString();
+  const [buys, trials] = await Promise.all([
+    sql<{ user_id: string; amount: number; description: string; created_at: string | Date }>(
+      `SELECT user_id, amount, description, created_at FROM ${tableName("ledger_entries")} WHERE kind = 'tips_pro' AND status = 'completed' AND created_at >= $1`,
+      [since],
+    ),
+    sql<{ actor_id: string | null; created_at: string | Date }>(`SELECT actor_id, created_at FROM ${tableName("audit_log")} WHERE action = 'started the free AI Tips Pro trial' AND created_at >= $1`, [since]),
+  ]);
+  const b = buys.rows.map((r) => ({ user: r.user_id, amount: -Number(r.amount), desc: r.description, at: new Date(r.created_at).getTime() }));
+  const t = trials.rows.map((r) => ({ user: r.actor_id, at: new Date(r.created_at).getTime() }));
+  const sum = (from: number) => b.filter((x) => x.at >= from).reduce((s, x) => s + x.amount, 0);
+  const todayStart = Date.parse(`${lagosDay(now)}T00:00:00+01:00`);
+  const m30 = now - 30 * DAY;
+  const daily = Array.from({ length: 30 }, (_, i) => {
+    const day = lagosDay(now - (29 - i) * DAY);
+    const from = Date.parse(`${day}T00:00:00+01:00`), to = from + DAY;
+    const inDay = b.filter((x) => x.at >= from && x.at < to);
+    return { day, income: inDay.reduce((s, x) => s + x.amount, 0), sold: inDay.filter((x) => x.amount > 0).length, trials: t.filter((x) => x.at >= from && x.at < to).length };
+  });
+  const weekly = Array.from({ length: 8 }, (_, i) => {
+    const from = todayStart - (7 * (7 - i) + 6) * DAY, to = from + 7 * DAY;
+    const inWeek = b.filter((x) => x.at >= from && x.at < to);
+    return { start: lagosDay(from), income: inWeek.reduce((s, x) => s + x.amount, 0), sold: inWeek.filter((x) => x.amount > 0).length, trials: t.filter((x) => x.at >= from && x.at < to).length };
+  });
+  const recent = b.filter((x) => x.at >= m30 && x.amount > 0);
+  const trialUsers = t.filter((x) => x.at >= m30 && x.user);
+  return {
+    today: sum(todayStart), week: sum(now - 7 * DAY), month: sum(m30),
+    sold30: {
+      week: recent.filter((x) => x.desc.includes("7 days") && !x.desc.includes("auto-renewal")).length,
+      month: recent.filter((x) => x.desc.includes("30 days") && !x.desc.includes("auto-renewal")).length,
+      renewals: recent.filter((x) => x.desc.includes("auto-renewal")).length,
+    },
+    trials30: trialUsers.length,
+    trialsPaid30: trialUsers.filter((tr) => b.some((x) => x.user === tr.user && x.at > tr.at && x.amount > 0)).length,
+    daily, weekly,
+  };
+}

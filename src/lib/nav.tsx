@@ -102,6 +102,7 @@ export const adminNav: NavItem[] = [
   { slug: "", label: "Overview", icon: <FaGauge /> },
   { slug: "online", label: "Online now", icon: <FaWifi /> },
   { slug: "ai-tips", label: "AI Tips Live", icon: <FaWandMagicSparkles /> },
+  { slug: "pro-sales", label: "Pro sales", icon: <FaGem /> },
   { slug: "users", label: "Users", icon: <FaUsers /> },
   { slug: "kyc", label: "KYC", icon: <FaIdCard />, badge: 37 },
   { slug: "sportsbook", label: "Sportsbook", icon: <FaFutbol /> },
