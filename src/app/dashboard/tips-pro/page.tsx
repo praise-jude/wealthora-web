@@ -9,7 +9,8 @@ import { PRO_TIPS_PER_DAY, tipsRecord } from "@/server/aitips";
 import { realBalance } from "@/server/betting";
 import { aiOff, gameOff } from "@/server/gamecontrols";
 import { getSettings } from "@/server/settings";
-import { proUntil, renewalInfo } from "@/server/tipspro";
+import { hadPro, proUntil, renewalInfo } from "@/server/tipspro";
+import { ProTrialButton } from "@/components/dashboard/ProTrialButton";
 import { AutoRenewToggle } from "@/components/dashboard/AutoRenewToggle";
 import { ProJoinButton } from "@/components/dashboard/ProJoinButton";
 import { proChannelLocked } from "@/server/prochannel";
@@ -21,6 +22,8 @@ export default async function TipsProPage() {
   const user = await requireUser();
   if (await aiOff("tips")) redirect("/dashboard");
   const [until, cfg, balance, record, salesOff] = await Promise.all([proUntil(user.id), getSettings(), realBalance(user.id), tipsRecord(30), gameOff("tips-pro")]);
+  // The free trial is offered once, to members who have never had Pro.
+  const trial = !until && !salesOff && cfg.proTrialDays > 0 && !(await hadPro(user.id));
   const { on: renew, plan } = await renewalInfo(user.id);
   const locked = until ? await proChannelLocked().catch(() => false) : false;
   const renewPrice = plan === "week" ? cfg.proWeekPrice : cfg.proMonthPrice;
@@ -66,6 +69,14 @@ export default async function TipsProPage() {
               {locked ? "Your link works only for you: the bot lets in one Telegram account per Pro membership and removes it when Pro ends." : "Please don't share the channel link: it's for Pro members only."}
             </span>
           )}
+        </Card>
+      )}
+
+      {trial && (
+        <Card className="flex flex-col gap-2 border-orange p-5">
+          <strong className="text-lg">New here? Try AI Tips Pro free for {cfg.proTrialDays} day{cfg.proTrialDays === 1 ? "" : "s"}.</strong>
+          <span className="text-sm text-body">All of Pro, nothing to pay, and nothing is charged when the trial ends. One free trial per member.</span>
+          <ProTrialButton days={cfg.proTrialDays} />
         </Card>
       )}
 

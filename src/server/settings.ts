@@ -72,6 +72,7 @@ export function defaultSettings(): Settings {
     liveDelaySec: 10,
     proMonthPrice: 1_500,
     dataCost: 43_500,
+    proTrialDays: 3,
     adHomeWeek: 15_000,
     adPageWeek: 7_500,
     apiSmsPrice: 6,

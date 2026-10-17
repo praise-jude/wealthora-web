@@ -122,3 +122,25 @@ export async function proThisMonth(now = Date.now()) {
   ]);
   return { members: Number(m.rows[0]?.n ?? 0), income: Number(r.rows[0]?.income ?? 0), sold: Number(r.rows[0]?.sold ?? 0), monthStart: start };
 }
+
+/** Has this member ever had Pro (bought or trial)? A free trial is only for members who never have. */
+export const hadPro = async (userId: string) => Boolean(await get<ProRow>("tips_pro", userId));
+
+/**
+ * Free AI Tips Pro trial: once per account, only for members who have never had Pro. Nothing is charged, now or when it ends
+ * (auto-renew stays off unless the member switches it on, and then renews to the monthly plan).
+ */
+export async function startProTrial(userId: string, days: number, now = Date.now()): Promise<{ ok: true; message: string; until: string } | { ok: false; error: string }> {
+  if (!(days > 0)) return { ok: false, error: "There's no free trial right now." };
+  return withLock(`funding:${userId}`, async () => {
+    if (await get<ProRow>("tips_pro", userId)) return { ok: false as const, error: "The free trial is for members who haven't had Pro before." };
+    const until = new Date(now + days * DAY).toISOString();
+    const at = nowIso();
+    await transact([
+      op.create("tips_pro", userId, { until, plan: "trial", auto_renew: false, updated_at: at }),
+      op.create("notifications", newId(), { user_id: userId, title: "Your free AI Tips Pro trial has started 💎", body: `You have Pro free for ${days} day${days === 1 ? "" : "s"}: extra tips, the Pro accumulator, full Live Scores and the Pro channel. Nothing is charged when it ends.`, read_at: null, created_at: at }),
+    ]);
+    const end = new Date(until).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" });
+    return { ok: true as const, message: `Your free Pro trial runs until ${end}. Enjoy!`, until };
+  });
+}
