@@ -124,7 +124,7 @@ export async function setTelegramWebhook(url: string): Promise<{ ok: boolean; me
     const res = await fetch(api("setWebhook"), {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ url, secret_token: process.env.TELEGRAM_WEBHOOK_SECRET, allowed_updates: ["message", "channel_post"], drop_pending_updates: true }),
+      body: JSON.stringify({ url, secret_token: process.env.TELEGRAM_WEBHOOK_SECRET, allowed_updates: ["message", "channel_post", "chat_join_request"], drop_pending_updates: true }),
       signal: AbortSignal.timeout(10_000),
     });
     const j = (await res.json()) as { ok: boolean; description?: string };

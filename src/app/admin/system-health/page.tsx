@@ -16,7 +16,7 @@ import { adminWhatsappNumbers, whatsappCloudConfigured } from "@/server/whatsapp
 import { getSettings } from "@/server/settings";
 import { EmailTestCard } from "@/components/admin/EmailTestCard";
 import { ProChannelCard } from "@/components/admin/ProChannelCard";
-import { proChannelState } from "@/server/prochannel";
+import { proChannelMembers, proChannelState } from "@/server/prochannel";
 import { mailConfigured } from "@/server/mail";
 import { smsConfigured } from "@/server/sms";
 import { AssistantTestCard } from "@/components/admin/AssistantTestCard";
@@ -41,7 +41,7 @@ export default async function SystemHealthPage() {
       <AutoRepairCard runs={repairs} />
       <AssistantTestCard status={assistantStatus()} />
       {tipsChannel && <TipsChannelCard status={tipsChannel} />}
-      <ProChannelCard state={await proChannelState().catch(() => ({ chatId: null, title: null, link: null, fromEnv: false }))} botReady={telegramReady()} />
+      <ProChannelCard state={await proChannelState().catch(() => ({ chatId: null, title: null, link: null, fromEnv: false }))} botReady={telegramReady()} protect={await proChannelMembers().catch(() => ({ locked: false, members: [] }))} />
       <TelegramCard
         status={{
           tokenSet: telegramConfigured(),

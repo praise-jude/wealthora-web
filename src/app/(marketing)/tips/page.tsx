@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ProWatermark } from "@/components/ProWatermark";
 import Link from "next/link";
 import { FaCheck, FaGem, FaTelegram, FaWandMagicSparkles, FaWhatsapp, FaXmark, FaXTwitter } from "react-icons/fa6";
 import { ButtonLink } from "@/components/ui/Button";
@@ -201,7 +202,9 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
               </div>
             )}
             {pro && (
-              <div id="pro" className="flex scroll-mt-24 flex-col gap-3 rounded-2xl border border-orange bg-card p-4">
+              <div id="pro" className="relative flex scroll-mt-24 flex-col gap-3 rounded-2xl border border-orange bg-card p-4">
+                {/* Each Pro member's number across their Pro tips: a shared screenshot shows whose account it came from. */}
+                {viewer && <ProWatermark member={String(viewer.number)} />}
                 <h2 className="m-0 flex items-center gap-2 text-xl font-extrabold">
                   <FaGem aria-hidden className="text-orange" /> Your Pro tips today
                 </h2>

@@ -2,13 +2,14 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { proConnectCodeAction, proTestPostAction } from "@/app/actions/telegram";
+import { lockProChannelAction, proConnectCodeAction, proTestPostAction, removeExpiredProAction } from "@/app/actions/telegram";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 
 type State = { chatId: string | null; title: string | null; link: string | null; fromEnv: boolean };
+type Protect = { locked: boolean; members: { tgName: string | null; tgUserId: string; userId: string; joinedAt: string }[] };
 
 /** Connect the private AI Tips Pro channel by posting a one-time code in it (no channel ids to look up). */
-export function ProChannelCard({ state, botReady }: { state: State; botReady: boolean }) {
+export function ProChannelCard({ state, botReady, protect }: { state: State; botReady: boolean; protect: Protect }) {
   const router = useRouter();
   const [code, setCode] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -83,6 +84,65 @@ export function ProChannelCard({ state, botReady }: { state: State; botReady: bo
               </button>
             )}
           </div>
+          {connected && (
+            <div className="flex flex-col gap-2 border-t border-line pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="m-0 text-sm font-bold">Protect the channel from sharing</h4>
+                <StatusBadge tone={protect.locked ? "success" : "warning"}>{protect.locked ? "Locked: personal links only" : "Not locked: old shared link still works"}</StatusBadge>
+              </div>
+              <p className="m-0 text-xs leading-relaxed text-muted">
+                Locked, every Pro member joins with their own link from the AI Tips Pro page. The bot lets in only that member (one Telegram account each), refuses a
+                link passed to a friend, and removes people when their Pro ends (every day by itself, or with the button). The bot needs the admin rights &quot;Invite users via
+                link&quot; and &quot;Ban users&quot; (remove subscribers) in the channel.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() =>
+                    run(async () => {
+                      if (!protect.locked && !confirm("Lock the Pro channel? The old shared invite link stops working, and members join with their own links from now on.")) return;
+                      const r = await lockProChannelAction();
+                      setMsg(r?.success ? { ok: true, text: r.success } : { ok: false, text: r?.error ?? "Failed." });
+                      router.refresh();
+                    })
+                  }
+                  className="h-10 rounded-lg bg-orange px-4 text-sm font-bold text-white hover:bg-blue disabled:opacity-60"
+                >
+                  {protect.locked ? "Cancel the shared link again" : "Lock the channel"}
+                </button>
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() =>
+                    run(async () => {
+                      const r = await removeExpiredProAction();
+                      setMsg(r?.success ? { ok: true, text: r.success } : { ok: false, text: r?.error ?? "Failed." });
+                      router.refresh();
+                    })
+                  }
+                  className="h-10 rounded-lg border border-line px-4 text-sm font-bold disabled:opacity-60"
+                >
+                  Remove expired members now
+                </button>
+              </div>
+              <details className="text-sm">
+                <summary className="cursor-pointer font-semibold">Members let in with personal links ({protect.members.length})</summary>
+                {protect.members.length === 0 ? (
+                  <p className="m-0 mt-2 text-xs text-muted">Nobody yet. Members appear here when the bot lets them in.</p>
+                ) : (
+                  <ul className="m-0 mt-2 flex list-none flex-col gap-1 p-0 text-xs">
+                    {protect.members.map((m) => (
+                      <li key={m.tgUserId} className="flex flex-wrap gap-2">
+                        <a href={`/admin/users/${m.userId}`} className="font-semibold">Member {m.userId.slice(0, 8)}</a>
+                        <span className="text-muted">{m.tgName ?? `Telegram ${m.tgUserId}`} · joined {new Date(m.joinedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </details>
+            </div>
+          )}
         </>
       )}
     </div>

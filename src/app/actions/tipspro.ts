@@ -6,6 +6,7 @@ import { clientIp, requireUser } from "@/server/auth";
 import { aiOff, gameOff } from "@/server/gamecontrols";
 import { getSettings } from "@/server/settings";
 import { buyPro, setAutoRenew } from "@/server/tipspro";
+import { proJoinLink } from "@/server/prochannel";
 
 export async function buyProAction(plan: string): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
   const user = await requireUser();
@@ -26,4 +27,10 @@ export async function setAutoRenewAction(on: boolean): Promise<{ ok: true; messa
   await audit({ actor: user, action: `turned AI Tips Pro auto-renew ${on ? "on" : "off"}`, ip: await clientIp() }).catch(() => {});
   revalidatePath("/dashboard/tips-pro");
   return { ok: true, message: on ? "Auto-renew is on. We'll renew from your Funding wallet just before your Pro ends." : "Auto-renew is off. Your Pro ends at the end of the current period." };
+}
+
+/** The member's own link to the private Pro Telegram channel (only they can get in with it). */
+export async function proJoinLinkAction(): Promise<{ ok: true; link: string } | { ok: false; error: string }> {
+  const user = await requireUser();
+  return proJoinLink(user.id);
 }

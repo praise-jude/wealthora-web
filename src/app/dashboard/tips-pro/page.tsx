@@ -11,6 +11,8 @@ import { aiOff, gameOff } from "@/server/gamecontrols";
 import { getSettings } from "@/server/settings";
 import { proUntil, renewalInfo } from "@/server/tipspro";
 import { AutoRenewToggle } from "@/components/dashboard/AutoRenewToggle";
+import { ProJoinButton } from "@/components/dashboard/ProJoinButton";
+import { proChannelLocked } from "@/server/prochannel";
 
 export const metadata: Metadata = { title: "AI Tips Pro" };
 export const dynamic = "force-dynamic";
@@ -20,6 +22,7 @@ export default async function TipsProPage() {
   if (await aiOff("tips")) redirect("/dashboard");
   const [until, cfg, balance, record, salesOff] = await Promise.all([proUntil(user.id), getSettings(), realBalance(user.id), tipsRecord(30), gameOff("tips-pro")]);
   const { on: renew, plan } = await renewalInfo(user.id);
+  const locked = until ? await proChannelLocked().catch(() => false) : false;
   const renewPrice = plan === "week" ? cfg.proWeekPrice : cfg.proMonthPrice;
   const perks = [
     `${PRO_TIPS_PER_DAY} extra AI tips every day, on top of the free ones`,
@@ -49,14 +52,20 @@ export default async function TipsProPage() {
             <Link href="/tips#pro" className="inline-flex h-10 items-center rounded-lg bg-orange px-4 text-sm font-bold text-white no-underline hover:bg-blue">
               See today&apos;s Pro tips
             </Link>
-            {cfg.proTelegramLink && (
+            {locked ? (
+              <ProJoinButton />
+            ) : cfg.proTelegramLink && (
               <a href={cfg.proTelegramLink} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#229ED9] px-4 text-sm font-bold text-white no-underline">
                 <FaTelegram aria-hidden /> Join the Pro Telegram channel
               </a>
             )}
           </div>
           {!salesOff && renewPrice > 0 && <AutoRenewToggle on={renew} price={`₦${renewPrice.toLocaleString("en-US")} for ${plan === "week" ? "7" : "30"} days`} />}
-          {cfg.proTelegramLink && <span className="text-xs text-muted">Please don&apos;t share the channel link: it&apos;s for Pro members only.</span>}
+          {(locked || cfg.proTelegramLink) && (
+            <span className="text-xs text-muted">
+              {locked ? "Your link works only for you: the bot lets in one Telegram account per Pro membership and removes it when Pro ends." : "Please don't share the channel link: it's for Pro members only."}
+            </span>
+          )}
         </Card>
       )}
 
@@ -79,6 +88,10 @@ export default async function TipsProPage() {
             ))}
           </ul>
           <p className="m-0 text-xs text-muted">18+. No tip is ever sure, Pro or free. Bet only what you can afford to lose.</p>
+          <p className="m-0 text-xs text-muted">
+            Pro is for you alone. Pro tips carry your member number, so a shared screenshot shows whose it is. Sharing Pro tips, screenshots or the channel ends your Pro
+            without a refund.
+          </p>
         </Card>
       </div>
     </>

@@ -1,11 +1,12 @@
 import { sendTelegram, validTelegramSecret } from "@/server/telegram";
-import { handleProChannelPost } from "@/server/prochannel";
+import { handleJoinRequest, handleProChannelPost } from "@/server/prochannel";
 import { handleBotConnect } from "@/server/tgbot";
 import { site, formatPhone } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
-type Update = { message?: { chat?: { id?: number; type?: string }; text?: string }; channel_post?: { message_id?: number; chat?: { id?: number; type?: string }; text?: string } };
+type JoinRequest = { chat: { id: number }; from: { id: number; first_name?: string; username?: string }; invite_link?: { name?: string } };
+type Update = { chat_join_request?: JoinRequest; message?: { chat?: { id?: number; type?: string }; text?: string }; channel_post?: { message_id?: number; chat?: { id?: number; type?: string }; text?: string } };
 
 /**
  * Telegram webhook. Telegram calls this with the secret token we registered, so anything without it is rejected.
@@ -20,6 +21,11 @@ export async function POST(request: Request) {
     update = (await request.json()) as Update;
   } catch {
     return new Response("bad request", { status: 400 });
+  }
+  // Someone asking to join the private Pro channel through a personal link: in only if it is an active Pro member's own link.
+  if (update.chat_join_request?.chat?.id && update.chat_join_request.from?.id) {
+    await handleJoinRequest(update.chat_join_request).catch((e) => console.error("[pro join]", e instanceof Error ? e.message : e));
+    return new Response("ok");
   }
   // A post in a channel the bot administers: only "/pro <code>" (connecting the AI Tips Pro channel) does anything.
   const post = update.channel_post;

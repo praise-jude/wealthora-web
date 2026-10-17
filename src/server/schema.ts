@@ -388,6 +388,8 @@ export const tables: Record<string, TableDef> = {
     indexes: [k("day"), k("result"), k("starts_at")],
   },
   // AI Tips Pro subscriptions (see tipspro.ts). Row id = user id. until = when Pro ends; plan = the last plan bought (week | month).
+  // Members let into the private Pro Telegram channel through their personal link (prochannel.ts). id = tg + Telegram user id.
+  tg_pro_members: { columns: [s("user_id", 40, true), s("tg_user_id", 20, true), s("tg_name", 100), d("joined_at", true)], indexes: [k("user_id")] },
   tips_pro: { columns: [d("until", true), s("plan", 10, true), d("updated_at", true), b("auto_renew")], indexes: [k("until")] },
   // Adverts booked by businesses (see ads.ts). slot: home | matches | tips. status: pending (paid, waiting for an admin), live (approved;
   // shown until ends_at), rejected (refunded), ended (taken down early; unused days refunded). price = kobo paid.

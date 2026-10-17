@@ -35,6 +35,7 @@ import { get, nowIso, op, transact } from "./appwrite";
 import { payWeeklyCashback } from "./vip";
 import { renewDuePro } from "./tipspro";
 import { writeRoundups } from "./scores";
+import { removeExpiredPro } from "./prochannel";
 import { aiOff, gameOff } from "./gamecontrols";
 import { weekKey, weekStart } from "../lib/vip";
 
@@ -104,6 +105,13 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
   await step("aiTipsGraded", () => gradeTips());
   await step("aiTipsTelegram", async () => (await postTipsToTelegram()).length);
   await step("aiTipsDigest", () => sendTipsDigest());
+  // Pro channel: once a day, remove members whose Pro has ended (a marker row per day, so it runs once across servers).
+  await step("proChannelExpired", async () => {
+    const key = `proKick${new Date(Date.now() + 3_600_000).toISOString().slice(0, 10).replace(/-/g, "")}`;
+    if (await get("settings", key)) return 0;
+    await transact([op.create("settings", key, { value: nowIso(), updated_by: null, updated_at: nowIso() })]);
+    return (await removeExpiredPro()).removed;
+  });
   // Football hub news: yesterday's results round-ups (a few leagues per run, each written once).
   await step("footballNews", () => writeRoundups());
   // AI Tips Pro auto-renewals (only members who switched it on; never twice per period).
