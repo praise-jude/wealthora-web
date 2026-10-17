@@ -11,7 +11,8 @@ const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: blob:${mediaHost ? ` https://${mediaHost}` : ""}`,
+  // Football hub (/football): club badges and competition emblems from football-data.org.
+  `img-src 'self' data: blob:${mediaHost ? ` https://${mediaHost}` : ""} https://crests.football-data.org`,
   "font-src 'self' data:",
   `connect-src 'self'${isDev ? " ws: wss:" : ""}`,
   "frame-src 'self' https:",

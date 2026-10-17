@@ -120,6 +120,8 @@ export const tables: Record<string, TableDef> = {
   // Which wallet each member pays into, per coin. Row id = cp + userId + asset (one pairing each).
   crypto_pairings: { columns: [s("user_id", 40, true), s("asset", 20, true), s("wallet_id", 40, true), d("created_at", true)], indexes: [k("user_id"), k("wallet_id"), k("asset")] },
   // Read & Earn: articles posted by admins (members only read them). Reward is in points (see lib/rewards.ts).
+  // Football hub news (scores.ts): round-ups written from real results. id = kind + league + day, so each is written once.
+  football_news: { columns: [s("kind", 20, true), s("league", 60, true), s("code", 10), s("day", 10, true), s("title", 200, true), t("body", true), d("created_at", true)], indexes: [k("day"), k("created_at")] },
   articles: {
     columns: [s("title", 200, true), s("summary", 400), t("body", true), i("points", true), i("min_seconds", true), i("words"), s("status", 10, true), s("publish_on", 10, true), s("created_by", 40), d("created_at", true), d("published_at")],
     indexes: [k("status"), k("publish_on"), k("created_at")],

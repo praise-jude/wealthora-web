@@ -1,0 +1,176 @@
+import "server-only";
+import { create, get, list, nowIso, Q, ttl } from "./appwrite";
+import { footballDataKey } from "./freefeed";
+import { aiAnswer } from "./assistant";
+
+/**
+ * The public football hub (/football), like a scores app: every match of the covered competitions by day with club badges and
+ * live scores, each league's table and top scorers, and our own news written from the results.
+ *
+ * Data: football-data.org's free plan (the key the feed already uses). It allows 10 calls a minute, shared with the feed, so
+ * everything is cached: today's scores for a minute, other days for 30 minutes, tables for 2 hours, top scorers for 6. Its free
+ * plan has scores, tables and scorers but not goal times, cards or line-ups, so those aren't shown.
+ *
+ * News: other publishers' feeds (BBC, Guardian) need permission for business use, so the hub writes its own: a round-up of each
+ * league's results the day after, from the scores and the table only (the AI is told never to invent anything).
+ */
+const API = () => (process.env.FOOTBALL_DATA_URL || "https://api.football-data.org").replace(/\/$/, "");
+
+/** The competitions on football-data.org's free plan, in the order the hub lists them. */
+export const COMPETITIONS: { code: string; name: string; country: string }[] = [
+  { code: "PL", name: "Premier League", country: "England" },
+  { code: "CL", name: "Champions League", country: "Europe" },
+  { code: "PD", name: "La Liga", country: "Spain" },
+  { code: "SA", name: "Serie A", country: "Italy" },
+  { code: "BL1", name: "Bundesliga", country: "Germany" },
+  { code: "FL1", name: "Ligue 1", country: "France" },
+  { code: "ELC", name: "Championship", country: "England" },
+  { code: "DED", name: "Eredivisie", country: "Netherlands" },
+  { code: "PPL", name: "Primeira Liga", country: "Portugal" },
+  { code: "BSA", name: "Brasileirão", country: "Brazil" },
+  { code: "CLI", name: "Copa Libertadores", country: "South America" },
+  { code: "EC", name: "European Championship", country: "Europe" },
+  { code: "WC", name: "World Cup", country: "World" },
+];
+export const competition = (code: string) => COMPETITIONS.find((c) => c.code === code.toUpperCase()) ?? null;
+
+type Team = { id: number; name: string; shortName?: string; tla?: string; crest?: string };
+type ApiMatch = {
+  id: number; utcDate: string; status: string; minute?: number | string | null; matchday?: number | null;
+  competition: { code: string; name: string; emblem?: string }; homeTeam: Team; awayTeam: Team;
+  score: { winner?: string | null; fullTime: { home: number | null; away: number | null }; halfTime?: { home: number | null; away: number | null } };
+};
+export type ScoreMatch = {
+  id: number; code: string; league: string; emblem: string | null; kickoff: string; status: "upcoming" | "live" | "ht" | "ft" | "off";
+  minute: string | null; home: { name: string; crest: string | null }; away: { name: string; crest: string | null };
+  score: { home: number; away: number } | null; ht: { home: number; away: number } | null; matchday: number | null;
+};
+export type TableRow = { pos: number; team: string; crest: string | null; played: number; won: number; draw: number; lost: number; gd: number; points: number; form: string | null };
+export type Scorer = { player: string; team: string; crest: string | null; goals: number; assists: number | null; penalties: number | null };
+
+async function call<T>(path: string): Promise<T> {
+  const k = footballDataKey();
+  if (!k) throw new Error("FOOTBALL_DATA_KEY is not set");
+  const res = await fetch(`${API()}${path}`, { headers: { "X-Auth-Token": k }, cache: "no-store", signal: AbortSignal.timeout(15_000) });
+  if (!res.ok) throw new Error(`football-data.org ${res.status}`);
+  return (await res.json()) as T;
+}
+
+const name = (t: Team) => t.shortName || t.name;
+function view(m: ApiMatch): ScoreMatch {
+  const live = m.status === "IN_PLAY" || m.status === "LIVE";
+  const ft = m.status === "FINISHED" || m.status === "AWARDED";
+  const off = ["POSTPONED", "SUSPENDED", "CANCELLED"].includes(m.status);
+  const has = m.score.fullTime.home != null && m.score.fullTime.away != null;
+  const ht = m.score.halfTime?.home != null && m.score.halfTime.away != null ? { home: m.score.halfTime.home, away: m.score.halfTime.away } : null;
+  return {
+    id: m.id, code: m.competition.code, league: competition(m.competition.code)?.name ?? m.competition.name, emblem: m.competition.emblem ?? null,
+    kickoff: m.utcDate, status: off ? "off" : ft ? "ft" : m.status === "PAUSED" ? "ht" : live ? "live" : "upcoming",
+    minute: live && m.minute != null && m.minute !== "" ? `${m.minute}'` : null,
+    home: { name: name(m.homeTeam), crest: m.homeTeam.crest ?? null }, away: { name: name(m.awayTeam), crest: m.awayTeam.crest ?? null },
+    score: has ? { home: m.score.fullTime.home!, away: m.score.fullTime.away! } : null, ht, matchday: m.matchday ?? null,
+  };
+}
+
+/** A Lagos day (YYYY-MM-DD) as the UTC window football-data.org filters on. */
+const utcDay = (t: number) => new Date(t).toISOString().slice(0, 10);
+export const lagosToday = (now = Date.now()) => new Date(now + 3_600_000).toISOString().slice(0, 10);
+/** The Lagos day `offset` days from today (-1 yesterday, 1 tomorrow). */
+export const lagosDayFromToday = (offset: number) => lagosToday(Date.now() + offset * 86_400_000);
+
+/** Every covered match on a Lagos day, kick-off order. Cached a minute for today, 30 minutes otherwise. */
+export function scoresOn(day: string, now = Date.now()): Promise<ScoreMatch[]> {
+  const today = day === lagosToday(now);
+  return ttl(`scores:${day}`, today ? 60_000 : 30 * 60_000, async () => {
+    const start = Date.parse(`${day}T00:00:00+01:00`);
+    // The API's dates are UTC and dateTo is exclusive: ask for the two UTC days the Lagos day touches, then keep the Lagos day's matches.
+    const j = await call<{ matches: ApiMatch[] }>(`/v4/matches?dateFrom=${utcDay(start)}&dateTo=${utcDay(start + 86_399_000 + 86_400_000)}`);
+    return j.matches
+      .filter((m) => Date.parse(m.utcDate) >= start && Date.parse(m.utcDate) < start + 86_400_000)
+      .map(view)
+      .sort((a, b) => a.kickoff.localeCompare(b.kickoff) || a.home.name.localeCompare(b.home.name));
+  });
+}
+
+/** A league's table (cached 2 hours). Null for cups without one. */
+export function leagueTable(code: string): Promise<{ table: TableRow[]; matchday: number | null } | null> {
+  return ttl(`table:${code}`, 2 * 3_600_000, async () => {
+    const j = await call<{ season?: { currentMatchday?: number | null }; standings?: { type: string; table: { position: number; team: Team; playedGames: number; won: number; draw: number; lost: number; goalDifference: number; points: number; form?: string | null }[] }[] }>(`/v4/competitions/${code}/standings`);
+    // One overall table only: a cup split into groups has several, and showing just one of them would mislead.
+    const totals = j.standings?.filter((s) => s.type === "TOTAL") ?? [];
+    const total = totals.length === 1 ? totals[0] : null;
+    if (!total) return null;
+    return {
+      matchday: j.season?.currentMatchday ?? null,
+      table: total.table.map((r) => ({ pos: r.position, team: name(r.team), crest: r.team.crest ?? null, played: r.playedGames, won: r.won, draw: r.draw, lost: r.lost, gd: r.goalDifference, points: r.points, form: r.form ?? null })),
+    };
+  });
+}
+
+/** The league's top 10 scorers (cached 6 hours). */
+export function topScorers(code: string): Promise<Scorer[]> {
+  return ttl(`scorers:${code}`, 6 * 3_600_000, async () => {
+    const j = await call<{ scorers: { player: { name: string }; team: Team; goals: number; assists?: number | null; penalties?: number | null }[] }>(`/v4/competitions/${code}/scorers?limit=10`);
+    return j.scorers.map((s) => ({ player: s.player.name, team: name(s.team), crest: s.team.crest ?? null, goals: s.goals, assists: s.assists ?? null, penalties: s.penalties ?? null }));
+  });
+}
+
+/** This league's matches of the current round (cached like the table). */
+export function roundMatches(code: string, matchday: number): Promise<ScoreMatch[]> {
+  return ttl(`round:${code}:${matchday}`, 10 * 60_000, async () => (await call<{ matches: ApiMatch[] }>(`/v4/competitions/${code}/matches?matchday=${matchday}`)).matches.map(view));
+}
+
+// ---------- news ----------
+export type NewsItem = { id: string; kind: string; league: string; code: string | null; day: string; title: string; body: string; createdAt: string };
+type NewsRow = { kind: string; league: string; code: string | null; day: string; title: string; body: string; created_at: string };
+const newsView = (r: NewsRow & { $id: string }): NewsItem => ({ id: r.$id, kind: r.kind, league: r.league, code: r.code, day: r.day, title: r.title, body: r.body, createdAt: r.created_at });
+
+export async function latestNews(limit = 20): Promise<NewsItem[]> {
+  return (await list<NewsRow>("football_news", [Q.desc("created_at"), Q.limit(limit)])).rows.map(newsView);
+}
+export async function newsItem(id: string): Promise<NewsItem | null> {
+  if (!/^[a-z0-9]{1,60}$/i.test(id)) return null;
+  const r = await get<NewsRow>("football_news", id);
+  return r ? newsView({ ...r, $id: id }) : null;
+}
+
+const dayName = (day: string) => new Date(`${day}T12:00:00+01:00`).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" });
+
+/**
+ * Yesterday's results round-ups, one per league that played: the scores and the table's top four, written up by the AI from those
+ * numbers only, or as a plain list when no AI is connected. Each is written once (fixed id); at most 3 leagues per run, because
+ * the tables share the API's 10 calls a minute with the feed. Returns how many were written.
+ */
+export async function writeRoundups(now = Date.now()): Promise<number> {
+  if (!footballDataKey()) return 0;
+  const day = lagosToday(now - 86_400_000);
+  const results = (await scoresOn(day, now)).filter((m) => m.status === "ft" && m.score && competition(m.code));
+  const byLeague = new Map<string, ScoreMatch[]>();
+  for (const m of results) byLeague.set(m.code, [...(byLeague.get(m.code) ?? []), m]);
+  let written = 0;
+  for (const [code, ms] of byLeague) {
+    if (written >= 3) break;
+    const id = `ru${code.toLowerCase()}${day.replace(/-/g, "")}`;
+    if (await get("football_news", id)) continue;
+    const league = ms[0]!.league;
+    const table = await leagueTable(code).catch(() => null);
+    const lines = ms.map((m) => `${m.home.name} ${m.score!.home}-${m.score!.away} ${m.away.name}`);
+    const top = table?.table.slice(0, 4).map((r) => `${r.pos}. ${r.team} ${r.points} pts (${r.played} played)`) ?? [];
+    const title = `${league} results round-up: ${dayName(day)}`;
+    const plain = [`Here are ${dayName(day)}'s ${league} results:`, "", ...lines, ...(top.length ? ["", "The top of the table:", ...top] : [])].join("\n");
+    const system =
+      "You write a short football results round-up (120 to 220 words) for a Nigerian sports site. Use ONLY the scores and table given. " +
+      "Never invent goal scorers, minutes, cards, injuries, quotes, managers or any fact not given. No betting advice. Plain, lively English, " +
+      "short paragraphs, no headings, no markdown.";
+    const ai = await aiAnswer(system, JSON.stringify({ league, day: dayName(day), results: lines, table_top4: top })).catch(() => null);
+    // The AI's text is used only if it is a sensible length; the scores list always follows it, so every number can be checked.
+    const body = ai && ai.length > 200 && ai.length < 2500 ? `${ai.trim()}\n\n${lines.join("\n")}` : plain;
+    try {
+      await create("football_news", id, { kind: "roundup", league, code, day, title, body, created_at: nowIso() });
+      written++;
+    } catch {
+      // Written by another server at the same moment.
+    }
+  }
+  return written;
+}

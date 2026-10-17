@@ -38,6 +38,8 @@ const key = (name: "ODDS_API_KEY" | "FOOTBALL_DATA_KEY") => {
   // Both services' keys are 32 letters/digits. If a label came along in the paste ("API Token: 4786…"), keep just the key.
   return raw.match(/[A-Za-z0-9]{32}/)?.[0] ?? raw;
 };
+/** The football-data.org key, cleaned the same way (for the public football hub, scores.ts). */
+export const footballDataKey = () => key("FOOTBALL_DATA_KEY");
 /** On with football-data.org alone (our own football odds); The Odds API adds bookmaker odds and the other sports. */
 export const freeFeedEnabled = () => Boolean(key("FOOTBALL_DATA_KEY"));
 const oddsApiOn = () => Boolean(key("ODDS_API_KEY"));

@@ -13,6 +13,7 @@ export async function SiteHeader() {
   const links = [
     { href: "/#how", label: t.nav.how, main: true },
     ...(tipsOff ? [] : [{ href: "/tips", label: t.nav.tips, main: true }]),
+    { href: "/football", label: "Live scores", main: true },
     { href: "/matches", label: t.nav.matches, main: true },
     { href: "/markets", label: "Markets", main: true },
     { href: "/#rewards", label: t.nav.bonuses, main: false },
