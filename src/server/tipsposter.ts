@@ -8,17 +8,21 @@ import { proChatTargets } from "./prochannel";
 import { formatOdds } from "@/lib/betting";
 import { aiOff, gameOff } from "./gamecontrols";
 import { site } from "@/lib/site";
-import { alertAdmins, sendTelegram, sendTelegramPhoto, telegramChannelCheck, telegramConfigured } from "./telegram";
+import { alertAdmins, sendTelegram, sendTelegramPhoto, sendTelegramPhotoFile, telegramChannelCheck, telegramConfigured } from "./telegram";
+import { proTipsCard, resultsCard } from "./tipimage";
 
 /**
  * Posts AI Tips to a Telegram channel by itself, so the channel grows without anyone posting:
  *  - every morning from 08:00 (Lagos), once today's tips are ready: the tips picture with the list and a link;
  *  - every day after the last tip is graded (or by 09:00 the next morning): yesterday's results, wins and losses alike.
- *  - the private AI Tips Pro channel (TELEGRAM_PRO_CHAT), from 08:00: every tip of the day, free and Pro, and the Pro accumulator.
+ *  - the private AI Tips Pro channel (TELEGRAM_PRO_CHAT), from 08:00: the Pro card (every tip of the day, free and Pro, and the
+ *    Pro accumulator), and once yesterday's tips are graded the Pro results card (winners first, and how the accumulator did).
  * Needs TELEGRAM_BOT_TOKEN and TELEGRAM_TIPS_CHAT (the channel's @username or id; add the bot to the channel as an admin).
  * Each post happens once: a marker row is claimed first (settings "tgTips<day>" / "tgRes<day>"), so two servers never both post.
  */
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** A photo caption must stay under 1,024 characters: past that, keep the first line and the closing lines (cutting mid-tag breaks the HTML). */
+const fitCaption = (text: string, tail: string) => (text.length <= 1000 ? text : `${text.split("\n")[0]}\n\n${tail}`);
 const lagosHour = (now: number) => new Date(now + 3_600_000).getUTCHours();
 
 async function claim(key: string): Promise<boolean> {
@@ -53,9 +57,22 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
         ...(acca ? ["", `🎯 <b>Pro accumulator</b> (all four win together about ${Math.round(acca.chance * 100)}% of the time${acca.odds ? `, odds about ${formatOdds(acca.odds)}` : ""}):`, ...acca.legs.map((t) => `   ${esc(t.match)}: ${esc(t.label)}`)] : []),
         "", "💎 = Pro-only tip", `Reasons and results: ${link}#pro`, "18+ · predictions, not guarantees. Please don't share this channel.",
       ].join("\n");
+      const caption = [
+        `💎 <b>AI Tips Pro · ${esc(date)}</b>`,
+        `${all.length} tips today, ${all.filter((t) => t.pro).length} of them Pro-only (in gold).`,
+        ...(acca ? [`🎯 Pro accumulator: ${acca.legs.map((t) => esc(t.label)).join(" + ")}${acca.odds ? ` (odds about ${formatOdds(acca.odds)})` : ""}`] : []),
+        "", `Reasons and results: ${link}#pro`, "18+ · predictions, not guarantees. Please don't share this channel.",
+      ].join("\n");
+      const record = await tipsRecord(30, now).catch(() => ({ won: 0, lost: 0, rate: null }));
+      const card = await proTipsCard(day, all, acca, record).catch((e) => (console.error("[pro card]", e instanceof Error ? e.message : e), null));
       let sent: string | null = null;
-      for (const id of proChats) if (await sendTelegram(id, text.slice(0, 3900))) { sent = id; break; }
+      for (const id of proChats) {
+        // The designed card first; the plain list if the picture can't be made or sent.
+        if ((card && (await sendTelegramPhotoFile(id, card, fitCaption(caption, `Reasons and results: ${link}#pro`)))) || (await sendTelegram(id, text.slice(0, 3900)))) { sent = id; break; }
+      }
       if (sent) {
+        // Remember the accumulator's legs so tomorrow's results card can say how it did.
+        await update("settings", key, { value: JSON.stringify({ at: new Date(now).toISOString(), acca: acca?.legs.map((t) => t.id) ?? [] }), updated_at: new Date().toISOString() }).catch(() => {});
         done.push("pro tips");
         if (sent !== proChats[0]) alertAdmins("AI Tips Pro: TELEGRAM_PRO_CHAT is wrong", `Telegram refused ${proChats[0]} (TELEGRAM_PRO_CHAT in Vercel), so today's Pro tips went to the channel connected with /pro instead. Remove or fix TELEGRAM_PRO_CHAT in Vercel.`);
       } else {
@@ -64,6 +81,35 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
       }
     }
   }
+  // Pro results: yesterday's tips (free and Pro) once all are graded, or by 09:00 the next morning, with the accumulator.
+  const yday = tipsDay(now - 86_400_000);
+  if (proChats.length) {
+    const ptips = (await tipsFor(yday, true)).filter((t) => t.result !== "void");
+    const pgraded = ptips.filter((t) => t.result !== "pending");
+    const key = `tgProRes${yday.replace(/-/g, "")}`;
+    if (pgraded.length && (pgraded.length === ptips.length || lagosHour(now) >= 9) && (await claim(key))) {
+      const marker = await get<{ value: string }>("settings", `tgPro${yday.replace(/-/g, "")}`).catch(() => null);
+      let accaIds: string[] = [];
+      try { accaIds = (JSON.parse(marker?.value ?? "{}") as { acca?: string[] }).acca ?? []; } catch { /* old marker: just a date */ }
+      const acca = accaIds.map((id) => ptips.find((t) => t.id === id)).filter((t): t is (typeof ptips)[number] => Boolean(t));
+      const won = pgraded.filter((t) => t.result === "won");
+      const record = await tipsRecord(30, now).catch(() => ({ won: 0, lost: 0, rate: null }));
+      const accaWon = acca.length > 0 && acca.every((t) => t.result === "won");
+      const caption = [
+        `📊 <b>Yesterday's Pro results: ${won.length} of ${pgraded.length} won</b>`,
+        ...won.slice(0, 8).map((t) => `✅ ${esc(t.match)} ${t.score ?? ""}: ${esc(t.label)}${t.odds ? ` @ ${formatOdds(t.odds)}` : ""}${t.pro ? " 💎" : ""}`),
+        ...(won.length > 8 ? [`…and ${won.length - 8} more winners`] : []),
+        ...(acca.length ? ["", accaWon ? "🎯 <b>The Pro accumulator WON!</b> 🎉" : `🎯 Pro accumulator: ${acca.filter((t) => t.result === "won").length} of ${acca.length} legs won`] : []),
+        "", record.rate !== null ? `Last 30 days: ${record.won} won, ${record.lost} lost (${record.rate}%).` : "", `Today's tips come at 08:00 · ${link}#pro`,
+      ].filter((l, i, a) => l || a[i - 1]).join("\n");
+      const card = await resultsCard(yday, ptips, { pro: true, acca, record }).catch((e) => (console.error("[pro results card]", e instanceof Error ? e.message : e), null));
+      let sent = false;
+      for (const id of proChats) if ((card && (await sendTelegramPhotoFile(id, card, fitCaption(caption, `Today's tips come at 08:00 · ${link}#pro`)))) || (await sendTelegram(id, caption))) { sent = true; break; }
+      if (sent) done.push("pro results");
+      else await remove("settings", key).catch(() => {});
+    }
+  }
+
   if (!chat) return done;
 
   // Morning tips.
@@ -91,7 +137,6 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
   }
 
   // Yesterday's results (once every tip is graded, or by 09:00 the next morning).
-  const yday = tipsDay(now - 86_400_000);
   const ytips = (await tipsFor(yday)).filter((t) => t.result !== "void");
   const graded = ytips.filter((t) => t.result !== "pending");
   if (graded.length && (graded.length === ytips.length || lagosHour(now) >= 9) && (await claim(`tgRes${yday.replace(/-/g, "")}`))) {
@@ -102,7 +147,8 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
       ...graded.map((t) => `${t.result === "won" ? "✅" : "❌"} ${esc(t.match)} ${t.score ?? ""}: ${esc(t.label)}`), "",
       rec.rate !== null ? `Last 30 days: ${rec.won} won, ${rec.lost} lost (${rec.rate}%).` : "", `Today's tips: ${link}`,
     ].filter(Boolean).join("\n");
-    if (await sendTelegram(chat, text)) done.push("results");
+    const card = await resultsCard(yday, ytips, { pro: false, record: rec }).catch(() => null);
+    if ((card && (await sendTelegramPhotoFile(chat, card, fitCaption(text, `Today's tips: ${link}`)))) || (await sendTelegram(chat, text))) done.push("results");
   }
   return done;
 }

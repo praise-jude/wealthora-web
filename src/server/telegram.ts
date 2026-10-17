@@ -62,6 +62,22 @@ export async function sendTelegramPhoto(chatId: string | number, photoUrl: strin
   }
 }
 
+/** Post a picture made on the server (PNG bytes, never a public address), e.g. the private Pro tips card. */
+export async function sendTelegramPhotoFile(chatId: string | number, png: Uint8Array<ArrayBuffer>, caption: string): Promise<boolean> {
+  if (!telegramConfigured()) return false;
+  try {
+    const form = new FormData();
+    form.append("chat_id", String(chatId));
+    form.append("caption", caption.slice(0, 1000));
+    form.append("parse_mode", "HTML");
+    form.append("photo", new Blob([png], { type: "image/png" }), "tips.png");
+    const res = await fetch(api("sendPhoto"), { method: "POST", body: form, signal: AbortSignal.timeout(30_000) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 /** Can the bot post in this channel? (For the admin check of TELEGRAM_TIPS_CHAT.) */
 export async function telegramChannelCheck(chat: string): Promise<{ found: boolean; title: string | null; canPost: boolean; error: string | null }> {
   if (!telegramConfigured()) return { found: false, title: null, canPost: false, error: "TELEGRAM_BOT_TOKEN is not set." };
