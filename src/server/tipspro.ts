@@ -8,7 +8,7 @@
  *
  * Plain TypeScript with explicit .ts imports so it also runs from Node scripts and tests.
  */
-import { get, newId, nowIso, op, tableName, transact, withLock } from "./appwrite.ts";
+import { create, get, newId, nowIso, op, tableName, transact, update, withLock } from "./appwrite.ts";
 import { realBalance } from "./betting.ts";
 import { sql } from "./sql.ts";
 
@@ -16,7 +16,7 @@ const DAY = 86_400_000;
 const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US")}`;
 export const PRO_PLANS = { week: { days: 7, name: "7 days" }, month: { days: 30, name: "30 days" } } as const;
 export type ProPlan = keyof typeof PRO_PLANS;
-type ProRow = { until: string; plan: string; updated_at: string };
+type ProRow = { until: string; plan: string; updated_at: string; auto_renew?: boolean | null };
 
 /** When the member's Pro ends (ISO), or null when they don't have it now. */
 export async function proUntil(userId: string, now = Date.now()): Promise<string | null> {
@@ -25,7 +25,7 @@ export async function proUntil(userId: string, now = Date.now()): Promise<string
 }
 
 /** Buy Pro. `prices` in kobo (0 = not sold). */
-export async function buyPro(userId: string, plan: string, prices: Record<ProPlan, number>, now = Date.now()): Promise<{ ok: true; message: string; until: string } | { ok: false; error: string }> {
+export async function buyPro(userId: string, plan: string, prices: Record<ProPlan, number>, now = Date.now(), renewalOf?: string): Promise<{ ok: true; message: string; until: string } | { ok: false; error: string }> {
   if (plan !== "week" && plan !== "month") return { ok: false, error: "Pick a plan." };
   const price = prices[plan];
   if (!(price > 0)) return { ok: false, error: "That plan isn't on sale right now." };
@@ -36,15 +36,61 @@ export async function buyPro(userId: string, plan: string, prices: Record<ProPla
     const row = await get<ProRow>("tips_pro", userId);
     const from = row && Date.parse(row.until) > now ? Date.parse(row.until) : now;
     const until = new Date(from + p.days * DAY).toISOString();
-    const id = newId();
+    // A renewal has a fixed id per Pro period, so two housekeeping runs can never charge the same renewal twice.
+    if (renewalOf && (!row || Date.parse(row.until) !== Date.parse(renewalOf))) return { ok: false as const, error: "Already renewed." };
+    const period = renewalOf ? renewalOf.slice(0, 10).replace(/-/g, "") : "";
+    const id = renewalOf ? `ar${userId}${period}` : newId();
+    const ref = renewalOf ? `PRO-R-${userId.slice(0, 12).toUpperCase()}-${period}` : `PRO-${id.slice(0, 8).toUpperCase()}`;
     const at = nowIso();
     await transact([
-      op.create("ledger_entries", `tpr${id}`, { user_id: userId, wallet: "funding", amount: -price, kind: "tips_pro", status: "completed", ref: `PRO-${id.slice(0, 8).toUpperCase()}`, description: `AI Tips Pro · ${p.name}`, provider: "wealthora", created_at: at }),
+      op.create("ledger_entries", `tpr${id}`, { user_id: userId, wallet: "funding", amount: -price, kind: "tips_pro", status: "completed", ref, description: `AI Tips Pro · ${p.name}${renewalOf ? " (auto-renewal)" : ""}`, provider: "wealthora", created_at: at }),
       row ? op.update("tips_pro", userId, { until, plan, updated_at: at }) : op.create("tips_pro", userId, { until, plan, updated_at: at }),
     ]);
     const end = new Date(until).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", day: "numeric", month: "long" });
     return { ok: true as const, message: `You're Pro until ${end}. Your extra tips are on the AI Tips page.`, until };
   });
+}
+
+/** Turn automatic renewal on or off (only for a member who has, or has had, Pro). */
+export async function setAutoRenew(userId: string, on: boolean): Promise<boolean> {
+  if (!(await get<ProRow>("tips_pro", userId))) return false;
+  await update("tips_pro", userId, { auto_renew: on, updated_at: nowIso() });
+  return true;
+}
+
+/** Whether the member has auto-renew switched on, and the plan a renewal would buy. */
+export async function renewalInfo(userId: string): Promise<{ on: boolean; plan: ProPlan }> {
+  const r = await get<ProRow>("tips_pro", userId);
+  return { on: Boolean(r?.auto_renew), plan: r?.plan === "week" ? "week" : "month" };
+}
+
+/**
+ * Auto-renewal, run by the housekeeping: members who switched it on are charged for the same plan again from their Funding wallet
+ * in the 12 hours before their Pro ends (or up to a day after, if runs were missed), and the new days follow on. Each renewal has
+ * a fixed ledger id per Pro period, so it can never be charged twice. If the wallet is short the member is told once and Pro
+ * simply ends; nobody is charged more than a day after the end. Returns how many were renewed.
+ */
+export async function renewDuePro(prices: Record<ProPlan, number>, now = Date.now()): Promise<number> {
+  const due = await sql<{ id: string; until: string; plan: string }>(
+    `SELECT id, until, plan FROM ${tableName("tips_pro")} WHERE auto_renew IS TRUE AND until > $1 AND until < $2 ORDER BY until LIMIT 200`,
+    [new Date(now - DAY).toISOString(), new Date(now + 12 * 3_600_000).toISOString()],
+  );
+  let renewed = 0;
+  for (const r of due.rows) {
+    const until = new Date(r.until).toISOString();
+    const plan: ProPlan = r.plan === "week" ? "week" : "month";
+    const res = await buyPro(r.id, plan, prices, now, until).catch(() => null);
+    const period = until.slice(0, 10).replace(/-/g, "");
+    if (res?.ok) {
+      renewed++;
+      const end = new Date(res.until).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", day: "numeric", month: "long" });
+      await create("notifications", `prr${r.id}${period}`, { user_id: r.id, title: "AI Tips Pro renewed", body: `Your Pro was renewed for ${PRO_PLANS[plan].name} (${naira(prices[plan])}) and now runs until ${end}. You can switch auto-renew off on the AI Tips Pro page.`, read_at: null, created_at: nowIso() }).catch(() => {});
+    } else if (res && !res.ok && res.error !== "Already renewed.") {
+      // One notice per period (fixed id), however many runs try.
+      await create("notifications", `prf${r.id}${period}`, { user_id: r.id, title: "AI Tips Pro couldn't renew", body: `${res.error} Your Pro ends when the current period runs out unless you renew.`, read_at: null, created_at: nowIso() }).catch(() => {});
+    }
+  }
+  return renewed;
 }
 
 /** For Admin: Pro members now, and Pro income over 30 days and all time (kobo). */

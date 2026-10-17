@@ -147,10 +147,10 @@ function CardHeader({ logo, badge, color }: { logo: string; badge: string; color
  * The private AI Tips Pro card for the Pro Telegram channel: every tip of the day (Pro ones in gold), kick-off, pick, chance and
  * odds, then the Pro accumulator. Rendered on the server and uploaded as bytes, so the picks never sit at a public address.
  */
-export async function proTipsCard(day: string, tips: Tip[], acca: CardAcca, record: Record30): Promise<Uint8Array<ArrayBuffer>> {
+export async function proTipsCard(day: string, tips: Tip[], acca: CardAcca, record: Record30, sponsor?: string | null): Promise<Uint8Array<ArrayBuffer>> {
   const logo = await logoData();
   const shown = tips.slice(0, 20);
-  const height = 420 + shown.length * 112 + (acca ? 150 + acca.legs.length * 40 : 0) + 60;
+  const height = 420 + shown.length * 112 + (acca ? 150 + acca.legs.length * 40 : 0) + 60 + (sponsor ? 40 : 0);
   const img = new ImageResponse(
     (
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: proBg, color: "#fff", fontFamily: "sans-serif", padding: 56, gap: 22 }}>
@@ -196,6 +196,7 @@ export async function proTipsCard(day: string, tips: Tip[], acca: CardAcca, reco
           </div>
         )}
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, marginTop: "auto" }}>
+          {sponsor && <div style={{ display: "flex", fontSize: 26, fontWeight: 800, color: PRO_GOLD }}>{`Sponsored by ${cut(sponsor, 40)}`}</div>}
           <div style={{ display: "flex", fontSize: 24, color: "#d1d5db" }}>Private to Pro members · please don&apos;t share</div>
           <div style={{ display: "flex", fontSize: 22, color: "#9ca3af" }}>18+ · Predictions, not guarantees · Bet responsibly</div>
         </div>
@@ -210,7 +211,7 @@ export async function proTipsCard(day: string, tips: Tip[], acca: CardAcca, reco
  * A day's results as a card: winners first (green, with the odds they won at), then losses (red), the score of each match, the
  * day's tally and, for the Pro channel, how the Pro accumulator did. `pro` = the gold Pro look; the free channel gets orange.
  */
-export async function resultsCard(day: string, tips: Tip[], opts: { pro: boolean; acca?: Tip[] | null; record: Record30 }): Promise<Uint8Array<ArrayBuffer>> {
+export async function resultsCard(day: string, tips: Tip[], opts: { pro: boolean; acca?: Tip[] | null; record: Record30; sponsor?: string | null }): Promise<Uint8Array<ArrayBuffer>> {
   const logo = await logoData();
   const accent = opts.pro ? PRO_GOLD : ORANGE;
   const graded = tips
@@ -222,7 +223,7 @@ export async function resultsCard(day: string, tips: Tip[], opts: { pro: boolean
   const accaWon = acca ? acca.every((t) => t.result === "won") : false;
   const accaLost = acca ? acca.some((t) => t.result === "lost") : false;
   const accaOdds = acca && acca.every((t) => t.odds) ? acca.reduce((p, t) => p * (t.odds! / 100), 1) : null;
-  const height = 460 + graded.length * 96 + (acca ? 110 + acca.length * 40 : 0) + 50;
+  const height = 460 + graded.length * 96 + (acca ? 110 + acca.length * 40 : 0) + 50 + (opts.sponsor ? 40 : 0);
   const img = new ImageResponse(
     (
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: opts.pro ? proBg : "linear-gradient(170deg,#0b0f19 0%,#111827 55%,#3b1d02 100%)", color: "#fff", fontFamily: "sans-serif", padding: 56, gap: 22 }}>
@@ -267,7 +268,10 @@ export async function resultsCard(day: string, tips: Tip[], opts: { pro: boolean
             ))}
           </div>
         )}
-        <div style={{ display: "flex", justifyContent: "center", fontSize: 22, color: "#9ca3af", marginTop: "auto" }}>18+ · Predictions, not guarantees · Bet responsibly</div>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, marginTop: "auto" }}>
+          {opts.sponsor && <div style={{ display: "flex", fontSize: 26, fontWeight: 800, color: accent }}>{`Sponsored by ${cut(opts.sponsor, 40)}`}</div>}
+          <div style={{ display: "flex", fontSize: 22, color: "#9ca3af" }}>18+ · Predictions, not guarantees · Bet responsibly</div>
+        </div>
       </div>
     ),
     { width: 1080, height },

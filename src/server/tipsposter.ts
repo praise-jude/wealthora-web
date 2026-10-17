@@ -10,6 +10,7 @@ import { aiOff, gameOff } from "./gamecontrols";
 import { site } from "@/lib/site";
 import { alertAdmins, sendTelegram, sendTelegramPhoto, sendTelegramPhotoFile, telegramChannelCheck, telegramConfigured } from "./telegram";
 import { proTipsCard, resultsCard } from "./tipimage";
+import { listSponsors } from "./sponsors";
 
 /**
  * Posts AI Tips to a Telegram channel by itself, so the channel grows without anyone posting:
@@ -42,6 +43,9 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
   if ((!chat && !proChats.length) || !telegramConfigured() || (await aiOff("tips")) || (await gameOff("telegram"))) return [];
   const done: string[] = [];
   const link = `${site.url}/tips`;
+  // The headline sponsor (Admin → Content → Sponsors), named on every card and caption it pays for.
+  const sponsor = (await listSponsors().catch(() => [])).find((x) => x.tier === "headline") ?? null;
+  const sponsorLine = sponsor ? `🤝 Sponsored by ${sponsor.url ? `<a href="${esc(sponsor.url)}">${esc(sponsor.name)}</a>` : `<b>${esc(sponsor.name)}</b>`}` : "";
   const day = tipsDay(now);
 
   // Pro channel: all of today's tips and the Pro accumulator.
@@ -61,10 +65,10 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
         `💎 <b>AI Tips Pro · ${esc(date)}</b>`,
         `${all.length} tips today, ${all.filter((t) => t.pro).length} of them Pro-only (in gold).`,
         ...(acca ? [`🎯 Pro accumulator: ${acca.legs.map((t) => esc(t.label)).join(" + ")}${acca.odds ? ` (odds about ${formatOdds(acca.odds)})` : ""}`] : []),
-        "", `Reasons and results: ${link}#pro`, "18+ · predictions, not guarantees. Please don't share this channel.",
+        "", `Reasons and results: ${link}#pro`, ...(sponsorLine ? [sponsorLine] : []), "18+ · predictions, not guarantees. Please don't share this channel.",
       ].join("\n");
       const record = await tipsRecord(30, now).catch(() => ({ won: 0, lost: 0, rate: null }));
-      const card = await proTipsCard(day, all, acca, record).catch((e) => (console.error("[pro card]", e instanceof Error ? e.message : e), null));
+      const card = await proTipsCard(day, all, acca, record, sponsor?.name).catch((e) => (console.error("[pro card]", e instanceof Error ? e.message : e), null));
       let sent: string | null = null;
       for (const id of proChats) {
         // The designed card first; the plain list if the picture can't be made or sent.
@@ -100,9 +104,9 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
         ...won.slice(0, 8).map((t) => `✅ ${esc(t.match)} ${t.score ?? ""}: ${esc(t.label)}${t.odds ? ` @ ${formatOdds(t.odds)}` : ""}${t.pro ? " 💎" : ""}`),
         ...(won.length > 8 ? [`…and ${won.length - 8} more winners`] : []),
         ...(acca.length ? ["", accaWon ? "🎯 <b>The Pro accumulator WON!</b> 🎉" : `🎯 Pro accumulator: ${acca.filter((t) => t.result === "won").length} of ${acca.length} legs won`] : []),
-        "", record.rate !== null ? `Last 30 days: ${record.won} won, ${record.lost} lost (${record.rate}%).` : "", `Today's tips come at 08:00 · ${link}#pro`,
+        "", record.rate !== null ? `Last 30 days: ${record.won} won, ${record.lost} lost (${record.rate}%).` : "", `Today's tips come at 08:00 · ${link}#pro`, sponsorLine,
       ].filter((l, i, a) => l || a[i - 1]).join("\n");
-      const card = await resultsCard(yday, ptips, { pro: true, acca, record }).catch((e) => (console.error("[pro results card]", e instanceof Error ? e.message : e), null));
+      const card = await resultsCard(yday, ptips, { pro: true, acca, record, sponsor: sponsor?.name }).catch((e) => (console.error("[pro results card]", e instanceof Error ? e.message : e), null));
       let sent = false;
       for (const id of proChats) if ((card && (await sendTelegramPhotoFile(id, card, fitCaption(caption, `Today's tips come at 08:00 · ${link}#pro`)))) || (await sendTelegram(id, caption))) { sent = true; break; }
       if (sent) done.push("pro results");
@@ -125,7 +129,7 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
       const caption = [
         `⚽ <b>Wealthora AI Tips · ${esc(date)}</b>`, "",
         ...tips.slice(0, 8).map((t) => `• ${esc(t.match)}: <b>${esc(t.label)}</b> (${Math.round(t.chance / 10)}%)${fx.get(t.fixtureId)?.stream_url ? " 📺" : ""}`),
-        "", ...(anyVideo ? ["📺 = watch the match live on our site", ""] : []), `All tips, reasons and our record: ${link}`, "18+ · predictions, not guarantees",
+        "", ...(anyVideo ? ["📺 = watch the match live on our site", ""] : []), `All tips, reasons and our record: ${link}`, ...(sponsorLine ? [sponsorLine] : []), "18+ · predictions, not guarantees",
       ].join("\n");
       if (await sendTelegramPhoto(chat, `${site.url}/tips/image?d=${day}`, caption)) done.push("tips");
       else {
@@ -145,9 +149,9 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
     const text = [
       `📊 <b>Yesterday's AI Tips: ${won} of ${graded.length} won</b>`, "",
       ...graded.map((t) => `${t.result === "won" ? "✅" : "❌"} ${esc(t.match)} ${t.score ?? ""}: ${esc(t.label)}`), "",
-      rec.rate !== null ? `Last 30 days: ${rec.won} won, ${rec.lost} lost (${rec.rate}%).` : "", `Today's tips: ${link}`,
+      rec.rate !== null ? `Last 30 days: ${rec.won} won, ${rec.lost} lost (${rec.rate}%).` : "", `Today's tips: ${link}`, sponsorLine,
     ].filter(Boolean).join("\n");
-    const card = await resultsCard(yday, ytips, { pro: false, record: rec }).catch(() => null);
+    const card = await resultsCard(yday, ytips, { pro: false, record: rec, sponsor: sponsor?.name }).catch(() => null);
     if ((card && (await sendTelegramPhotoFile(chat, card, fitCaption(text, `Today's tips: ${link}`)))) || (await sendTelegram(chat, text))) done.push("results");
   }
   return done;

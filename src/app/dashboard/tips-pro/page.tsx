@@ -9,7 +9,8 @@ import { PRO_TIPS_PER_DAY, tipsRecord } from "@/server/aitips";
 import { realBalance } from "@/server/betting";
 import { aiOff, gameOff } from "@/server/gamecontrols";
 import { getSettings } from "@/server/settings";
-import { proUntil } from "@/server/tipspro";
+import { proUntil, renewalInfo } from "@/server/tipspro";
+import { AutoRenewToggle } from "@/components/dashboard/AutoRenewToggle";
 
 export const metadata: Metadata = { title: "AI Tips Pro" };
 export const dynamic = "force-dynamic";
@@ -18,6 +19,8 @@ export default async function TipsProPage() {
   const user = await requireUser();
   if (await aiOff("tips")) redirect("/dashboard");
   const [until, cfg, balance, record, salesOff] = await Promise.all([proUntil(user.id), getSettings(), realBalance(user.id), tipsRecord(30), gameOff("tips-pro")]);
+  const { on: renew, plan } = await renewalInfo(user.id);
+  const renewPrice = plan === "week" ? cfg.proWeekPrice : cfg.proMonthPrice;
   const perks = [
     `${PRO_TIPS_PER_DAY} extra AI tips every day, on top of the free ones`,
     "The Pro accumulator: the day's 4 likeliest picks in one slip, with its chance",
@@ -51,6 +54,7 @@ export default async function TipsProPage() {
               </a>
             )}
           </div>
+          {!salesOff && renewPrice > 0 && <AutoRenewToggle on={renew} price={`₦${renewPrice.toLocaleString("en-US")} for ${plan === "week" ? "7" : "30"} days`} />}
           {cfg.proTelegramLink && <span className="text-xs text-muted">Please don&apos;t share the channel link: it&apos;s for Pro members only.</span>}
         </Card>
       )}

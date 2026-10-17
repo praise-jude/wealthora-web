@@ -5,7 +5,7 @@ import { audit } from "@/server/audit";
 import { clientIp, requireUser } from "@/server/auth";
 import { aiOff, gameOff } from "@/server/gamecontrols";
 import { getSettings } from "@/server/settings";
-import { buyPro } from "@/server/tipspro";
+import { buyPro, setAutoRenew } from "@/server/tipspro";
 
 export async function buyProAction(plan: string): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
   const user = await requireUser();
@@ -17,4 +17,13 @@ export async function buyProAction(plan: string): Promise<{ ok: true; message: s
   revalidatePath("/dashboard/tips-pro");
   revalidatePath("/tips");
   return { ok: true, message: r.message };
+}
+
+/** Switch AI Tips Pro auto-renewal on or off for the signed-in member. */
+export async function setAutoRenewAction(on: boolean): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
+  const user = await requireUser();
+  if (!(await setAutoRenew(user.id, Boolean(on)))) return { ok: false, error: "Get Pro first; then you can switch auto-renew on." };
+  await audit({ actor: user, action: `turned AI Tips Pro auto-renew ${on ? "on" : "off"}`, ip: await clientIp() }).catch(() => {});
+  revalidatePath("/dashboard/tips-pro");
+  return { ok: true, message: on ? "Auto-renew is on. We'll renew from your Funding wallet just before your Pro ends." : "Auto-renew is off. Your Pro ends at the end of the current period." };
 }

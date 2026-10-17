@@ -33,6 +33,8 @@ import { addPlayerMarkets, settlePlayerMarkets } from "./playerstats";
 import { auditOp } from "./audit";
 import { get, nowIso, op, transact } from "./appwrite";
 import { payWeeklyCashback } from "./vip";
+import { renewDuePro } from "./tipspro";
+import { aiOff, gameOff } from "./gamecontrols";
 import { weekKey, weekStart } from "../lib/vip";
 
 /**
@@ -101,6 +103,8 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
   await step("aiTipsGraded", () => gradeTips());
   await step("aiTipsTelegram", async () => (await postTipsToTelegram()).length);
   await step("aiTipsDigest", () => sendTipsDigest());
+  // AI Tips Pro auto-renewals (only members who switched it on; never twice per period).
+  await step("proRenewals", async () => ((await aiOff("tips")) || (await gameOff("tips-pro")) ? 0 : renewDuePro({ week: cfg.proWeekPrice * 100, month: cfg.proMonthPrice * 100 })));
   await step("airtimeRewards", () => sweepAirtime(cfg));
   await step("battleGraded", () => gradeBattle());
   await step("battlePrize", () => payBattlePrize(cfg.battlePrize));

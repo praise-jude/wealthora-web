@@ -386,7 +386,7 @@ export const tables: Record<string, TableDef> = {
     indexes: [k("day"), k("result"), k("starts_at")],
   },
   // AI Tips Pro subscriptions (see tipspro.ts). Row id = user id. until = when Pro ends; plan = the last plan bought (week | month).
-  tips_pro: { columns: [d("until", true), s("plan", 10, true), d("updated_at", true)], indexes: [k("until")] },
+  tips_pro: { columns: [d("until", true), s("plan", 10, true), d("updated_at", true), b("auto_renew")], indexes: [k("until")] },
   // Adverts booked by businesses (see ads.ts). slot: home | matches | tips. status: pending (paid, waiting for an admin), live (approved;
   // shown until ends_at), rejected (refunded), ended (taken down early; unused days refunded). price = kobo paid.
   ads: {
