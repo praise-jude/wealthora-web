@@ -1,3 +1,4 @@
+import { site } from "@/lib/site";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import {
@@ -104,8 +105,19 @@ export default async function LandingPage() {
   const leadMarket = mainMarket(lead?.sport);
   const leadOutcomes = outcomesOf(leadMarket, lead?.sport);
 
+  // Who we are, for Google's knowledge panel and AI assistants: the organisation, its contacts and profiles, and the site's search.
+  const jsonLd = [
+    {
+      "@context": "https://schema.org", "@type": "Organization", name: site.name, url: site.url, logo: `${site.url}/images/icon-512.png`,
+      email: site.supportEmail, telephone: `+${site.supportWhatsapp}`, sameAs: [site.telegramChannel, site.xUrl],
+      contactPoint: { "@type": "ContactPoint", contactType: "customer support", email: site.supportEmail, telephone: `+${site.supportWhatsapp}`, areaServed: "NG", availableLanguage: ["English"] },
+    },
+    { "@context": "https://schema.org", "@type": "WebSite", name: site.name, url: site.url, description: site.description, inLanguage: "en-NG" },
+  ];
+
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       {/* Hero */}
       <section className="relative isolate overflow-hidden bg-black px-[clamp(20px,4vw,80px)] py-[clamp(48px,8vw,110px)] text-white">
         {cfg.heroImage ? (
