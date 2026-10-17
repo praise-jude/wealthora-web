@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { FaGem, FaLock, FaNewspaper } from "react-icons/fa6";
-import { AutoRefresh } from "@/components/football/AutoRefresh";
+import { AutoRefresh } from "@/components/AutoRefresh";
 import { Crest } from "@/components/football/Crest";
 import { ProLock } from "@/components/football/ProLock";
 import { ttl } from "@/server/appwrite";
@@ -99,7 +99,7 @@ export default async function FootballPage({ searchParams }: PageProps<"/dashboa
 
   return (
     <>
-      {key === "today" && <AutoRefresh seconds={60} />}
+      {key === "today" && <AutoRefresh every={60_000} />}
       <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
         <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-1">

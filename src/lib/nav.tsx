@@ -34,7 +34,7 @@ import {
   FaUserPlus,
   FaUserShield,
   FaUsers,
-  FaWallet, FaPeopleGroup, FaPiggyBank, FaRobot, FaFire, FaStar, FaHandshakeAngle, FaCoins, FaMobileScreen, FaShirt, FaWandMagicSparkles, FaRankingStar, FaCode, FaBullhorn, FaGem, FaRectangleAd, FaStore, FaShop, FaTicketSimple, FaBagShopping } from "react-icons/fa6";
+  FaWallet, FaWifi, FaPeopleGroup, FaPiggyBank, FaRobot, FaFire, FaStar, FaHandshakeAngle, FaCoins, FaMobileScreen, FaShirt, FaWandMagicSparkles, FaRankingStar, FaCode, FaBullhorn, FaGem, FaRectangleAd, FaStore, FaShop, FaTicketSimple, FaBagShopping } from "react-icons/fa6";
 
 /** Navigation shared by sidebars, bottom nav, drawers and catch-all section pages. */
 
@@ -100,6 +100,7 @@ export const userDrawerNav = userNav.filter((i) => !bottomSlugs.has(i.slug));
 
 export const adminNav: NavItem[] = [
   { slug: "", label: "Overview", icon: <FaGauge /> },
+  { slug: "online", label: "Online now", icon: <FaWifi /> },
   { slug: "users", label: "Users", icon: <FaUsers /> },
   { slug: "kyc", label: "KYC", icon: <FaIdCard />, badge: 37 },
   { slug: "sportsbook", label: "Sportsbook", icon: <FaFutbol /> },

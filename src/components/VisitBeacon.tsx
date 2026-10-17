@@ -47,7 +47,20 @@ export function VisitBeacon() {
       void ping({ install: "prompt", visitor: id });
     };
     window.addEventListener("appinstalled", onInstalled);
-    return () => window.removeEventListener("appinstalled", onInstalled);
+    // "Still here" heartbeat for Admin → Online now: about once a minute, only while the page is on screen (the Admin Centre
+    // itself doesn't count). Website or app comes from how the page was opened.
+    const beat = () => {
+      if (!id || document.visibilityState !== "visible" || location.pathname.startsWith("/admin")) return;
+      fetch("/api/presence", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ visitor: id, app, path: location.pathname }), keepalive: true }).catch(() => {});
+    };
+    beat();
+    const timer = window.setInterval(beat, 60_000);
+    document.addEventListener("visibilitychange", beat);
+    return () => {
+      window.removeEventListener("appinstalled", onInstalled);
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", beat);
+    };
   }, []);
   return null;
 }

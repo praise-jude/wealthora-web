@@ -97,3 +97,43 @@ export async function trafficReport(now = Date.now()): Promise<Traffic> {
     topPages: pages.rows, topReferrers: refs.rows, topPlaces: places.rows, devices: devs.rows,
   };
 }
+
+// ---------- Who is online now ----------
+/** Someone counts as online while their last heartbeat is this recent (pages send one about every minute while on screen). */
+export const ONLINE_MS = 3 * 60_000;
+
+export type PresenceIn = { visitor: unknown; userId: string | null; app: boolean; ua: string; path: string; country: string; city: string };
+
+/**
+ * One heartbeat: insert or refresh this browser's / app's row (one cheap write). Bots and bad ids are ignored. Now and then rows
+ * older than a day are cleared, so the table stays small.
+ */
+export async function recordPresence(p: PresenceIn, now = Date.now()): Promise<void> {
+  const visitor = cleanId(p.visitor);
+  if (!visitor || isBot(p.ua)) return;
+  const t = tableName("presence");
+  const at = new Date(now).toISOString();
+  await sql(
+    `INSERT INTO ${t} (id, visitor, user_id, app, device, path, country, city, last_seen) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     ON CONFLICT (id) DO UPDATE SET user_id = EXCLUDED.user_id, app = EXCLUDED.app, device = EXCLUDED.device, path = EXCLUDED.path,
+       country = EXCLUDED.country, city = EXCLUDED.city, last_seen = EXCLUDED.last_seen`,
+    [`pr${visitor}`.slice(0, 80), visitor, p.userId, p.app, device(p.ua), p.path.slice(0, 120) || "/", p.country.slice(0, 4) || null, p.city.slice(0, 60) || null, at],
+  );
+  if (Math.random() < 0.02) await sql(`DELETE FROM ${t} WHERE last_seen::timestamptz < $1`, [new Date(now - 86_400_000).toISOString()]).catch(() => {});
+}
+
+export type OnlineRow = { visitor: string; userId: string | null; name: string | null; email: string | null; app: boolean; device: string; path: string; country: string | null; city: string | null; lastSeen: string };
+
+/** Everyone seen in the last ONLINE_MS, newest first: members (with their name) and guests, on the website or the app. `at` = the time it was read. */
+export async function onlineNow(now = Date.now()): Promise<{ at: number; rows: OnlineRow[] }> {
+  const r = await sql<{ visitor: string; user_id: string | null; name: string | null; email: string | null; app: boolean | null; device: string; path: string | null; country: string | null; city: string | null; last_seen: string | Date }>(
+    `SELECT p.visitor, p.user_id, u.name, u.email, p.app, p.device, p.path, p.country, p.city, p.last_seen
+       FROM ${tableName("presence")} p LEFT JOIN ${tableName("users")} u ON u.id = p.user_id
+      WHERE p.last_seen::timestamptz >= $1 ORDER BY p.last_seen DESC LIMIT 500`,
+    [new Date(now - ONLINE_MS).toISOString()],
+  );
+  return { at: now, rows: r.rows.map((x) => ({
+    visitor: x.visitor, userId: x.user_id, name: x.name, email: x.email, app: Boolean(x.app), device: x.device, path: x.path ?? "/",
+    country: x.country, city: x.city, lastSeen: new Date(x.last_seen).toISOString(),
+  })) };
+}

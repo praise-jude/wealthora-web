@@ -55,6 +55,7 @@ export const isAdminRole = (role: Role) => can(role, "admin.access");
 export const sectionPermission: Record<string, Permission> = {
   "": "admin.access",
   users: "users.read",
+  online: "users.read",
   kyc: "kyc.review",
   sportsbook: "sportsbook.manage",
   risk: "sportsbook.manage",

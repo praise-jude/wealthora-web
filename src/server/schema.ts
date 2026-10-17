@@ -420,6 +420,8 @@ export const tables: Record<string, TableDef> = {
     indexes: [k("visitor"), k("created_at")],
   },
   // App installs: one row per device (row id = ai + visitor id). how: prompt (browser install event) or opened (first open as an app).
+  // Who is online right now (traffic.ts): one row per browser/app, refreshed by a heartbeat about once a minute. id = pr + visitor.
+  presence: { columns: [s("visitor", 40, true), s("user_id", 40), b("app"), s("device", 10, true), s("path", 120), s("country", 4), s("city", 60), d("last_seen", true)], indexes: [k("last_seen"), k("user_id")] },
   app_installs: { columns: [s("visitor", 40, true), s("platform", 10, true), s("how", 10, true), s("user_id", 40), d("created_at", true)], indexes: [k("created_at")] },
   // Questions to the AI on public match pages (see matchai.ts). who = hashed IP (for the hourly limit), never the IP itself.
   match_asks: { columns: [s("who", 40, true), s("fixture_id", 40, true), s("question", 200, true), t("answer", true), d("created_at", true)], indexes: [k("who"), k("created_at")] },
