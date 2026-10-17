@@ -1,12 +1,18 @@
+import { createHmac } from "node:crypto";
+
 /**
  * Automatic identity checks against Nigerian records through Dojah (dojah.io): NIN and BVN lookups. Switched on by
  * DOJAH_APP_ID and DOJAH_SECRET_KEY; DOJAH_BASE_URL can point at Dojah's sandbox (https://sandbox.dojah.io) or a mock.
+ * Smile ID (usesmileid.com) is the second source, used when Dojah isn't set up or can't answer. Switched on by SMILE_PARTNER_ID
+ * and SMILE_API_KEY; SMILE_BASE_URL can point at its sandbox (https://testapi.smileidentity.com/v1).
  *
- * The full ID number is sent to Dojah for the lookup only and is never stored here. A submission is approved automatically
- * only when BOTH the name and the date of birth match the record; anything else goes to a KYC admin with the reason.
+ * The full ID number is sent to the checking service for the lookup only and is never stored here. A submission is approved
+ * automatically only when BOTH the name and the date of birth match the record; anything else goes to a KYC admin with the reason.
  */
 const BASE = () => (process.env.DOJAH_BASE_URL || "https://api.dojah.io").replace(/\/$/, "");
-export const idCheckEnabled = () => Boolean(process.env.DOJAH_APP_ID && process.env.DOJAH_SECRET_KEY);
+const dojahEnabled = () => Boolean(process.env.DOJAH_APP_ID && process.env.DOJAH_SECRET_KEY);
+const smileEnabled = () => Boolean(process.env.SMILE_PARTNER_ID && process.env.SMILE_API_KEY);
+export const idCheckEnabled = () => dojahEnabled() || smileEnabled();
 export const AUTO_ID_TYPES = ["NIN", "BVN"];
 
 export type IdCheck = { result: "match" | "mismatch" | "not_found" | "unavailable"; detail: string };
@@ -39,10 +45,28 @@ export function namesMatch(accountName: string, record: Entity): boolean {
   return mine.length >= 2 && theirs.size >= 2 && mine.every((w) => theirs.has(w));
 }
 
-/** Look the ID up and compare it with the member's name and date of birth. Never throws. */
+/** Look the ID up (Dojah first, then Smile ID) and compare it with the member's name and date of birth. Never throws. */
 export async function checkIdentity(idType: string, idNumber: string, accountName: string, dob: string): Promise<IdCheck> {
   if (!idCheckEnabled() || !AUTO_ID_TYPES.includes(idType)) return { result: "unavailable", detail: "No automatic check for this ID type." };
   if (!/^\d{11}$/.test(idNumber)) return { result: "not_found", detail: `${idType} numbers have 11 digits.` };
+  const first = dojahEnabled() ? await dojahCheck(idType, idNumber, accountName, dob) : null;
+  if (first && first.result !== "unavailable") return first;
+  if (!smileEnabled()) return first ?? { result: "unavailable", detail: "No automatic check is set up." };
+  const second = await smileCheck(idType, idNumber, accountName, dob);
+  return second.result === "unavailable" && first ? { result: "unavailable", detail: `${first.detail} ${second.detail}` } : second;
+}
+
+/** Compare a record's name and date of birth with the member's. */
+function compare(idType: string, source: string, accountName: string, dob: string, e: Entity): IdCheck {
+  const nameOk = namesMatch(accountName, e);
+  const recordDob = normaliseDob(e.date_of_birth ?? e.dob ?? e.birthdate);
+  const dobOk = recordDob === dob;
+  if (nameOk && dobOk) return { result: "match", detail: `${idType} record matches the account name and date of birth (${source}).` };
+  const why = [!nameOk && "the name on the record is different", !dobOk && (recordDob ? "the date of birth is different" : "the record has no readable date of birth")].filter(Boolean).join(" and ");
+  return { result: "mismatch", detail: `${idType} found (${source}), but ${why}.` };
+}
+
+async function dojahCheck(idType: string, idNumber: string, accountName: string, dob: string): Promise<IdCheck> {
   const path = idType === "NIN" ? `/api/v1/kyc/nin?nin=${idNumber}` : `/api/v1/kyc/bvn/full?bvn=${idNumber}`;
   try {
     const res = await fetch(BASE() + path, {
@@ -54,13 +78,40 @@ export async function checkIdentity(idType: string, idNumber: string, accountNam
     const body = (await res.json()) as { entity?: Entity; error?: string };
     const e = body.entity;
     if (!e || typeof e !== "object") return { result: "not_found", detail: body.error ? `Dojah: ${String(body.error).slice(0, 120)}` : `No ${idType} record was found for that number.` };
-    const nameOk = namesMatch(accountName, e);
-    const recordDob = normaliseDob(e.date_of_birth ?? e.dob ?? e.birthdate);
-    const dobOk = recordDob === dob;
-    if (nameOk && dobOk) return { result: "match", detail: `${idType} record matches the account name and date of birth.` };
-    const why = [!nameOk && "the name on the record is different", !dobOk && (recordDob ? "the date of birth is different" : "the record has no readable date of birth")].filter(Boolean).join(" and ");
-    return { result: "mismatch", detail: `${idType} found, but ${why}.` };
+    return compare(idType, "Dojah", accountName, dob, e);
   } catch (err) {
     return { result: "unavailable", detail: `Automatic check unavailable (${err instanceof Error ? err.name : "error"}).` };
+  }
+}
+
+/**
+ * Smile ID Enhanced KYC: the record's full name and date of birth come back and are compared here with the same rules as Dojah.
+ * Signature = base64 HMAC-SHA256 of timestamp + partner id + "sid_request", keyed with the API key.
+ */
+async function smileCheck(idType: string, idNumber: string, accountName: string, dob: string): Promise<IdCheck> {
+  const base = (process.env.SMILE_BASE_URL || "https://api.smileidentity.com/v1").replace(/\/$/, "");
+  const partner = process.env.SMILE_PARTNER_ID!;
+  const timestamp = new Date().toISOString();
+  const signature = createHmac("sha256", process.env.SMILE_API_KEY!).update(timestamp + partner + "sid_request").digest("base64");
+  const [firstName = "", ...rest] = accountName.trim().split(/\s+/);
+  try {
+    const res = await fetch(`${base}/id_verification`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        source_sdk: "rest_api", source_sdk_version: "2.0.0", partner_id: partner, timestamp, signature, country: "NG",
+        id_type: idType === "NIN" ? "NIN_V2" : "BVN", id_number: idNumber, first_name: firstName, last_name: rest.join(" "), dob,
+        partner_params: { job_id: `kyc-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, user_id: "member", job_type: 5 },
+      }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!res.ok) return { result: "unavailable", detail: `Smile ID answered ${res.status}.` };
+    const b = (await res.json()) as { ResultCode?: string; ResultText?: string; FullName?: string; DOB?: string };
+    if (b.ResultCode === "1013") return { result: "not_found", detail: `No ${idType} record was found for that number (Smile ID).` };
+    if (b.ResultCode !== "1012" || !b.FullName) return { result: "unavailable", detail: `Smile ID: ${String(b.ResultText ?? "no answer").slice(0, 120)}.` };
+    const parts = b.FullName.trim().split(/\s+/);
+    return compare(idType, "Smile ID", accountName, dob, { first_name: parts[0], middle_name: parts.slice(1, -1).join(" "), last_name: parts.length > 1 ? parts.at(-1) : undefined, dob: b.DOB });
+  } catch (err) {
+    return { result: "unavailable", detail: `Smile ID unavailable (${err instanceof Error ? err.name : "error"}).` };
   }
 }
