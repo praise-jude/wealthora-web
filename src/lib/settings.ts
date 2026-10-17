@@ -59,6 +59,7 @@ export type NumberKey =
   | "liveMaxStake"
   | "liveDelaySec"
   | "proMonthPrice"
+  | "dataCost"
   | "adHomeWeek"
   | "adPageWeek"
   | "apiSmsPrice"
@@ -188,6 +189,7 @@ export const SETTING_DEFS: SettingDef[] = [
   { key: "insuranceCap", group: "Promotions", label: "Acca insurance: most paid back", help: "If exactly one pick loses, the stake comes back as a free bet, up to this amount.", unit: "₦", min: 0, max: 10_000_000 },
   { key: "proWeekPrice", group: "Business", label: "AI Tips Pro: price for 7 days", help: "Members pay this from their wallet for 7 days of Pro: 10 extra tips a day, the Pro accumulator and the private Pro Telegram channel. 0 = the weekly plan isn't sold.", unit: "₦", min: 0, max: 1_000_000 },
   { key: "proMonthPrice", group: "Business", label: "AI Tips Pro: price for 30 days", help: "The same for 30 days. 0 = the monthly plan isn't sold. With both at 0, Pro can't be bought.", unit: "₦", min: 0, max: 1_000_000 },
+  { key: "dataCost", group: "Business", label: "Paid data feeds: cost per month", help: "What the paid data subscriptions cost you each month in naira (e.g. football-data.org Deep Data, about ₦43,500). Admin → Overview compares it with this month's AI Tips Pro income. 0 = no paid feeds.", unit: "₦", min: 0, max: 100_000_000 },
   { key: "adHomeWeek", group: "Business", label: "Adverts: home page, price per week", help: "What a business pays (from its wallet) for one week of its banner on the home page. You approve every advert before it shows; rejected ones are refunded. 0 = this spot isn't sold.", unit: "₦", min: 0, max: 10_000_000 },
   { key: "adPageWeek", group: "Business", label: "Adverts: match pages or AI Tips page, price per week", help: "One week of a banner on the match pages, or on the AI Tips page. 0 = these spots aren't sold.", unit: "₦", min: 0, max: 10_000_000 },
   { key: "billsLowBalance", group: "Business", label: "Bills provider wallet: warn below", help: "Auto-repair warns (\"needs you\") when your Paybeta / VTpass wallet falls below this. Members' airtime and bills are paid from that wallet, so keep it above what they buy in a day. 0 = never warn.", unit: "₦", min: 0, max: 100_000_000 },

@@ -13,6 +13,8 @@ import { getSettings } from "@/server/settings";
 import { can } from "@/server/rbac";
 import { TrafficCard } from "@/components/admin/TrafficCard";
 import { trafficReport } from "@/server/traffic";
+import { DataCostCard } from "@/components/admin/DataCostCard";
+import { proThisMonth } from "@/server/tipspro";
 
 const queueStyle: Record<QueueKind, { icon: ReactNode; className: string }> = {
   kyc: { icon: <FaIdCard />, className: "bg-blue-tint text-blue dark:text-series-actual" },
@@ -26,7 +28,7 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
   const admin = await requireAdmin();
   const { days: daysParam } = await searchParams;
   const days = [7, 30, 90].includes(Number(daysParam)) ? Number(daysParam) : 30;
-  const [o, traffic] = await Promise.all([getAdminOverview(admin, days), trafficReport().catch(() => null)]);
+  const [o, traffic, pro, cfg] = await Promise.all([getAdminOverview(admin, days), trafficReport().catch(() => null), proThisMonth().catch(() => null), getSettings()]);
 
   return (
     <>
@@ -40,6 +42,7 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
         ))}
       </section>
       {traffic && <TrafficCard t={traffic} />}
+      {pro && <DataCostCard income={pro.income / 100} sold={pro.sold} members={pro.members} cost={cfg.dataCost} monthPrice={cfg.proMonthPrice} />}
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,420px),1fr))] gap-4">
         <Card className="p-5">

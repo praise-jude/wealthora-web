@@ -104,3 +104,21 @@ export async function proStats(now = Date.now()) {
   ]);
   return { members: m.rows[0]?.n ?? 0, income30: Number(r.rows[0]?.d30 ?? 0), incomeAll: Number(r.rows[0]?.all ?? 0) };
 }
+
+/**
+ * For Admin → Overview: this month's AI Tips Pro income (Lagos calendar month, refunds netted off, kobo), how many plans were sold,
+ * and how many members have Pro now, to set against what the paid data feeds cost.
+ */
+export async function proThisMonth(now = Date.now()) {
+  const lagos = new Date(now + 3_600_000);
+  const start = new Date(Date.UTC(lagos.getUTCFullYear(), lagos.getUTCMonth(), 1) - 3_600_000).toISOString();
+  const [m, r] = await Promise.all([
+    sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("tips_pro")} WHERE until > $1`, [new Date(now).toISOString()]),
+    sql<{ income: number; sold: number }>(
+      `SELECT COALESCE(-SUM(amount), 0)::bigint AS income, COUNT(*) FILTER (WHERE amount < 0)::int AS sold FROM ${tableName("ledger_entries")}
+        WHERE kind = 'tips_pro' AND status = 'completed' AND created_at >= $1`,
+      [start],
+    ),
+  ]);
+  return { members: Number(m.rows[0]?.n ?? 0), income: Number(r.rows[0]?.income ?? 0), sold: Number(r.rows[0]?.sold ?? 0), monthStart: start };
+}
