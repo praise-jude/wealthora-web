@@ -2,6 +2,7 @@ import "server-only";
 import { create, get, list, nowIso, Q, ttl } from "./appwrite";
 import { footballDataKey } from "./freefeed";
 import { aiAnswer } from "./assistant";
+import { matchMinute } from "@/lib/liveodds";
 
 /**
  * The public football hub (/football), like a scores app: every match of the covered competitions by day with club badges and
@@ -78,18 +79,34 @@ export const lagosToday = (now = Date.now()) => new Date(now + 3_600_000).toISOS
 /** The Lagos day `offset` days from today (-1 yesterday, 1 tomorrow). */
 export const lagosDayFromToday = (offset: number) => lagosToday(Date.now() + offset * 86_400_000);
 
-/** Every covered match on a Lagos day, kick-off order. Cached a minute for today, 30 minutes otherwise. */
-export function scoresOn(day: string, now = Date.now()): Promise<ScoreMatch[]> {
+/** The last scores that loaded for each day, shown if a later call is refused (the free plan allows 10 calls a minute). */
+const lastGood = new Map<string, { at: number; rows: ScoreMatch[] }>();
+
+/**
+ * Every covered match on a Lagos day, kick-off order. Today's are fetched at most every 30 seconds, other days every 30 minutes.
+ * If the API refuses a call, the last scores that loaded (up to 15 minutes old) are shown instead of an error. The free plan
+ * sends no match minute, so live matches get one from the kick-off time (the same clock as live betting), fresh on every call.
+ */
+export async function scoresOn(day: string, now = Date.now()): Promise<ScoreMatch[]> {
   const today = day === lagosToday(now);
-  return ttl(`scores:${day}`, today ? 60_000 : 30 * 60_000, async () => {
-    const start = Date.parse(`${day}T00:00:00+01:00`);
-    // The API's dates are UTC and dateTo is exclusive: ask for the two UTC days the Lagos day touches, then keep the Lagos day's matches.
-    const j = await call<{ matches: ApiMatch[] }>(`/v4/matches?dateFrom=${utcDay(start)}&dateTo=${utcDay(start + 86_399_000 + 86_400_000)}`);
-    return j.matches
-      .filter((m) => Date.parse(m.utcDate) >= start && Date.parse(m.utcDate) < start + 86_400_000)
-      .map(view)
-      .sort((a, b) => a.kickoff.localeCompare(b.kickoff) || a.home.name.localeCompare(b.home.name));
-  });
+  let rows: ScoreMatch[];
+  try {
+    rows = await ttl(`scores:${day}`, today ? 30_000 : 30 * 60_000, async () => {
+      const start = Date.parse(`${day}T00:00:00+01:00`);
+      // The API's dates are UTC and dateTo is exclusive: ask for the two UTC days the Lagos day touches, then keep the Lagos day's matches.
+      const j = await call<{ matches: ApiMatch[] }>(`/v4/matches?dateFrom=${utcDay(start)}&dateTo=${utcDay(start + 86_399_000 + 86_400_000)}`);
+      return j.matches
+        .filter((m) => Date.parse(m.utcDate) >= start && Date.parse(m.utcDate) < start + 86_400_000)
+        .map(view)
+        .sort((a, b) => a.kickoff.localeCompare(b.kickoff) || a.home.name.localeCompare(b.home.name));
+    });
+    lastGood.set(day, { at: now, rows });
+  } catch (e) {
+    const prev = lastGood.get(day);
+    if (!prev || now - prev.at > 15 * 60_000) throw e;
+    rows = prev.rows;
+  }
+  return rows.map((m) => (m.status === "live" && !m.minute ? { ...m, minute: matchMinute(m.kickoff, now).note } : m));
 }
 
 /** A league's table (cached 2 hours). Null for cups without one. */

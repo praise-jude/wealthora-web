@@ -99,12 +99,12 @@ export default async function FootballPage({ searchParams }: PageProps<"/dashboa
 
   return (
     <>
-      {key === "today" && <AutoRefresh every={60_000} />}
+      {key === "today" && <AutoRefresh every={30_000} />}
       <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
         <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-1">
             <h1 className="m-0 text-2xl font-extrabold">Live scores</h1>
-            <p className="m-0 text-sm text-body">{label}{key === "today" ? " · updates every minute" : ""}{live.length ? ` · ${live.length} live now` : ""}</p>
+            <p className="m-0 text-sm text-body">{label}{key === "today" ? " · updates every 30 seconds" : ""}{live.length ? ` · ${live.length} live now` : ""}</p>
           </div>
           <nav aria-label="Day" className="flex gap-2">
             {(Object.keys(DAYS) as DayKey[]).map((k) => (
