@@ -3,7 +3,7 @@
  *   npm run check:predictions
  */
 import "./load-env.ts";
-import { get } from "../src/server/appwrite.ts";
+import { get, listAll, Q } from "../src/server/appwrite.ts";
 import { engineClv, engineModes, engineRecord, engineTuning } from "../src/server/engine.ts";
 import { tipsRecord } from "../src/server/aitips.ts";
 
@@ -25,6 +25,25 @@ for (const days of [30, 90]) {
     if (r.calibration) console.log("  Calibration (said vs happened):", JSON.stringify(r.calibration).slice(0, 400));
   }
 }
+// Would a calibration curve (sharpening or softening the published chances, p^k renormalised) predict better? Fitted with
+// leave-one-out, so each match is scored by a curve that never saw it. Only worth switching on when this gain is clearly
+// positive on a few hundred matches; on 128 matches (17 Oct 2026) it was negative, i.e. the favourite/long-shot pattern was noise.
+{
+  const rows = (await listAll<{ m_home: number; m_draw: number; m_away: number; result: string | null }>("engine_preds", [Q.gt("starts_at", new Date(Date.now() - 365 * 86_400_000).toISOString()), Q.limit(10_000)]))
+    .filter((r) => r.result && r.result !== "void");
+  const data = rows.map((r) => { const t = r.m_home + r.m_draw + r.m_away; return { p: [r.m_home / t, r.m_draw / t, r.m_away / t], y: ["home", "draw", "away"].indexOf(r.result!) }; });
+  const sharpen = (p: number[], k: number) => { const q = p.map((x) => x ** k); const s = q.reduce((a, b) => a + b, 0); return q.map((x) => x / s); };
+  const ll = (set: typeof data, k: number) => set.reduce((a, d) => a - Math.log(Math.max(1e-6, sharpen(d.p, k)[d.y]!)), 0) / set.length;
+  const fit = (set: typeof data) => { let best = 1, bl = ll(set, 1); for (let k = 0.7; k <= 1.8001; k += 0.02) { const l = ll(set, k); if (l < bl) { bl = l; best = k; } } return best; };
+  if (data.length >= 30) {
+    let base = 0, cv = 0;
+    for (let i = 0; i < data.length; i++) { const k = fit(data.filter((_, j) => j !== i)); base += -Math.log(data[i]!.p[data[i]!.y]!); cv += -Math.log(sharpen(data[i]!.p, k)[data[i]!.y]!); }
+    const gain = (base - cv) / data.length;
+    console.log(`\n=== Calibration check (${data.length} graded matches, leave-one-out) ===`);
+    console.log(`  best curve k=${fit(data).toFixed(2)} · log loss on unseen matches ${f3(base / data.length)} → ${f3(cv / data.length)} · ${gain > 0.002 && data.length >= 300 ? "WORTH SWITCHING ON" : gain > 0 ? "small gain, not enough evidence yet" : "no gain: keep the chances as they are"}`);
+  }
+}
+
 const clv = await engineClv(90);
 console.log(`\n=== Closing-line value (value picks, 90 days): ${clv.picks} picks ===`);
 console.log(`  average CLV ${pc(clv.clv)} · beat the closing price ${clv.beat}/${clv.picks} · actual ROI ${pc(clv.roi)}`);
