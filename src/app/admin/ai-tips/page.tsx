@@ -50,6 +50,16 @@ export default async function AiTipsLivePage({ searchParams }: PageProps<"/admin
         </p>
       </div>
 
+      <Card className="flex flex-wrap items-center gap-3 p-4">
+        <span className="min-w-55 flex-1 text-sm text-body">
+          <strong className="text-ink">Advertise Pro with its record.</strong> Yesterday&apos;s Pro results as a picture (wins and losses, never today&apos;s picks): save it and
+          post it to WhatsApp Status, Instagram or Facebook. The free Telegram channel gets it by itself every morning.
+        </span>
+        <a href="/tips/pro-results" target="_blank" rel="noopener noreferrer" download className="inline-flex h-10 items-center rounded-lg bg-orange px-4 text-sm font-bold text-white no-underline hover:bg-blue">
+          Yesterday&apos;s Pro results picture
+        </a>
+      </Card>
+
       <section aria-label="Totals" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))] gap-3">
         <MetricCard label="Tips today" value={String(tips.length)} note={`${tips.filter((t) => t.pro).length} Pro · ${tips.filter((t) => !t.pro).length} free`} />
         <MetricCard label="Winning now" value={String(count("winning"))} note="live" />
@@ -83,7 +93,7 @@ export default async function AiTipsLivePage({ searchParams }: PageProps<"/admin
               return (
                 <li key={t.id} className={cn("flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3 text-sm", live && (t.state === "winning" ? "bg-success-tint/40" : "bg-danger-tint/40"))}>
                   <span className="w-14 text-xs tabular-nums text-muted">{time(t.startsAt)}</span>
-                  <span className="flex min-w-[220px] flex-1 flex-col">
+                  <span className="flex min-w-55 flex-1 flex-col">
                     <span className="flex items-center gap-1.5 font-semibold">
                       {t.pro && <FaGem aria-label="Pro tip" className="text-orange" />}
                       {t.scoreId ? (

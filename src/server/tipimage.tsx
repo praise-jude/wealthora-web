@@ -211,7 +211,7 @@ export async function proTipsCard(day: string, tips: Tip[], acca: CardAcca, reco
  * A day's results as a card: winners first (green, with the odds they won at), then losses (red), the score of each match, the
  * day's tally and, for the Pro channel, how the Pro accumulator did. `pro` = the gold Pro look; the free channel gets orange.
  */
-export async function resultsCard(day: string, tips: Tip[], opts: { pro: boolean; acca?: Tip[] | null; record: Record30; sponsor?: string | null }): Promise<Uint8Array<ArrayBuffer>> {
+export async function resultsCard(day: string, tips: Tip[], opts: { pro: boolean; acca?: Tip[] | null; record: Record30; sponsor?: string | null; cta?: string | null }): Promise<Uint8Array<ArrayBuffer>> {
   const logo = await logoData();
   const accent = opts.pro ? PRO_GOLD : ORANGE;
   const graded = tips
@@ -223,7 +223,7 @@ export async function resultsCard(day: string, tips: Tip[], opts: { pro: boolean
   const accaWon = acca ? acca.every((t) => t.result === "won") : false;
   const accaLost = acca ? acca.some((t) => t.result === "lost") : false;
   const accaOdds = acca && acca.every((t) => t.odds) ? acca.reduce((p, t) => p * (t.odds! / 100), 1) : null;
-  const height = 460 + graded.length * 96 + (acca ? 110 + acca.length * 40 : 0) + 50 + (opts.sponsor ? 40 : 0);
+  const height = 460 + graded.length * 96 + (acca ? 110 + acca.length * 40 : 0) + 50 + (opts.sponsor ? 40 : 0) + (opts.cta ? 90 : 0);
   const img = new ImageResponse(
     (
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: opts.pro ? proBg : "linear-gradient(170deg,#0b0f19 0%,#111827 55%,#3b1d02 100%)", color: "#fff", fontFamily: "sans-serif", padding: 56, gap: 22 }}>
@@ -269,6 +269,7 @@ export async function resultsCard(day: string, tips: Tip[], opts: { pro: boolean
           </div>
         )}
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, marginTop: "auto" }}>
+          {opts.cta && <div style={{ display: "flex", fontSize: 34, fontWeight: 800, color: "#000", background: `linear-gradient(90deg,#facc15,${accent})`, borderRadius: 999, padding: "14px 34px", marginBottom: 8 }}>{opts.cta}</div>}
           {opts.sponsor && <div style={{ display: "flex", fontSize: 26, fontWeight: 800, color: accent }}>{`Sponsored by ${cut(opts.sponsor, 40)}`}</div>}
           <div style={{ display: "flex", fontSize: 22, color: "#9ca3af" }}>18+ · Predictions, not guarantees · Bet responsibly</div>
         </div>

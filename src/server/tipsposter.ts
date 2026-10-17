@@ -154,7 +154,36 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
     const card = await resultsCard(yday, ytips, { pro: false, record: rec, sponsor: sponsor?.name }).catch(() => null);
     if ((card && (await sendTelegramPhotoFile(chat, card, fitCaption(text, `Today's tips: ${link}`)))) || (await sendTelegram(chat, text))) done.push("results");
   }
+
+  // Yesterday's Pro results in the free channel: the best advert for Pro is its record. Posted every day once the Pro tips are
+  // graded, losses included (the card shows every graded Pro tip), never only on good days.
+  const ypro = (await tipsFor(yday, true)).filter((t) => t.pro && t.result !== "void");
+  const pgraded = ypro.filter((t) => t.result !== "pending");
+  if (pgraded.length >= 3 && (pgraded.length === ypro.length || lagosHour(now) >= 10) && (await claim(`tgProAd${yday.replace(/-/g, "")}`))) {
+    const won = pgraded.filter((t) => t.result === "won");
+    const rec = await tipsRecord(30, now);
+    const text = [
+      `💎 <b>Yesterday's AI Tips Pro: ${won.length} of ${pgraded.length} won</b>`, "",
+      ...pgraded.map((t) => `${t.result === "won" ? "✅" : "❌"} ${esc(t.match)} ${t.score ?? ""}: ${esc(t.label)}`), "",
+      `Pro members get these every morning, plus the Pro accumulator, the private channel and full Live Scores.`,
+      `Get Pro: ${site.url}/dashboard/tips-pro`, "18+ · predictions, not guarantees",
+    ].join("\n");
+    const card = await resultsCard(yday, pgraded, { pro: true, record: rec, sponsor: sponsor?.name, cta: `💎 Get AI Tips Pro → ${new URL(site.url).host.replace(/^www./, "")}` }).catch(() => null);
+    if ((card && (await sendTelegramPhotoFile(chat, card, fitCaption(text, `Get Pro: ${site.url}/dashboard/tips-pro`)))) || (await sendTelegram(chat, text))) done.push("pro results advert");
+    else await remove("settings", `tgProAd${yday.replace(/-/g, "")}`).catch(() => {});
+  }
   return done;
+}
+
+/**
+ * Yesterday's (or an earlier day's) Pro results as a picture, for WhatsApp Status and other apps: only graded tips, so nothing still
+ * to play is ever given away. Null when the day has fewer than 3 graded Pro tips or isn't over yet.
+ */
+export async function proResultsPicture(day: string, now = Date.now()): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day >= tipsDay(now)) return null;
+  const graded = (await tipsFor(day, true)).filter((t) => t.pro && (t.result === "won" || t.result === "lost"));
+  if (graded.length < 3) return null;
+  return resultsCard(day, graded, { pro: true, record: await tipsRecord(30, now), cta: `💎 Get AI Tips Pro → ${new URL(site.url).host.replace(/^www./, "")}` });
 }
 
 /** For Admin → System Health: the tips channel set in TELEGRAM_TIPS_CHAT and whether the bot can post there. */
