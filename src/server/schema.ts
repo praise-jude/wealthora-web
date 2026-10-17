@@ -109,7 +109,7 @@ export const tables: Record<string, TableDef> = {
   },
   // Online (card / bank / USSD) payments through Paystack. Credited only after the provider confirms, once.
   card_payments: {
-    columns: [s("user_id", 40, true), s("reference", 60, true), i("amount", true), s("status", 20, true), s("channel", 30), d("credited_at"), d("created_at", true)],
+    columns: [s("user_id", 40, true), s("reference", 60, true), i("amount", true), s("status", 20, true), s("channel", 30), s("provider", 20), d("credited_at"), d("created_at", true)],
     indexes: [u("reference"), k("user_id"), k("status"), k("created_at")],
   },
   // Company crypto wallets members can pay into (per coin). Added by admins; pooled and paired to members like bank accounts.

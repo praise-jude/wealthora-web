@@ -12,7 +12,7 @@ import { requireUser } from "@/server/auth";
 import { get, list, Q } from "@/server/appwrite";
 import { openCashRequest } from "@/server/shop";
 import { getDashboardData, kycOf } from "@/server/queries/dashboard";
-import { paystackEnabled } from "@/server/paystack";
+import { activeGateways, GATEWAY_NAMES } from "@/server/gateways";
 import { describeCampaign, liveCampaigns } from "@/server/promos";
 import { activeCurrencies, listMyBankDeposits } from "@/server/queries/bank";
 import { listMyCardPayments } from "@/server/queries/cards";
@@ -31,14 +31,17 @@ const wTone: Record<string, Tone> = { pending_review: "warning", awaiting_second
 const wLabel: Record<string, string> = { pending_review: "Under review", awaiting_second_approval: "Under review", approved: "Approved · payout pending", processing: "Being sent to your bank", paid: "Paid", returned: "Returned to wallet", rejected: "Rejected" };
 
 export default async function WalletPage({ searchParams }: PageProps<"/dashboard/wallet">) {
-  const { reference } = await searchParams;
+  const { reference: refParam } = await searchParams;
+  // Some gateways add their own ?reference= to the return address, so it can arrive twice.
+  const reference = Array.isArray(refParam) ? refParam[0] : refParam;
   const user = await requireUser();
   // Win & Save and the win target act on new winnings first.
   await sweepSavings(user.id, await savingsRules()).catch(() => 0);
   const d = await getDashboardData(user);
   const kyc = await kycOf(user.id);
   const { rows: withdrawals } = await list<{ ref: string; amount: number; method: string; status: string; reason: string | null; payout_ref: string | null; created_at: string }>("withdrawals", [Q.equal("user_id", user.id), Q.desc("created_at"), Q.limit(20)]);
-  const cardEnabled = paystackEnabled();
+  const gateways = activeGateways().map((id) => ({ id, name: GATEWAY_NAMES[id] }));
+  const cardEnabled = gateways.length > 0;
   // Members who belong to a shop agent can also collect cash from them.
   const me = await get<{ referred_by: string | null }>("users", user.id);
   const myAgent = me?.referred_by ? await get<{ name: string; agent: boolean | null; disabled: boolean | null }>("users", me.referred_by) : null;
@@ -82,7 +85,7 @@ export default async function WalletPage({ searchParams }: PageProps<"/dashboard
             </span>
           </p>
         ))}
-        <DepositTabs currencies={currencies} assets={assets} bankDeposits={bankDeposits} cryptoDeposits={deposits} memo={memoFor(user.number)} cardEnabled={cardEnabled} cardPayments={cardPayments} returnRef={typeof reference === "string" ? reference : undefined} />
+        <DepositTabs currencies={currencies} assets={assets} bankDeposits={bankDeposits} cryptoDeposits={deposits} memo={memoFor(user.number)} cardEnabled={cardEnabled} gateways={gateways} cardPayments={cardPayments} returnRef={typeof reference === "string" ? reference : undefined} />
       </Card>
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,380px),1fr))] gap-4">

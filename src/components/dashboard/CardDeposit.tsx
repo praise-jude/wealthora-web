@@ -16,13 +16,15 @@ const tone: Record<string, [Tone, string]> = {
   failed: ["danger", "Failed"],
 };
 
-/** Instant NGN payment through Paystack (card, bank transfer, USSD). Credited only after Paystack confirms. */
-export function CardDeposit({ payments, returnRef }: { payments: CardPaymentView[]; returnRef?: string }) {
+/** Instant NGN payment through a connected gateway (card, bank transfer, USSD). Credited only after that gateway confirms. */
+export function CardDeposit({ payments, gateways, returnRef }: { payments: CardPaymentView[]; gateways: { id: string; name: string }[]; returnRef?: string }) {
+  const [gateway, setGateway] = useState(gateways[0]?.id ?? "");
+  const gatewayName = gateways.find((g) => g.id === gateway)?.name ?? "the payment provider";
   const [state, action, pending] = useActionState<CardPayState, FormData>(startCardPayment, undefined);
   const [result, setResult] = useState<ConfirmResult | null>(null);
   const router = useRouter();
 
-  // Returning from Paystack: ask the server to confirm (it checks with Paystack directly), then clean the URL.
+  // Returning from checkout: ask the server to confirm (it checks with the gateway directly), then clean the URL.
   useEffect(() => {
     if (!returnRef) return;
     let live = true;
@@ -42,7 +44,7 @@ export function CardDeposit({ payments, returnRef }: { payments: CardPaymentView
   return (
     <div className="flex flex-col gap-5">
       <p className="m-0 text-sm text-body">
-        Pay in naira with your card, bank transfer or USSD. It&apos;s credited to your Funding wallet within moments of Paystack confirming it.
+        Pay in naira with your card, bank transfer or USSD. It&apos;s credited to your Funding wallet within moments of the payment being confirmed.
       </p>
 
       {returnRef && !result && <p className="m-0 rounded-lg border border-line bg-field px-4 py-3 text-sm text-body">Checking your payment…</p>}
@@ -61,6 +63,26 @@ export function CardDeposit({ payments, returnRef }: { payments: CardPaymentView
             {state.error}
           </p>
         )}
+        <input type="hidden" name="gateway" value={gateway} />
+        {gateways.length > 1 && (
+          <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
+            <legend className="mb-1.5 p-0 text-sm font-semibold">Pay with</legend>
+            <div role="radiogroup" aria-label="Pay with" className="flex flex-wrap gap-2">
+              {gateways.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={g.id === gateway}
+                  onClick={() => setGateway(g.id)}
+                  className={`inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-semibold transition-colors ${g.id === gateway ? "border-orange bg-orange-tint text-ink" : "border-line bg-card text-muted hover:text-ink"}`}
+                >
+                  {g.name}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
         <label className="flex max-w-sm flex-col gap-1.5 text-sm font-semibold">
           Amount (NGN)
           <input name="amount" inputMode="decimal" required className={fieldClass} placeholder="50,000" autoComplete="off" />
@@ -69,7 +91,7 @@ export function CardDeposit({ payments, returnRef }: { payments: CardPaymentView
           <FaLock aria-hidden />
           {pending ? "Opening secure checkout…" : "Pay securely"}
         </Button>
-        <p className="m-0 text-xs leading-relaxed text-muted">You&apos;ll be taken to Paystack&apos;s secure page. We never see or store your card details.</p>
+        <p className="m-0 text-xs leading-relaxed text-muted">You&apos;ll be taken to {gatewayName}&apos;s secure page. We never see or store your card details.</p>
       </form>
 
       {payments.length > 0 && (

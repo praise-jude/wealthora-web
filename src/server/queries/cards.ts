@@ -4,9 +4,9 @@ import { getMany, list, Q } from "../appwrite";
 
 const K = 100;
 
-export type CardPaymentView = { id: string; reference: string; amount: number; status: string; channel: string | null; createdAt: string; user?: string };
+export type CardPaymentView = { id: string; reference: string; amount: number; status: string; channel: string | null; provider: string; createdAt: string; user?: string };
 
-type Row = { user_id: string; reference: string; amount: number; status: string; channel: string | null; created_at: string };
+type Row = { user_id: string; reference: string; amount: number; status: string; channel: string | null; provider?: string | null; created_at: string };
 
 const view = (r: Row & { $id: string }): CardPaymentView => ({
   id: r.$id,
@@ -14,6 +14,7 @@ const view = (r: Row & { $id: string }): CardPaymentView => ({
   amount: r.amount / K,
   status: r.status,
   channel: r.channel,
+  provider: r.provider ?? "paystack",
   createdAt: formatDateTime(r.created_at),
 });
 

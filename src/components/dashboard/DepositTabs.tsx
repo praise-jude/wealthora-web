@@ -19,6 +19,7 @@ export function DepositTabs({
   cryptoDeposits,
   memo,
   cardEnabled,
+  gateways,
   cardPayments,
   returnRef,
 }: {
@@ -28,11 +29,12 @@ export function DepositTabs({
   cryptoDeposits: MyCryptoDeposit[];
   memo: string;
   cardEnabled: boolean;
+  gateways: { id: string; name: string }[];
   cardPayments: CardPaymentView[];
   returnRef?: string;
 }) {
   const methods = [
-    // Always listed, so members know card payment is coming; it stays switched off until Paystack is activated.
+    // Always listed, so members know card payment is coming; it stays switched off until a payment gateway is connected.
     { id: "CARD", label: "Pay online", kind: "card" as const },
     ...currencies.map((c) => ({ id: c, label: isBankCurrency(c) ? `${currencyName[c]} (${c})` : c, kind: "bank" as const })), ...(assets.length ? [{ id: "CRYPTO", label: "Crypto", kind: "crypto" as const }] : []),
   ];
@@ -68,7 +70,7 @@ export function DepositTabs({
         <BankDeposit key={current.id} currency={current.id} deposits={bankDeposits} />
       ) : current.kind === "card" ? (
         cardEnabled ? (
-          <CardDeposit payments={cardPayments} returnRef={returnRef} />
+          <CardDeposit payments={cardPayments} gateways={gateways} returnRef={returnRef} />
         ) : (
           <div role="status" className="flex flex-col gap-2 rounded-lg border border-peach bg-orange-tint px-5 py-4 text-sm text-body" data-testid="card-unavailable">
             <strong className="text-ink">Online card payment is not available yet</strong>

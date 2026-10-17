@@ -40,7 +40,7 @@ import { BigWinsTicker } from "@/components/dashboard/GamesExtras";
 import { describeCampaign, liveCampaigns } from "@/server/promos";
 import { PredictPromo } from "@/components/landing/PredictPromo";
 import { TipsStrip } from "@/components/TipsStrip";
-import { paystackEnabled } from "@/server/paystack";
+import { anyGateway } from "@/server/gateways";
 import { SponsorsBanner } from "@/components/landing/SponsorsBanner";
 import { Stars } from "@/components/Reviews";
 import { TelegramJoin } from "@/components/TelegramJoin";
@@ -150,7 +150,7 @@ export default async function LandingPage() {
               </li>
               <li className="flex items-center gap-2">
                 <FaWallet className="text-orange" aria-hidden />
-                {paystackEnabled() ? t.hero.payCard : t.hero.payBank}
+                {anyGateway() ? t.hero.payCard : t.hero.payBank}
               </li>
             </ul>
             <InstallApp variant="dark" className="max-w-[460px]" />
