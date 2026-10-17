@@ -174,3 +174,14 @@ export async function writeRoundups(now = Date.now()): Promise<number> {
   }
   return written;
 }
+
+/**
+ * Live Scores Pro: the parts of the hub beyond today's scores (other days, tables, top scorers, news) come with AI Tips Pro.
+ * Admins always see everything, and so does everyone while Pro isn't on sale (a lock nobody can buy their way past helps no one).
+ */
+export async function scoresPro(user: { id: string; role: string }): Promise<boolean> {
+  if (user.role !== "user") return true;
+  const [{ aiOff, gameOff }, { proUntil }] = await Promise.all([import("./gamecontrols"), import("./tipspro")]);
+  if ((await aiOff("tips").catch(() => false)) || (await gameOff("tips-pro").catch(() => false))) return true;
+  return Boolean(await proUntil(user.id).catch(() => null));
+}

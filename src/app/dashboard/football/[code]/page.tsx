@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Crest } from "@/components/football/Crest";
+import { ProLock } from "@/components/football/ProLock";
 import { requireUser } from "@/server/auth";
-import { competition, leagueTable, roundMatches, topScorers } from "@/server/scores";
+import { competition, leagueTable, roundMatches, scoresPro, topScorers } from "@/server/scores";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,15 @@ const time = (iso: string) => new Date(iso).toLocaleString("en-GB", { timeZone: 
 const FORM: Record<string, string> = { W: "bg-success", D: "bg-muted", L: "bg-danger" };
 
 export default async function LeaguePage({ params }: PageProps<"/dashboard/football/[code]">) {
-  await requireUser();
+  const user = await requireUser();
+  // Live Scores Pro (comes with AI Tips Pro): today's scores stay free, this page doesn't.
+  if (!(await scoresPro(user)))
+    return (
+      <div className="flex max-w-[720px] flex-col gap-4">
+        <Link href="/dashboard/football" className="w-fit text-sm font-semibold text-orange no-underline">← Live scores</Link>
+        <ProLock what="League tables and top scorers" />
+      </div>
+    );
   const c = competition((await params).code);
   if (!c) notFound();
   const [table, scorers] = await Promise.all([leagueTable(c.code).catch(() => null), topScorers(c.code).catch(() => [])]);

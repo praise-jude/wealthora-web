@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/server/auth";
-import { latestNews } from "@/server/scores";
+import { ProLock } from "@/components/football/ProLock";
+import { latestNews, scoresPro } from "@/server/scores";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,15 @@ export const metadata: Metadata = { title: "Football news" };
 const when = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", day: "numeric", month: "long" });
 
 export default async function NewsPage() {
-  await requireUser();
+  const user = await requireUser();
+  // Live Scores Pro (comes with AI Tips Pro): today's scores stay free, this page doesn't.
+  if (!(await scoresPro(user)))
+    return (
+      <div className="flex max-w-[720px] flex-col gap-4">
+        <Link href="/dashboard/football" className="w-fit text-sm font-semibold text-orange no-underline">← Live scores</Link>
+        <ProLock what="The daily football news" />
+      </div>
+    );
   const news = await latestNews(40).catch(() => []);
   return (
     <div className="flex max-w-[800px] flex-col gap-5">

@@ -25,6 +25,7 @@ export default async function TipsProPage() {
     `${PRO_TIPS_PER_DAY} extra AI tips every day, on top of the free ones`,
     "The Pro accumulator: the day's 4 likeliest picks in one slip, with its chance",
     "Our private Pro Telegram channel: every tip posted there each morning",
+    "Full Live Scores: yesterday and tomorrow, every league table, top scorers and the daily football news",
     "The same honest record: every tip is graded, wins and losses",
   ];
   return (
