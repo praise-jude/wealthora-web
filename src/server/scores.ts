@@ -43,7 +43,7 @@ type ApiMatch = {
 };
 export type ScoreMatch = {
   id: number; code: string; league: string; emblem: string | null; kickoff: string; status: "upcoming" | "live" | "ht" | "ft" | "off";
-  minute: string | null; home: { name: string; crest: string | null }; away: { name: string; crest: string | null };
+  minute: string | null; home: { name: string; full: string; crest: string | null }; away: { name: string; full: string; crest: string | null };
   score: { home: number; away: number } | null; ht: { home: number; away: number } | null; matchday: number | null;
 };
 export type TableRow = { pos: number; team: string; crest: string | null; played: number; won: number; draw: number; lost: number; gd: number; points: number; form: string | null };
@@ -68,7 +68,7 @@ function view(m: ApiMatch): ScoreMatch {
     id: m.id, code: m.competition.code, league: competition(m.competition.code)?.name ?? m.competition.name, emblem: m.competition.emblem ?? null,
     kickoff: m.utcDate, status: off ? "off" : ft ? "ft" : m.status === "PAUSED" ? "ht" : live ? "live" : "upcoming",
     minute: live && m.minute != null && m.minute !== "" ? `${m.minute}'` : null,
-    home: { name: name(m.homeTeam), crest: m.homeTeam.crest ?? null }, away: { name: name(m.awayTeam), crest: m.awayTeam.crest ?? null },
+    home: { name: name(m.homeTeam), full: m.homeTeam.name, crest: m.homeTeam.crest ?? null }, away: { name: name(m.awayTeam), full: m.awayTeam.name, crest: m.awayTeam.crest ?? null },
     score: has ? { home: m.score.fullTime.home!, away: m.score.fullTime.away! } : null, ht, matchday: m.matchday ?? null,
   };
 }

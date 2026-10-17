@@ -56,6 +56,7 @@ export const sectionPermission: Record<string, Permission> = {
   "": "admin.access",
   users: "users.read",
   online: "users.read",
+  "ai-tips": "users.read",
   kyc: "kyc.review",
   sportsbook: "sportsbook.manage",
   risk: "sportsbook.manage",
