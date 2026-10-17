@@ -1,7 +1,7 @@
 /**
  * Free football feed (for AI Tips, match pages, Tipster Battle, Fantasy 5 while the paid feed is off):
- *  - The Odds API (the-odds-api.com, free plan: 500 credits a month): fixtures and match-result + over/under 2.5 prices, as the
- *    average of every UK bookmaker it lists. Each league is fetched at most once a day (2 credits), and only for leagues with
+ *  - The Odds API (the-odds-api.com, free plan: 500 credits a month): fixtures and match-result + over/under 2.5 prices, as a
+ *    sharp-weighted consensus of Pinnacle, the exchanges and six UK bookmakers (sharpConsensus). Each league is fetched at most once a day (2 credits), and only for leagues with
  *    matches in the next 36 hours, so a month stays well inside the free credits. Credits left are read from every answer and
  *    fetching stops near zero.
  *  - football-data.org (free plan): which leagues play soon, and full-time results, matched to our fixtures by team names and
@@ -10,8 +10,9 @@
  *    says whether they play in the next 36 hours (0 credits), odds as above, and full-time results from its scores endpoint
  *    (2 credits, at most every 3 hours per league and only while one of their matches is waiting for a result), matched to our
  *    fixture exactly by its event id.
- *  - Our own odds: the eight football leagues the team-strength model covers are priced by it (src/lib/ownodds.ts, margin in
- *    Admin → Settings), from football-data.org's free fixture list, so they spend no odds credits. ext_id "free:fd<match id>".
+ *  - The eight football leagues the team-strength model covers: from football-data.org's free fixture list, priced from the free
+ *    bookmaker odds in football-data.co.uk's fixtures file (freeodds.ts), or by our model (src/lib/ownodds.ts) inside 20 hours of
+ *    kick-off when the file doesn't list the match; margin in Admin → Settings. No odds credits. ext_id "free:fd<match id>".
  *  - Our own winner odds for basketball, ice hockey, NFL and tennis (src/lib/elo.ts, ratings from results settled here): the
  *    free events list gives the matches, and a league only costs an odds call on a day when one of its matches can't be priced.
  * On when FOOTBALL_DATA_KEY is set; ODDS_API_KEY adds bookmaker odds for the other leagues and sports. Fixtures priced from
@@ -27,6 +28,7 @@ import { ownFootballPrices } from "../lib/ownodds.ts";
 import { ELO_SPORTS, eloChance, eloPrices, type EloTable } from "../lib/elo.ts";
 import { eloTables, forgetElo } from "./eloratings.ts";
 import { shinChances } from "../lib/builder.ts";
+import { freeOddsFor, freeOddsRows } from "./freeodds.ts";
 
 const ODDS_API = () => (process.env.ODDS_API_URL || "https://api.the-odds-api.com").replace(/\/$/, "");
 const FD_API = () => (process.env.FOOTBALL_DATA_URL || "https://api.football-data.org").replace(/\/$/, "");
@@ -125,9 +127,6 @@ export async function oddsLeagues(): Promise<OddsLeague[]> {
 export const PAID_NAMES: Record<string, string[]> = { CL: ["UEFA Champions League", "Champions League"], ELC: ["Championship"], PD: ["La Liga", "LaLiga"], DED: ["Eredivisie"], PPL: ["Primeira Liga", "Liga Portugal"] };
 /** Stop fetching odds when fewer credits than this are left this month. */
 const KEEP_CREDITS = 20;
-/** Credits kept back per day left this month before the model leagues are priced from bookmaker odds (the rest of the feed first). */
-const CREDITS_PER_DAY = 12;
-const daysLeftInMonth = (t: number) => { const d = new Date(t); return Math.max(1, Math.ceil((Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - t) / 86_400_000)); };
 
 type State = { lastRun: string | null; oddsDay: Record<string, string>; credits: number | null; summary: string; error: string | null; scoresAt?: Record<string, string>; marginDay?: string };
 /** A fresh empty state each time (the sync writes into oddsDay / scoresAt, so a shared object would carry over between runs). */
@@ -466,17 +465,14 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
       const tuned = await tuneMargin(now).catch(() => null);
       if (tuned) notes.push(tuned);
     }
-    // The model's leagues are priced from the bookmakers' sharp consensus whenever this month's credits can carry it: on the live
-    // record the bookmakers' chances are clearly more accurate than our model's (prediction report), so tips and the engine get
-    // the better numbers, while our prices keep the margin set in Admin. With too few credits left they fall back to our own odds.
+    // The model's leagues: priced from the market for free (football-data.co.uk's fixtures file, freeodds.ts). On the live record the
+    // bookmakers' chances are clearly more accurate than our model's (prediction report), so tips and the engine get the better
+    // numbers, while our prices keep the margin set in Admin. A match the file doesn't list yet waits (it is updated before every
+    // round); only inside 20 hours of kick-off does our own model price it instead. None of this spends odds credits.
     const margin = await ownMargin();
-    const marketFootball = oddsApiOn() && (credits === null || credits >= CREDITS_PER_DAY * daysLeftInMonth(now));
-    const { MODEL_LEAGUES } = await import("./engine.ts");
-    const modelCodes = new Set(MODEL_LEAGUES.map((l) => l.fd));
-    const openNow = marketFootball ? await listAll<FixtureRow>("fixtures", [Q.equal("status", "open"), Q.gt("starts_at", new Date(now).toISOString()), Q.limit(1000)]) : [];
-    // Our own odds: football leagues the model covers are priced here when bookmaker odds can't be afforded (no credits spent).
+    const freeRows = await freeOddsRows(now);
     const own = new Set<string>();
-    if (margin > 0 && !marketFootball) {
+    if (margin > 0 || freeRows.length) {
       const { MODEL_LEAGUES, modelGoals, modelConfidence } = await import("./engine.ts");
       for (const l of MODEL_LEAGUES) own.add(l.fd);
       const open = await listAll<FixtureRow>("fixtures", [Q.equal("status", "open"), Q.gt("starts_at", new Date(now).toISOString()), Q.limit(1000)]);
@@ -486,15 +482,21 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
         if (!lg || !["SCHEDULED", "TIMED"].includes(m.status) || ko < now + 15 * 60_000 || ko > now + 48 * HOUR || existing.has(`${EXT}fd${m.id}`)) continue;
         // Already on offer (e.g. priced by bookmakers before): leave it.
         if (open.some((f) => findFdMatch(f, [m]))) continue;
-        // Only teams the model knows well enough: both with 6+ recent league games.
-        const conf = await modelConfidence(lg.name, m.homeTeam.name, m.awayTeam.name, ko).catch(() => null);
-        if (!conf || conf.games < 6) continue;
-        const g = await modelGoals(lg.name, m.homeTeam.name, m.awayTeam.name, ko).catch(() => null);
-        if (!g) continue;
-        const odds = ownFootballPrices(g, margin);
+        let odds = freeOddsFor(freeRows, lg.fd, m.utcDate, [m.homeTeam.name, m.homeTeam.shortName ?? ""], [m.awayTeam.name, m.awayTeam.shortName ?? ""], margin > 0 ? 1 + margin / 100 : undefined);
+        let by: string | undefined;
+        if (!odds["1x2:home"]) {
+          if (margin <= 0 || ko > now + 20 * HOUR) continue;
+          // Only teams the model knows well enough: both with 6+ recent league games.
+          const conf = await modelConfidence(lg.name, m.homeTeam.name, m.awayTeam.name, ko).catch(() => null);
+          if (!conf || conf.games < 6) continue;
+          const g = await modelGoals(lg.name, m.homeTeam.name, m.awayTeam.name, ko).catch(() => null);
+          if (!g) continue;
+          odds = ownFootballPrices(g, margin);
+          by = OWN_BY;
+        }
         if (!odds["1x2:home"]) continue;
         try {
-          await createFixture({ sport: "Football", league: lg.name, home: m.homeTeam.shortName || m.homeTeam.name, away: m.awayTeam.shortName || m.awayTeam.name, startsAt: new Date(ko).toISOString(), odds, extId: `${EXT}fd${m.id}`, createdBy: OWN_BY }, opts.audit);
+          await createFixture({ sport: "Football", league: lg.name, home: m.homeTeam.shortName || m.homeTeam.name, away: m.awayTeam.shortName || m.awayTeam.name, startsAt: new Date(ko).toISOString(), odds, extId: `${EXT}fd${m.id}`, createdBy: by }, opts.audit);
           existing.add(`${EXT}fd${m.id}`);
           added++;
         } catch (err) {
@@ -551,13 +553,8 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
       for (const e of events) {
         const ko = Date.parse(e.commence_time);
         if (ko < now + 15 * 60_000 || ko > now + 48 * HOUR || existing.has(`${EXT}${e.id}`)) continue;
-        // Already on offer under our own odds (priced on a day credits were short): leave it, never list a match twice.
-        if (openNow.some((f) => f.league === lg.name && Math.abs(Date.parse(f.starts_at) - ko) < 3 * HOUR && sameTeam(f.home, e.home_team) >= 0.5 && sameTeam(f.away, e.away_team) >= 0.5)) continue;
         const sport = lg.sport ?? "Football";
-        // The model's leagues carry the margin set in Admin (as our own odds did); other leagues keep the bookmakers' average margin.
-        const fd = FREE_LEAGUES.find((x) => x.odds === lg.odds)?.fd;
-        const overround = fd && modelCodes.has(fd) && margin > 0 ? 1 + margin / 100 : undefined;
-        const odds = sport === "Football" ? consensus(e, overround) : consensusTwoWay(e);
+        const odds = sport === "Football" ? consensus(e) : consensusTwoWay(e);
         if (!odds["1x2:home"] && !odds["ml:home"]) continue;
         try {
           await createFixture({ sport, league: lg.name, home: e.home_team, away: e.away_team, startsAt: new Date(ko).toISOString(), odds, extId: `${EXT}${e.id}` }, opts.audit);
