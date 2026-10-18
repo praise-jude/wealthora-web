@@ -1,5 +1,6 @@
 import "server-only";
-import { create, get, list, nowIso, Q, ttl } from "./appwrite";
+import { create, get, list, nowIso, Q, tableName, ttl, update } from "./appwrite";
+import { sql } from "./sql";
 import { footballDataKey } from "./freefeed";
 import { aiAnswer } from "./assistant";
 import { matchMinute } from "@/lib/liveodds";
@@ -228,6 +229,9 @@ export type MatchDetail = ScoreMatch & {
  */
 export function matchDetail(id: number): Promise<MatchDetail | null> {
   return ttl(`detail:${id}`, 30_000, async () => {
+    // A finished match already in our archive: no API call.
+    const saved = await archivedDetail(id);
+    if (saved) return saved;
     const m = await call<ApiDetail>(`/v4/matches/${id}`).catch((e: Error) => (e.message.includes(" 404") ? null : Promise.reject(e)));
     if (!m) return null;
     const base = view(m);
@@ -263,6 +267,9 @@ export type FormResult = { r: "W" | "D" | "L"; text: string };
 /** A team's last 5 results, oldest first (cached 6 hours: one call per team). */
 export function teamForm(teamId: number, now = Date.now()): Promise<FormResult[]> {
   return ttl(`form:${teamId}`, 6 * 3_600_000, async () => {
+    // Our archive first (no API call); the feed only when it doesn't have 5 recent results yet.
+    const saved = await archivedForm(teamId, now).catch(() => null);
+    if (saved) return saved;
     const from = new Date(now - 150 * 86_400_000).toISOString().slice(0, 10), to = new Date(now + 86_400_000).toISOString().slice(0, 10);
     const j = await call<{ matches: ApiMatch[] }>(`/v4/teams/${teamId}/matches?status=FINISHED&dateFrom=${from}&dateTo=${to}`);
     return j.matches
@@ -305,4 +312,110 @@ export async function headerForFixture(f: { home: string; away: string; startsAt
   const same = (a: string, t: ScoreMatch["home"]) => Math.max(sameTeam(a, t.name), sameTeam(a, t.full)) >= 0.5;
   const m = (await scoresOn(day).catch(() => [])).find((x) => Math.abs(Date.parse(x.kickoff) - ko) < 3 * 3_600_000 && same(f.home, x.home) && same(f.away, x.away));
   return m ? headerById(m.id) : null;
+}
+
+// ---------- Our own archive of the feed ----------
+/**
+ * Every finished match the paid feed has given us is kept in our own table (football_archive): result, half-time, venue,
+ * referee and the full detail (goals, cards, substitutions, line-ups, in our own format). It stays if the subscription ends, and
+ * the site reads it first, so finished matches and team form cost no API calls. Filled by archiveRun (housekeeping): today's and
+ * yesterday's finished matches, then this season's earlier matches competition by competition, and the details a few per run
+ * (the API allows 10 calls a minute, shared with the rest of the site).
+ */
+type ArchiveRow = { code: string; utc_date: string; home_id: number; home: string; away_id: number; away: string; hg: number | null; ag: number | null; status: string; detail: string | null };
+const ARCHIVE_STATE = "archiveState";
+
+async function saveBasics(matches: ApiMatch[]): Promise<number> {
+  const done = matches.filter((m) => m.status === "FINISHED" && m.score.fullTime.home != null && m.score.fullTime.away != null);
+  for (const m of done) {
+    await sql(
+      `INSERT INTO ${tableName("football_archive")} (id, code, utc_date, home_id, home, away_id, away, hg, ag, ht_h, ht_a, matchday, status, saved_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'FINISHED', $13)
+       ON CONFLICT (id) DO UPDATE SET hg = EXCLUDED.hg, ag = EXCLUDED.ag, ht_h = EXCLUDED.ht_h, ht_a = EXCLUDED.ht_a, status = 'FINISHED'`,
+      [`fa${m.id}`, m.competition.code, m.utcDate, m.homeTeam.id, name(m.homeTeam), m.awayTeam.id, name(m.awayTeam), m.score.fullTime.home, m.score.fullTime.away,
+        m.score.halfTime?.home ?? null, m.score.halfTime?.away ?? null, m.matchday ?? null, new Date().toISOString()],
+    );
+  }
+  return done.length;
+}
+
+/** A finished match's saved Match Centre (no API call), or null when it isn't archived with its details yet. */
+export async function archivedDetail(id: number): Promise<MatchDetail | null> {
+  const r = await get<ArchiveRow>("football_archive", `fa${id}`).catch(() => null);
+  if (!r?.detail) return null;
+  try {
+    return JSON.parse(r.detail) as MatchDetail;
+  } catch {
+    return null;
+  }
+}
+
+/** One archive round. Returns what it did, e.g. "12 results · 3 details · Premier League season". */
+export async function archiveRun(now = Date.now()): Promise<string> {
+  if (!footballDataKey()) return "no key";
+  const notes: string[] = [];
+  // 1. Today's and yesterday's finished matches (from the cached scores: no extra call).
+  const recent = [...(await scoresOn(lagosToday(now - 86_400_000), now).catch(() => [])), ...(await scoresOn(lagosToday(now), now).catch(() => []))];
+  const finishedIds = recent.filter((m) => m.status === "ft").map((m) => m.id);
+  if (finishedIds.length) {
+    // Basic rows come from the detail call below; make sure each has a row to fill.
+    for (const id of finishedIds) if (!(await get("football_archive", `fa${id}`).catch(() => null))) {
+      const m = recent.find((x) => x.id === id)!;
+      await sql(
+        `INSERT INTO ${tableName("football_archive")} (id, code, utc_date, home_id, home, away_id, away, hg, ag, ht_h, ht_a, matchday, status, saved_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'FINISHED', $13) ON CONFLICT (id) DO NOTHING`,
+        [`fa${id}`, m.code, m.kickoff, m.home.id, m.home.name, m.away.id, m.away.name, m.score?.home ?? null, m.score?.away ?? null, m.ht?.home ?? null, m.ht?.away ?? null, m.matchday, new Date().toISOString()],
+      );
+    }
+    notes.push(`${finishedIds.length} recent results`);
+  }
+  // 2. This season's earlier results: one competition per run until every one is in.
+  const st = await get<{ value: string }>("settings", ARCHIVE_STATE).catch(() => null);
+  const state = st ? (JSON.parse(st.value) as { seasons: string[] }) : { seasons: [] };
+  const next = COMPETITIONS.find((c) => !state.seasons.includes(c.code));
+  if (next) {
+    const j = await call<{ matches: ApiMatch[] }>(`/v4/competitions/${next.code}/matches?status=FINISHED`).catch(() => null);
+    if (j) {
+      notes.push(`${await saveBasics(j.matches)} ${next.name} results`);
+      state.seasons.push(next.code);
+      const value = JSON.stringify(state);
+      if (st) await update("settings", ARCHIVE_STATE, { value, updated_at: nowIso() });
+      else await create("settings", ARCHIVE_STATE, { value, updated_by: null, updated_at: nowIso() });
+    }
+  }
+  // 3. Details (goals, cards, substitutions, line-ups) for finished matches that don't have them yet, newest first, 3 per run.
+  const todo = await sql<{ id: string }>(`SELECT id FROM ${tableName("football_archive")} WHERE detail IS NULL AND status = 'FINISHED' ORDER BY utc_date DESC LIMIT 3`, []);
+  let details = 0;
+  for (const { id } of todo.rows) {
+    const d = await matchDetail(Number(id.slice(2))).catch(() => null);
+    if (!d || d.status !== "ft") continue;
+    await update("football_archive", id, { detail: JSON.stringify(d), venue: d.venue, referee: d.referee, hg: d.score?.home ?? null, ag: d.score?.away ?? null });
+    details++;
+  }
+  if (details) notes.push(`${details} match details`);
+  return notes.join(" · ") || "up to date";
+}
+
+/** A team's last 5 results from our archive (oldest first), or null when the archive has fewer than 5 recent ones. */
+export async function archivedForm(teamId: number, now = Date.now()): Promise<FormResult[] | null> {
+  const r = await sql<{ home_id: number; home: string; away: string; hg: number; ag: number }>(
+    `SELECT home_id, home, away, hg, ag FROM ${tableName("football_archive")} WHERE (home_id = $1 OR away_id = $1) AND hg IS NOT NULL AND utc_date >= $2 ORDER BY utc_date DESC LIMIT 5`,
+    [teamId, new Date(now - 150 * 86_400_000).toISOString()],
+  );
+  if (r.rows.length < 5) return null;
+  return r.rows.reverse().map((m) => {
+    const home = Number(m.home_id) === teamId;
+    const us = home ? m.hg : m.ag, them = home ? m.ag : m.hg;
+    const res: FormResult["r"] = us > them ? "W" : us === them ? "D" : "L";
+    return { r: res, text: `${res === "W" ? "Won" : res === "D" ? "Drew" : "Lost"} ${us}–${them} ${home ? "v" : "at"} ${home ? m.away : m.home}` };
+  });
+}
+
+/** For Admin → System Health: how much of the feed we hold ourselves. */
+export async function archiveStats(): Promise<{ matches: number; detailed: number; competitions: number; oldest: string | null }> {
+  const r = await sql<{ n: number; d: number; c: number; oldest: string | null }>(
+    `SELECT COUNT(*)::int AS n, COUNT(detail)::int AS d, COUNT(DISTINCT code)::int AS c, MIN(utc_date)::text AS oldest FROM ${tableName("football_archive")}`, [],
+  );
+  const x = r.rows[0];
+  return { matches: Number(x?.n ?? 0), detailed: Number(x?.d ?? 0), competitions: Number(x?.c ?? 0), oldest: x?.oldest ?? null };
 }

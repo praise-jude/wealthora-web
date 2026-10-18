@@ -34,7 +34,7 @@ import { auditOp } from "./audit";
 import { get, nowIso, op, transact } from "./appwrite";
 import { payWeeklyCashback } from "./vip";
 import { renewDuePro } from "./tipspro";
-import { writeRoundups } from "./scores";
+import { archiveRun, writeRoundups } from "./scores";
 import { removeExpiredPro } from "./prochannel";
 import { aiOff, gameOff } from "./gamecontrols";
 import { weekKey, weekStart } from "../lib/vip";
@@ -112,6 +112,8 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
     await transact([op.create("settings", key, { value: nowIso(), updated_by: null, updated_at: nowIso() })]);
     return (await removeExpiredPro()).removed;
   });
+  // Our own football archive: finished matches with full details, kept even if the paid feed ends (a few per run).
+  await step("footballArchive", async () => ((await archiveRun()) === "up to date" ? 0 : 1));
   // Football hub news: yesterday's results round-ups (a few leagues per run, each written once).
   await step("footballNews", () => writeRoundups());
   // AI Tips Pro auto-renewals (only members who switched it on; never twice per period).
