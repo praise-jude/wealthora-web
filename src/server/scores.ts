@@ -419,3 +419,50 @@ export async function archiveStats(): Promise<{ matches: number; detailed: numbe
   const x = r.rows[0];
   return { matches: Number(x?.n ?? 0), detailed: Number(x?.d ?? 0), competitions: Number(x?.c ?? 0), oldest: x?.oldest ?? null };
 }
+
+// ---------- Settling minute markets (m10 / m15 / m20) ----------
+/**
+ * "Result after 10 / 15 / 20 minutes" picks are settled from the goal minutes in the Match Centre data (archive first, then the
+ * feed): the score after the last goal scored in or before that minute. Paid only when the goal list adds up to the final
+ * score, so a missing goal can never settle a pick wrongly; a match whose goal data never arrives has these picks voided
+ * (stakes back) 3 days after it was settled. A few matches per run. Returns how many matches were settled.
+ */
+export async function settleMinuteMarkets(now = Date.now(), max = 4): Promise<number> {
+  const { getMany: many, listAll: all } = await import("./appwrite");
+  const { settleEventLegs } = await import("./betting");
+  const { sameTeam } = await import("./freefeed");
+  type Sel = { fixture_id: string; market: string; status: string };
+  type Fx = { home: string; away: string; starts_at: string; status: string; settled_at: string | null; home_score: number | null; away_score: number | null };
+  const open = await all<Sel>("selections", [Q.equal("status", "open"), Q.equal("market", ["m10", "m15", "m20"]), Q.limit(20_000)]);
+  const ids = [...new Set(open.map((s) => s.fixture_id))];
+  if (!ids.length) return 0;
+  const fixtures = [...(await many<Fx>("fixtures", ids)).entries()].filter(([, f]) => f.status === "settled" || f.status === "void");
+  let done = 0;
+  for (const [id, f] of fixtures.slice(0, max)) {
+    if (f.status === "void") {
+      await settleEventLegs(id, () => "void");
+      continue;
+    }
+    const ko = Date.parse(f.starts_at);
+    const same = (a: string, t: ScoreMatch["home"]) => Math.max(sameTeam(a, t.name), sameTeam(a, t.full)) >= 0.5;
+    const m = (await scoresOn(lagosToday(ko), now).catch(() => [])).find((x) => Math.abs(Date.parse(x.kickoff) - ko) < 3 * 3_600_000 && same(f.home, x.home) && same(f.away, x.away));
+    const d = m ? await matchDetail(m.id).catch(() => null) : null;
+    const goals = d?.deep && d.status === "ft" ? d.events.filter((e) => e.kind === "goal" || e.kind === "pen" || e.kind === "own") : null;
+    // The goal list must account for every goal of the final score before anything is paid on it.
+    const complete = goals !== null && f.home_score != null && f.away_score != null && goals.length === f.home_score + f.away_score;
+    let decide: ((market: string, outcome: string) => "won" | "lost" | "void") | null = null;
+    if (complete) {
+      decide = (market, outcome) => {
+        const minute = Number(market.slice(1));
+        const last = goals!.filter((g) => g.minute <= minute && !(g.extra && g.minute >= 45)).at(-1);
+        const [h, a] = (last?.score ?? "0–0").split("–").map(Number);
+        const res = h! > a! ? "home" : h! < a! ? "away" : "draw";
+        return res === outcome ? "won" : "lost";
+      };
+    } else if (now - Date.parse(f.settled_at ?? f.starts_at) > 3 * 86_400_000) decide = () => "void";
+    if (!decide) continue;
+    await settleEventLegs(id, decide);
+    done++;
+  }
+  return done;
+}

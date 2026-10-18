@@ -145,8 +145,44 @@ export function builderPrice(prices: Record<string, number>, picks: { market: st
   return { odds, chance: p };
 }
 
+/** Share of a match's expected goals scored in the first half (about 45% in the big leagues). */
+const FIRST_HALF_SHARE = 0.45;
+/** Share of the expected goals scored by the end of minute 10 / 15 / 20 (early minutes are quieter than the average minute). */
+const MINUTE_SHARE: Record<number, number> = { 10: 0.09, 15: 0.14, 20: 0.19 };
+
+/**
+ * Chance of a first-half or minute pick from the match's expected goals: the first half is its own score grid (45% of the goals),
+ * the second half another (55%), independent; a minute market is the grid of the goals up to that minute.
+ */
+export function halfChance(market: string, outcome: string, goals: { lh: number; la: number }): number {
+  const m = parseMarket(market);
+  if (!m) return 0;
+  if (m.family === "mw") {
+    const w = MINUTE_SHARE[m.line!] ?? m.line! / 90;
+    const g = grid(goals.lh * w, goals.la * w);
+    let p = 0;
+    for (let i = 0; i <= MAX_GOALS; i++) for (let j = 0; j <= MAX_GOALS; j++) if ((i > j ? "home" : i < j ? "away" : "draw") === outcome) p += g[i]![j]!;
+    return p;
+  }
+  const g1 = grid(goals.lh * FIRST_HALF_SHARE, goals.la * FIRST_HALF_SHARE);
+  let p = 0;
+  if (m.family !== "htft") {
+    for (let i = 0; i <= MAX_GOALS; i++) for (let j = 0; j <= MAX_GOALS; j++) if (resolveOutcome(market, outcome, i, j, { home: i, away: j }) === "won") p += g1[i]![j]!;
+    return p;
+  }
+  const g2 = grid(goals.lh * (1 - FIRST_HALF_SHARE), goals.la * (1 - FIRST_HALF_SHARE));
+  for (let i = 0; i <= 6; i++)
+    for (let j = 0; j <= 6; j++)
+      for (let k = 0; k <= 6; k++)
+        for (let l = 0; l <= 6; l++) if (resolveOutcome(market, outcome, i + k, j + l, { home: i, away: j }) === "won") p += g1[i]![j]! * g2[k]![l]!;
+  return p;
+}
+
+/** First-half and minute markets added to every football match (priced by halfChance). */
+export const HALF_MARKETS = ["ht1x2", "h1ou5", "h1ou15", "h1ou25", "htft", "h1cs", "m10", "m15", "m20"];
+
 /** Markets we add to every football match from its own result (and 2.5 goals) prices, when the match doesn't have them yet. */
-export const DERIVED_MARKETS = ["dc", "ou5", "ou15", "ou25", "ou35", "ou45", "btts", "hts", "ats", "oe", "hc-10", "hc+10", "hc-15", "cs"];
+export const DERIVED_MARKETS = ["dc", "ou5", "ou15", "ou25", "ou35", "ou45", "btts", "hts", "ats", "oe", "hc-10", "hc+10", "hc-15", "cs", ...HALF_MARKETS];
 /** Margin on the derived prices; correct score carries a bigger one, as at every bookmaker. */
 const DERIVED_MARGIN = 0.07, CS_MARGIN = 0.2;
 
@@ -164,12 +200,14 @@ export function deriveFootballPrices(prices: Record<string, number>, outcomes: (
   const out: Record<string, number> = {};
   for (const market of DERIVED_MARKETS) {
     if (have.has(market)) continue;
-    const cs = market === "cs";
+    // Correct-score style markets (many outcomes) carry the bigger margin; HT/FT is one of them.
+    const cs = market === "cs" || market === "h1cs" || market === "htft";
+    const half = HALF_MARKETS.includes(market);
     const m = 1 + (cs ? CS_MARGIN : DERIVED_MARGIN);
     const priced: [string, number][] = [];
     let skip = false;
     for (const o of outcomes(market)) {
-      const p = jointChance([{ market, outcome: o }], goals);
+      const p = half ? halfChance(market, o, goals) : jointChance([{ market, outcome: o }], goals);
       if (p < (cs ? 0.01 : 0.02) || p > 0.96) {
         if (cs) continue;
         skip = true;

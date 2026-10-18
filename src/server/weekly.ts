@@ -34,7 +34,7 @@ import { auditOp } from "./audit";
 import { get, nowIso, op, transact } from "./appwrite";
 import { payWeeklyCashback } from "./vip";
 import { renewDuePro } from "./tipspro";
-import { archiveRun, writeRoundups } from "./scores";
+import { archiveRun, settleMinuteMarkets, writeRoundups } from "./scores";
 import { removeExpiredPro } from "./prochannel";
 import { aiOff, gameOff } from "./gamecontrols";
 import { weekKey, weekStart } from "../lib/vip";
@@ -74,6 +74,8 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
     // Goalscorer, booking and card markets on big-five matches, and settling them from the match data.
     await step("playerMarkets", () => addPlayerMarkets());
     await step("playerResults", () => settlePlayerMarkets());
+    // "Result after 10/15/20 minutes" picks, from the goal minutes.
+    await step("minuteResults", () => settleMinuteMarkets());
     // Weekly Jackpot: pays or refunds finished rounds and starts the next one by itself.
     await step("jackpot", () =>
       runAutoJackpot(

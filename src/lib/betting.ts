@@ -27,19 +27,23 @@ export const IN_PLAY_DELAY_MS = 5_000;
  */
 export const SPORTS = ["Football", "Basketball", "Tennis", "Ice Hockey", "American Football", "MMA", "Boxing"] as const;
 export type Sport = (typeof SPORTS)[number];
-export type Family = "1x2" | "dc" | "dnb" | "ml" | "ou" | "btts" | "ht1x2" | "hc" | "cs" | "oe" | "hts" | "ats" | "gs" | "bk" | "cd";
+export type Family = "1x2" | "dc" | "dnb" | "ml" | "ou" | "btts" | "ht1x2" | "hc" | "cs" | "oe" | "hts" | "ats" | "gs" | "bk" | "cd" | "h1ou" | "htft" | "h1cs" | "mw";
 export type Market = { key: string; family: Family; line: number | null };
 /** Score at half time, needed only to settle first-half markets. */
 export type HalfTime = { home: number; away: number } | null;
 
-const PLAIN: Family[] = ["1x2", "dc", "dnb", "ml", "btts", "ht1x2", "cs", "oe", "hts", "ats", "gs", "bk"];
+const PLAIN: Family[] = ["1x2", "dc", "dnb", "ml", "btts", "ht1x2", "cs", "oe", "hts", "ats", "gs", "bk", "htft", "h1cs"];
+/** First-half markets: settled from the half-time score (h1ou15 = first-half goals 1.5, htft = half time / full time, h1cs = half-time score). */
+export const HALF_FAMILIES: Family[] = ["ht1x2", "h1ou", "htft", "h1cs"];
 
 /**
  * Event markets: settled from match events (goalscorers, cards), not from the final score. The score settlement leaves them
  * open; src/server/playerstats.ts settles them when the match's event data is in. gs = anytime goalscorer and bk = player to
  * be booked (outcome = the player's id), cd35 = total cards over/under 3.5.
  */
-export const EVENT_FAMILIES: Family[] = ["gs", "bk", "cd"];
+export const EVENT_FAMILIES: Family[] = ["gs", "bk", "cd", "mw"];
+/** Minute markets: m10 / m15 / m20 = the result of the goals scored up to and including that minute (settled from goal minutes). */
+export const MINUTE_LINES = [10, 15, 20];
 export const isEventMarket = (market: string) => EVENT_FAMILIES.includes(parseMarket(market)?.family as Family);
 /** Player markets list their players from the prices, not from a fixed outcome list. */
 export const isPlayerMarket = (market: string) => market === "gs" || market === "bk";
@@ -50,7 +54,7 @@ export function rememberPlayers(names: Record<string, string>) {
 }
 export const playerName = (id: string) => PLAYER_NAMES.get(id) ?? "Player";
 /** Display order of markets on a fixture. */
-const ORDER: Family[] = ["1x2", "ml", "dc", "dnb", "ou", "btts", "hts", "ats", "oe", "hc", "ht1x2", "cs", "gs", "cd", "bk"];
+const ORDER: Family[] = ["1x2", "ml", "dc", "dnb", "ou", "btts", "hts", "ats", "oe", "hc", "ht1x2", "h1ou", "htft", "h1cs", "mw", "cs", "gs", "cd", "bk"];
 
 export function parseMarket(key: string): Market | null {
   if ((PLAIN as string[]).includes(key)) return { key, family: key as Family, line: null };
@@ -60,6 +64,13 @@ export function parseMarket(key: string): Market | null {
     // Half lines only, so a total can never land exactly on the line.
     return tenths % 10 === 5 ? { key, family: "ou", line: tenths / 10 } : null;
   }
+  const h1 = /^h1ou(\d{1,2})$/.exec(key);
+  if (h1) {
+    const tenths = Number(h1[1]);
+    return tenths % 10 === 5 ? { key, family: "h1ou", line: tenths / 10 } : null;
+  }
+  const mw = /^m(\d{2})$/.exec(key);
+  if (mw) return MINUTE_LINES.includes(Number(mw[1])) ? { key, family: "mw", line: Number(mw[1]) } : null;
   const cd = /^cd(\d{1,3})$/.exec(key);
   if (cd) {
     const tenths = Number(cd[1]);
@@ -80,6 +91,8 @@ export function marketKey(family: Family, line?: number | null): string {
   const tenths = Math.round(Math.abs(line ?? 0) * 10);
   if (family === "ou") return `ou${tenths}`;
   if (family === "cd") return `cd${tenths}`;
+  if (family === "h1ou") return `h1ou${tenths}`;
+  if (family === "mw") return `m${Math.round(line ?? 10)}`;
   if (family === "hc") return `hc${(line ?? 0) < 0 ? "-" : "+"}${tenths}`;
   return family;
 }
@@ -92,6 +105,11 @@ export const CORRECT_SCORES: Partial<Record<Sport, string[]>> = {
   Football: ["1-0", "2-0", "2-1", "3-0", "3-1", "3-2", "0-0", "1-1", "2-2", "3-3", "0-1", "0-2", "1-2", "0-3", "1-3", "2-3"],
   Tennis: ["2-0", "2-1", "1-2", "0-2"],
 };
+/** Half-time correct scores offered (any other half-time score makes every pick lose). */
+export const HALF_SCORES = ["0-0", "1-0", "0-1", "1-1", "2-0", "0-2", "2-1", "1-2", "2-2", "3-0", "0-3"];
+/** Half time / full time outcomes: h = home, d = draw, a = away, first letter the half-time result. */
+export const HTFT = ["hh", "hd", "ha", "dh", "dd", "da", "ah", "ad", "aa"];
+const htftLabel = (o: string) => o.split("").map((c) => (c === "h" ? "1" : c === "d" ? "X" : "2")).join("/");
 
 /** The outcomes of a market, with the short label shown on its odds button. */
 export function outcomesOf(market: string, sport?: string): { key: string; label: string }[] {
@@ -102,7 +120,14 @@ export function outcomesOf(market: string, sport?: string): { key: string; label
   switch (m.family) {
     case "1x2":
     case "ht1x2":
+    case "mw":
       return three;
+    case "h1ou":
+      return [{ key: "over", label: "Over" }, { key: "under", label: "Under" }];
+    case "htft":
+      return HTFT.map((o) => ({ key: o, label: htftLabel(o) }));
+    case "h1cs":
+      return HALF_SCORES.map((s) => ({ key: s, label: s.replace("-", "–") }));
     case "dc":
       return [{ key: "1x", label: "1X" }, { key: "12", label: "12" }, { key: "x2", label: "X2" }];
     case "dnb":
@@ -159,6 +184,14 @@ export function marketLabel(market: string, sport?: string): string {
       return `Total ${unitOf(sport)}: odd or even`;
     case "ht1x2":
       return "First-half result";
+    case "h1ou":
+      return `First-half goals ${m.line}`;
+    case "htft":
+      return "Half time / full time";
+    case "h1cs":
+      return "Half-time correct score";
+    case "mw":
+      return `Result after ${m.line} minutes`;
     case "hc":
       return `Handicap (home ${signed(m.line!)})`;
     case "cs":
@@ -167,11 +200,11 @@ export function marketLabel(market: string, sport?: string): string {
 }
 
 /** Every outcome must be priced for a market to be offered, except correct score, where any number of scores can be. */
-export const partialMarket = (market: string) => ["cs", "gs", "bk"].includes(parseMarket(market)?.family ?? "");
+export const partialMarket = (market: string) => ["cs", "gs", "bk", "h1cs"].includes(parseMarket(market)?.family ?? "");
 
 /** Markets an admin can price for each sport. `lines` are the lines the form starts with; the admin can change them. */
 export const SPORT_MARKETS: Record<Sport, { family: Family; lines?: number[] }[]> = {
-  Football: [{ family: "1x2" }, { family: "dc" }, { family: "dnb" }, { family: "ou", lines: [0.5, 1.5, 2.5, 3.5, 4.5] }, { family: "btts" }, { family: "hts" }, { family: "ats" }, { family: "oe" }, { family: "hc", lines: [-1, 1, -1.5] }, { family: "ht1x2" }, { family: "cs" }, { family: "gs" }, { family: "bk" }, { family: "cd" }],
+  Football: [{ family: "1x2" }, { family: "dc" }, { family: "dnb" }, { family: "ou", lines: [0.5, 1.5, 2.5, 3.5, 4.5] }, { family: "btts" }, { family: "hts" }, { family: "ats" }, { family: "oe" }, { family: "hc", lines: [-1, 1, -1.5] }, { family: "ht1x2" }, { family: "h1ou", lines: [0.5, 1.5, 2.5] }, { family: "htft" }, { family: "h1cs" }, { family: "mw", lines: MINUTE_LINES }, { family: "cs" }, { family: "gs" }, { family: "bk" }, { family: "cd" }],
   Basketball: [{ family: "ml" }, { family: "hc", lines: [-5.5] }, { family: "ou", lines: [165.5] }],
   Tennis: [{ family: "ml" }, { family: "hc", lines: [-1.5] }, { family: "ou", lines: [2.5] }, { family: "cs" }],
   // Moneyline sports (no draw in the main market): winner, plus a total where the sport has a score.
@@ -222,6 +255,16 @@ export function pickLabel(market: string, outcome: string, home: string, away: s
       return `${side(outcome)} to win`;
     case "ht1x2":
       return `Half time: ${side(outcome)}`;
+    case "h1ou":
+      return `First half: ${outcome === "over" ? "Over" : "Under"} ${m.line} goals`;
+    case "htft": {
+      const s = (c: string | undefined) => (c === "h" ? home : c === "a" ? away : "Draw");
+      return `HT/FT: ${s(outcome[0])} / ${s(outcome[1])}`;
+    }
+    case "h1cs":
+      return `Half-time score ${outcome.replace("-", "–")}`;
+    case "mw":
+      return outcome === "draw" ? `Draw after ${m.line} minutes` : `${side(outcome)} ahead after ${m.line} minutes`;
     case "dc":
       return outcome === "1x" ? `${home} or draw` : outcome === "x2" ? `Draw or ${away}` : `${home} or ${away}`;
     case "dnb":
@@ -287,6 +330,20 @@ export function resolveOutcome(market: string, outcome: string, home: number, aw
     case "ht1x2":
       if (!ht) return "void";
       return outcome === winner(ht.home, ht.away) ? "won" : "lost";
+    case "h1ou":
+      if (!ht) return "void";
+      return (ht.home + ht.away > m.line! ? "over" : "under") === outcome ? "won" : "lost";
+    case "htft": {
+      if (!ht || !HTFT.includes(outcome)) return "void";
+      const c = (r: string) => (r === "home" ? "h" : r === "away" ? "a" : "d");
+      return outcome === c(winner(ht.home, ht.away)) + c(result) ? "won" : "lost";
+    }
+    case "h1cs":
+      if (!ht || !/^\d{1,2}-\d{1,2}$/.test(outcome)) return "void";
+      return outcome === `${ht.home}-${ht.away}` ? "won" : "lost";
+    case "mw":
+      // Settled from goal minutes (settleMinuteMarkets), never from the final score.
+      return "void";
     case "hc":
       return outcome === winner(home + m.line!, away) ? "won" : "lost";
     case "cs":

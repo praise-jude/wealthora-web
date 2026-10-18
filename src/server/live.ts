@@ -84,7 +84,9 @@ export async function syncLive(opts: { autoLive: boolean; now?: number }): Promi
       if (!m) continue;
       const hs = m.score.fullTime.home ?? 0, as = m.score.fullTime.away ?? 0;
       if (m.status === "FINISHED") {
-        const r = await settleFixture(f.$id, hs, as);
+        // The half-time score too, so first-half markets (half-time result, first-half goals, HT/FT, half-time score) settle.
+        const ht = m.score.halfTime?.home != null && m.score.halfTime.away != null ? { home: m.score.halfTime.home, away: m.score.halfTime.away } : null;
+        const r = await settleFixture(f.$id, hs, as, undefined, ht);
         if (r.ok) settled++;
         continue;
       }

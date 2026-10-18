@@ -19,7 +19,7 @@ import { create, forget, get, getMany, isConflict, list, listAll, newId, nowIso,
 import { sql } from "./sql.ts";
 import {
   betOutcome, boostBps, boostTopOf, insuranceFee, cashOutValue, FLEX_RULES, SYSTEM_MAX_LEGS, SYSTEM_MIN_LEGS, systemLines, checkPrices, combinedOdds, DEFAULT_LIMITS, IN_PLAY_DELAY_MS, K, LIVE_WINDOW_MIN, mainMarket, MAX_LEGS, parseMarket, pickLabel, PLAY_GRANT, potentialFor,
-  insuredAmount, isEventMarket, isPlayerMarket, outcomesOf, resolveOutcome, selectionId, type BetLimits, type HalfTime, type Insurance, type LegResult,
+  insuredAmount, isEventMarket, isPlayerMarket, outcomesOf, resolveOutcome, selectionId, HALF_FAMILIES, type BetLimits, type Family, type HalfTime, type Insurance, type LegResult,
 } from "../lib/betting.ts";
 import { builderPrice, deriveFootballPrices } from "../lib/builder.ts";
 import { rgBetBlock } from "./rg.ts";
@@ -918,7 +918,7 @@ export async function settleFixture(fixtureId: string, home: number, away: numbe
       half = f.ht_home != null && f.ht_away != null ? { home: f.ht_home, away: f.ht_away } : null;
     } else {
       const sels = await listAll<SelectionRow>("selections", [Q.equal("fixture_id", fixtureId)]);
-      if (!half && sels.some((s) => parseMarket(s.market)?.family === "ht1x2")) return { ok: false, error: "This match has first-half bets, so enter the half-time score too." };
+      if (!half && sels.some((s) => HALF_FAMILIES.includes(parseMarket(s.market)?.family as Family))) return { ok: false, error: "This match has first-half bets, so enter the half-time score too." };
       const a = audit(`settled ${f.home} v ${f.away} at ${home}–${away}${half ? ` (half time ${half.home}–${half.away})` : ""}`, fixtureId);
       await transact([
         op.update("fixtures", fixtureId, { status: "settled", home_score: home, away_score: away, ht_home: half?.home ?? null, ht_away: half?.away ?? null, settled_at: nowIso() }),
