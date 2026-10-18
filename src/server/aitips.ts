@@ -33,6 +33,13 @@ export const TIPS_PER_DAY = 10;
 export const PRO_TIPS_PER_DAY = 10;
 const MIN_CHANCE = 0.55, MAX_CHANCE = 0.85;
 /**
+ * Pro tips are 70%+ only (owner's rule, 18 Oct 2026: fewer tips, but ones people can trust). On our graded record, tips rated 70%+
+ * won 85% (55 of 65) against 50% under 60%. Their odds can be as low as 1.15 (an 80% pick pays about 1.20), and the likeliest
+ * kinds of pick (over 1.5, double chance, under 3.5) may make up more of the day. Free tips need 60%+.
+ */
+export const PRO_MIN_CHANCE = 0.7;
+const PRO_MIN_ODDS = 115, PRO_MAX_SAFE = 6, FREE_MIN_CHANCE = 0.6;
+/**
  * No tip at odds under 1.35: there the bookmaker's margin takes most of the win, so even a well-judged 75% tip loses money over
  * time (the record showed 73% hits but -14.5% at average odds 1.33 on 2026-10-15). Outcomes without a price are unaffected.
  */
@@ -69,7 +76,7 @@ export const MAX_SAFE = 3;
  * The model's tip options for one match, best first: every outcome between 55% and 85%, ranked by chance with a bonus for a match
  * winner (+0.12) or a 2.5-goals / both-teams-to-score call (+0.08), so those win over a "safe" pick unless the safe one is far likelier.
  */
-export function tipOptions(prices: Record<string, number>, home: string, away: string, model: { lh: number; la: number } | null = null, weight = 0) {
+export function tipOptions(prices: Record<string, number>, home: string, away: string, model: { lh: number; la: number } | null = null, weight = 0, minOdds = MIN_TIP_ODDS) {
   const h = prices["1x2:home"], d = prices["1x2:draw"], a = prices["1x2:away"];
   if (!h || !d || !a) return [];
   const ou = prices["ou25:over"] && prices["ou25:under"] ? { over: prices["ou25:over"]!, under: prices["ou25:under"]! } : null;
@@ -83,7 +90,7 @@ export function tipOptions(prices: Record<string, number>, home: string, away: s
     return { market: m, outcome, chance: jointChance([{ market: m, outcome }], goals), marketChance, modelChance, odds };
   })
     .filter((c) => c.chance >= MIN_CHANCE && c.chance <= MAX_CHANCE)
-    .filter((c) => !c.odds || c.odds >= MIN_TIP_ODDS)
+    .filter((c) => !c.odds || c.odds >= minOdds)
     // The model must not disagree: an outcome it rates well below the bookmakers is skipped.
     .filter((c) => c.modelChance === null || c.modelChance >= c.marketChance - AGREE_GAP)
     .map((c) => {
@@ -126,20 +133,28 @@ export async function ensureTips(now = Date.now()): Promise<number> {
     // best tip is a safe one gets its best non-safe option instead once the day's safe tips are used up.
     type Pick = { f: Row<FixtureRow>; t: ReturnType<typeof tipOptions>[number] };
     const options = fixtures
-      .map((f) => ({ f, opts: tipOptions(prices.get(f.$id) ?? {}, f.home, f.away, models.get(f.$id) ?? null, weight) }))
-      .filter((x) => x.opts.length > 0)
+      .map((f) => ({
+        f,
+        opts: tipOptions(prices.get(f.$id) ?? {}, f.home, f.away, models.get(f.$id) ?? null, weight).filter((o) => o.chance >= FREE_MIN_CHANCE),
+        // Pro: only 70%+ options, surest first (odds down to 1.15).
+        pro: tipOptions(prices.get(f.$id) ?? {}, f.home, f.away, models.get(f.$id) ?? null, weight, PRO_MIN_ODDS).filter((o) => o.chance >= PRO_MIN_CHANCE).sort((x, y) => y.chance - x.chance),
+      }))
+      .filter((x) => x.opts.length > 0 || x.pro.length > 0)
       .filter((x, i, all) => !have.some((t) => t.match === `${x.f.home} v ${x.f.away}`) && all.findIndex((y) => y.f.home === x.f.home && y.f.away === x.f.away) === i)
-      .sort((a, b) => b.opts[0]!.chance - a.opts[0]!.chance);
+      .sort((a, b) => Math.max(b.pro[0]?.chance ?? 0, b.opts[0]?.chance ?? 0) - Math.max(a.pro[0]?.chance ?? 0, a.opts[0]?.chance ?? 0));
     // Free and Pro each get at most MAX_SAFE safe tips. Tips are dealt in turn: free when free is behind (or Pro is full), else Pro.
     const safeUsed = { free: have.filter((t) => !t.pro && SAFE.has(t.market)).length, pro: have.filter((t) => t.pro && SAFE.has(t.market)).length };
     const count = { free: have.filter((t) => !t.pro).length, pro: have.filter((t) => t.pro).length };
     const picks: (Pick & { pro: boolean })[] = [];
-    for (const { f, opts } of options) {
+    // Pro first: every match with a 70%+ option goes to Pro (its surest option) until Pro is full; free tips get the rest (60%+).
+    for (const { f, opts, pro } of options) {
       const freeOpen = count.free < TIPS_PER_DAY, proOpen = count.pro < PRO_TIPS_PER_DAY;
       if (!freeOpen && !proOpen) break;
-      const tier: "free" | "pro" = freeOpen && (count.free <= count.pro || !proOpen) ? "free" : "pro";
-      const t = opts.find((o) => !o.safe || safeUsed[tier] < MAX_SAFE);
+      const proPick = proOpen ? pro.find((o) => !o.safe || safeUsed.pro < PRO_MAX_SAFE) : undefined;
+      const freePick = !proPick && freeOpen ? opts.find((o) => !o.safe || safeUsed.free < MAX_SAFE) : undefined;
+      const t = proPick ?? freePick;
       if (!t) continue;
+      const tier: "free" | "pro" = proPick ? "pro" : "free";
       if (t.safe) safeUsed[tier]++;
       count[tier]++;
       picks.push({ f, t, pro: tier === "pro" });
