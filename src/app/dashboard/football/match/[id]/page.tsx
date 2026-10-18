@@ -8,13 +8,13 @@ import { ProLock } from "@/components/football/ProLock";
 import { requireUser } from "@/server/auth";
 import { ttl } from "@/server/appwrite";
 import { sameTeam } from "@/server/freefeed";
-import { publicMatches, type PublicMatch } from "@/server/matchpages";
-import { matchDetail, scoresPro, type Lineup, type TimelineEvent } from "@/server/scores";
+import { publicMatch, publicMatches, type PublicMatch } from "@/server/matchpages";
+import { headerById, matchDetail, scoresPro, type Lineup, type TimelineEvent } from "@/server/scores";
+import { MatchHeader } from "@/components/football/MatchHeader";
 
 export const metadata: Metadata = { title: "Match centre" };
 export const dynamic = "force-dynamic";
 
-const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
 function Icon({ e }: { e: TimelineEvent }) {
   if (e.kind === "yellow") return <span aria-label="Yellow card" className="inline-block h-4 w-3 rounded-sm bg-yellow-400" />;
@@ -88,32 +88,22 @@ export default async function MatchCentre({ params }: PageProps<"/dashboard/foot
   const live = m.status === "live" || m.status === "ht";
   // Our own fixture for this match (same kick-off within 3 hours, both teams agree): its odds are one tap away.
   const ours = mine.find((f) => Math.abs(Date.parse(f.startsAt) - Date.parse(m.kickoff)) < 3 * 3_600_000 && sameTeam(f.home, m.home.name) >= 0.5 && sameTeam(f.away, m.away.name) >= 0.5);
-  const status = m.status === "ft" ? "Full time" : m.status === "ht" ? "Half-time" : live ? (m.minute ?? "Live") : m.status === "off" ? "Postponed" : when(m.kickoff);
+  // The scores-app header (countdown, form, positions) with our engine's chances when we price this match.
+  const [header, chances] = await Promise.all([
+    headerById(id).catch(() => null),
+    ours ? publicMatch(ours.id).then((r) => r?.chances ?? null).catch(() => null) : Promise.resolve(null),
+  ]);
 
   return (
     <>
       {live && <AutoRefresh every={30_000} />}
       <Link href="/dashboard/football" className="w-fit text-sm font-semibold text-orange no-underline">← Live scores</Link>
 
-      <div className="flex flex-col items-center gap-3 rounded-xl border border-line bg-card p-5">
-        <span className="text-xs font-bold uppercase tracking-wide text-muted">{m.league}{m.matchday ? ` · round ${m.matchday}` : ""}</span>
-        <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-3">
-          <span className="flex min-w-0 flex-col items-center gap-2 text-center">
-            <Crest src={m.home.crest} size={56} />
-            <span className="text-sm font-extrabold sm:text-base">{m.home.name}</span>
-          </span>
-          <span className="flex flex-col items-center gap-1">
-            <span className={`text-4xl font-extrabold tabular-nums ${live ? "text-danger" : ""}`}>{m.score ? `${m.score.home} – ${m.score.away}` : "vs"}</span>
-            <span className={`text-sm font-bold ${live ? "text-danger" : "text-muted"}`}>{status}</span>
-            {m.ht && m.status !== "upcoming" && <span className="text-xs text-muted">HT {m.ht.home}–{m.ht.away}</span>}
-          </span>
-          <span className="flex min-w-0 flex-col items-center gap-2 text-center">
-            <Crest src={m.away.crest} size={56} />
-            <span className="text-sm font-extrabold sm:text-base">{m.away.name}</span>
-          </span>
-        </div>
+      {header && <MatchHeader h={header} chances={chances} />}
+      <div className="flex flex-wrap items-center justify-center gap-3">
+        {m.ht && m.status !== "upcoming" && <span className="text-xs text-muted">Half-time {m.ht.home}–{m.ht.away}</span>}
         <span className="text-center text-xs text-muted">
-          {[m.venue, m.referee && `Referee: ${m.referee}`, m.attendance && `Attendance: ${m.attendance.toLocaleString("en-US")}`].filter(Boolean).join(" · ")}
+          {[m.referee && `Referee: ${m.referee}`, m.attendance && `Attendance: ${m.attendance.toLocaleString("en-US")}`].filter(Boolean).join(" · ")}
         </span>
         {ours && m.status !== "ft" && (
           <Link href={`/dashboard/match/${ours.id}`} className="inline-flex h-10 items-center rounded-lg bg-orange px-5 text-sm font-bold text-white no-underline hover:bg-blue">

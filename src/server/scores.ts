@@ -43,7 +43,7 @@ type ApiMatch = {
 };
 export type ScoreMatch = {
   id: number; code: string; league: string; emblem: string | null; kickoff: string; status: "upcoming" | "live" | "ht" | "ft" | "off";
-  minute: string | null; home: { name: string; full: string; crest: string | null }; away: { name: string; full: string; crest: string | null };
+  minute: string | null; home: { id: number; name: string; full: string; crest: string | null }; away: { id: number; name: string; full: string; crest: string | null };
   score: { home: number; away: number } | null; ht: { home: number; away: number } | null; matchday: number | null;
 };
 export type TableRow = { pos: number; team: string; crest: string | null; played: number; won: number; draw: number; lost: number; gd: number; points: number; form: string | null };
@@ -68,7 +68,7 @@ function view(m: ApiMatch): ScoreMatch {
     id: m.id, code: m.competition.code, league: competition(m.competition.code)?.name ?? m.competition.name, emblem: m.competition.emblem ?? null,
     kickoff: m.utcDate, status: off ? "off" : ft ? "ft" : m.status === "PAUSED" ? "ht" : live ? "live" : "upcoming",
     minute: live && m.minute != null && m.minute !== "" ? `${m.minute}'` : null,
-    home: { name: name(m.homeTeam), full: m.homeTeam.name, crest: m.homeTeam.crest ?? null }, away: { name: name(m.awayTeam), full: m.awayTeam.name, crest: m.awayTeam.crest ?? null },
+    home: { id: m.homeTeam.id, name: name(m.homeTeam), full: m.homeTeam.name, crest: m.homeTeam.crest ?? null }, away: { id: m.awayTeam.id, name: name(m.awayTeam), full: m.awayTeam.name, crest: m.awayTeam.crest ?? null },
     score: has ? { home: m.score.fullTime.home!, away: m.score.fullTime.away! } : null, ht, matchday: m.matchday ?? null,
   };
 }
@@ -255,4 +255,54 @@ export function matchDetail(id: number): Promise<MatchDetail | null> {
       events, lineups: m.homeTeam.lineup?.length || m.awayTeam.lineup?.length ? { home: lineup(m.homeTeam), away: lineup(m.awayTeam) } : null, deep,
     };
   });
+}
+
+// ---------- Match header (countdown, form, positions) ----------
+export type FormResult = { r: "W" | "D" | "L"; text: string };
+
+/** A team's last 5 results, oldest first (cached 6 hours: one call per team). */
+export function teamForm(teamId: number, now = Date.now()): Promise<FormResult[]> {
+  return ttl(`form:${teamId}`, 6 * 3_600_000, async () => {
+    const from = new Date(now - 150 * 86_400_000).toISOString().slice(0, 10), to = new Date(now + 86_400_000).toISOString().slice(0, 10);
+    const j = await call<{ matches: ApiMatch[] }>(`/v4/teams/${teamId}/matches?status=FINISHED&dateFrom=${from}&dateTo=${to}`);
+    return j.matches
+      .filter((m) => m.score.fullTime.home != null && m.score.fullTime.away != null)
+      .sort((a, b) => a.utcDate.localeCompare(b.utcDate))
+      .slice(-5)
+      .map((m) => {
+        const home = m.homeTeam.id === teamId;
+        const us = home ? m.score.fullTime.home! : m.score.fullTime.away!, them = home ? m.score.fullTime.away! : m.score.fullTime.home!;
+        const r: FormResult["r"] = us > them ? "W" : us === them ? "D" : "L";
+        return { r, text: `${r === "W" ? "Won" : r === "D" ? "Drew" : "Lost"} ${us}–${them} ${home ? "v" : "at"} ${name(home ? m.awayTeam : m.homeTeam)}` };
+      });
+  });
+}
+
+export type HeaderSide = { name: string; crest: string | null; form: FormResult[]; position: number | null };
+export type MatchHeaderData = {
+  id: number; code: string; league: string; round: number | null; venue: string | null; kickoff: string;
+  status: ScoreMatch["status"]; minute: string | null; score: ScoreMatch["score"]; home: HeaderSide; away: HeaderSide;
+};
+
+/** Everything the match header shows for one scores-app match: form and league positions as well (each piece optional). */
+export async function headerById(id: number): Promise<MatchHeaderData | null> {
+  const m = await matchDetail(id).catch(() => null);
+  if (!m) return null;
+  const [hf, af, table] = await Promise.all([teamForm(m.home.id).catch(() => []), teamForm(m.away.id).catch(() => []), leagueTable(m.code).catch(() => null)]);
+  const pos = (n: string) => table?.table.find((r) => r.team === n)?.pos ?? null;
+  return {
+    id: m.id, code: m.code, league: m.league, round: m.matchday, venue: m.venue, kickoff: m.kickoff, status: m.status, minute: m.minute, score: m.score,
+    home: { name: m.home.name, crest: m.home.crest, form: hf, position: pos(m.home.name) },
+    away: { name: m.away.name, crest: m.away.crest, form: af, position: pos(m.away.name) },
+  };
+}
+
+/** The header for one of our own fixtures (found by kick-off day and both team names), or null when the scores data hasn't it. */
+export async function headerForFixture(f: { home: string; away: string; startsAt: string }): Promise<MatchHeaderData | null> {
+  const ko = Date.parse(f.startsAt);
+  const day = lagosToday(ko);
+  const { sameTeam } = await import("./freefeed");
+  const same = (a: string, t: ScoreMatch["home"]) => Math.max(sameTeam(a, t.name), sameTeam(a, t.full)) >= 0.5;
+  const m = (await scoresOn(day).catch(() => [])).find((x) => Math.abs(Date.parse(x.kickoff) - ko) < 3 * 3_600_000 && same(f.home, x.home) && same(f.away, x.away));
+  return m ? headerById(m.id) : null;
 }

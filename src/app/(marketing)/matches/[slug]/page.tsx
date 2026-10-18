@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { MatchHeader } from "@/components/football/MatchHeader";
+import { headerForFixture } from "@/server/scores";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { ButtonLink } from "@/components/ui/Button";
@@ -61,6 +63,8 @@ export default async function MatchPage({ params }: PageProps<"/matches/[slug]">
   const saved = me ? await pickFor(me.id, m.id) : null;
   // One clock reading for the whole render (never Date.now() inline: that makes the render impure).
   const now = clockNow();
+  // Badges, countdown, form and positions from the scores data (football only; null when it doesn't cover the match).
+  const header = m.sport.toLowerCase() === "football" ? await headerForFixture({ home: m.home, away: m.away, startsAt: m.startsAt }).catch(() => null) : null;
   // One address per match: an old or mistyped name part redirects to the right one.
   if (`/matches/${slug}` !== matchPath(m)) permanentRedirect(matchPath(m));
   const pick = c ? (c.home >= c.away && c.home >= c.draw ? `${m.home} to win` : c.away >= c.draw ? `${m.away} to win` : "Draw") : null;
@@ -72,10 +76,12 @@ export default async function MatchPage({ params }: PageProps<"/matches/[slug]">
   return (
     <section className="bg-page px-[clamp(16px,4vw,80px)] py-[clamp(32px,6vw,64px)]">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <div className="mx-auto flex max-w-[760px] flex-col gap-6">
+      <div className="mx-auto flex max-w-190 flex-col gap-6">
         <Link href="/matches" prefetch={false} className="w-fit text-sm">
           ← All matches
         </Link>
+        {/* The scores-app header (countdown, badges, form, positions, chances) when the scores data has this match; the plain one otherwise. */}
+        {header ? <MatchHeader h={header} chances={c ? { home: c.home, draw: c.draw, away: c.away } : null} /> : (
         <div className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-6 text-center">
           <span className="text-xs font-bold uppercase tracking-wide text-muted">
             {m.league} · {when(m.startsAt)}
@@ -93,6 +99,7 @@ export default async function MatchPage({ params }: PageProps<"/matches/[slug]">
             <span className="text-sm text-muted">{Date.parse(m.startsAt) <= clockNow() ? "Playing now · the result comes in at full time" : "Not started yet"}</span>
           )}
         </div>
+        )}
 
         {m.stream ? (
           <LivePlayer stream={m.stream} title={`${m.home} v ${m.away} live`} membersOnly={(await getSettings()).liveVideoMembersOnly} memberHref={`/dashboard/match/${m.id}`} />
