@@ -28,7 +28,7 @@ import { ownFootballPrices } from "../lib/ownodds.ts";
 import { ELO_SPORTS, eloChance, eloPrices, type EloTable } from "../lib/elo.ts";
 import { eloTables, forgetElo } from "./eloratings.ts";
 import { shinChances } from "../lib/builder.ts";
-import { freeOddsFor, freeOddsRows } from "./freeodds.ts";
+import { FDCUK_DIV, freeOddsFor, freeOddsRows } from "./freeodds.ts";
 
 const ODDS_API = () => (process.env.ODDS_API_URL || "https://api.the-odds-api.com").replace(/\/$/, "");
 const FD_API = () => (process.env.FOOTBALL_DATA_URL || "https://api.football-data.org").replace(/\/$/, "");
@@ -90,6 +90,8 @@ export const FREE_LEAGUES: { odds: string; fd: string; name: string }[] = [
   { odds: "soccer_efl_champ", fd: "ELC", name: "Championship (England)" },
   { odds: "soccer_netherlands_eredivisie", fd: "DED", name: "Eredivisie" },
   { odds: "soccer_portugal_primeira_liga", fd: "PPL", name: "Primeira Liga" },
+  // Brazil (season = calendar year, April to December). Not in the free odds file: priced from The Odds API, our model as fallback.
+  { odds: "soccer_brazil_campeonato", fd: "BSA", name: "Brasileirão Série A" },
 ];
 /** Leagues with odds and results from The Odds API alone (football-data.org's free plan doesn't have them). */
 export type OddsLeague = { odds: string; name: string; sport: string; markets: string; scores: boolean };
@@ -476,11 +478,13 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
     const own = new Set<string>();
     if (margin > 0 || freeRows.length) {
       const { MODEL_LEAGUES, modelGoals, modelConfidence } = await import("./engine.ts");
-      for (const l of MODEL_LEAGUES) own.add(l.fd);
+      // Leagues the free odds file covers are priced here; the others (Brazil) go to The Odds API while it's on.
+      for (const l of MODEL_LEAGUES) if (FDCUK_DIV[l.fd] || !oddsApiOn()) own.add(l.fd);
       const open = await listAll<FixtureRow>("fixtures", [Q.equal("status", "open"), Q.gt("starts_at", new Date(now).toISOString()), Q.limit(1000)]);
       for (const m of fd) {
         const lg = MODEL_LEAGUES.find((l) => l.fd === m.competition?.code);
         const ko = Date.parse(m.utcDate);
+        if (lg && !own.has(lg.fd)) continue;
         if (!lg || !["SCHEDULED", "TIMED"].includes(m.status) || ko < now + 15 * 60_000 || ko > now + 48 * HOUR || existing.has(`${EXT}fd${m.id}`)) continue;
         // Already on offer (e.g. priced by bookmakers before): leave it.
         if (open.some((f) => findFdMatch(f, [m]))) continue;

@@ -61,6 +61,9 @@ export async function setEngineModes(value: string, weight: string) {
 export const MODEL_LEAGUES = FREE_LEAGUES.filter((l) => l.fd !== "CL");
 const DAY = 86_400_000;
 const seasonOf = (t: number) => { const d = new Date(t); return d.getUTCMonth() >= 6 ? d.getUTCFullYear() : d.getUTCFullYear() - 1; };
+/** Leagues whose season is the calendar year (football-data.org numbers them by that year): Brazil. */
+const CALENDAR_SEASON = new Set(["BSA"]);
+const seasonFor = (code: string, t: number) => (CALENDAR_SEASON.has(code) ? new Date(t).getUTCFullYear() : seasonOf(t));
 
 // ---------- history ----------
 type SyncState = { done: string[]; refreshed: Record<string, string>; error: string | null; at: string | null; xgDone?: string[]; xgAt?: string | null };
@@ -249,11 +252,10 @@ export async function xgCoverage(): Promise<{ leagues: { name: string; withXg: n
 export async function syncHistory(now = Date.now(), maxCalls = 3): Promise<string> {
   if (!historyEnabled()) return "football-data.org key not set";
   const st = await syncState();
-  const cur = seasonOf(now);
   const today = new Date(now).toISOString().slice(0, 10);
   const jobs: [string, number][] = [];
-  for (const l of MODEL_LEAGUES) for (const s of [cur - 3, cur - 2, cur - 1]) if (!st.done.includes(`${l.fd}:${s}`)) jobs.push([l.fd, s]);
-  for (const l of MODEL_LEAGUES) if (st.refreshed[l.fd] !== today) jobs.push([l.fd, cur]);
+  for (const l of MODEL_LEAGUES) { const cur = seasonFor(l.fd, now); for (const s of [cur - 3, cur - 2, cur - 1]) if (!st.done.includes(`${l.fd}:${s}`)) jobs.push([l.fd, s]); }
+  for (const l of MODEL_LEAGUES) if (st.refreshed[l.fd] !== today) jobs.push([l.fd, seasonFor(l.fd, now)]);
   let calls = 0, stored = 0;
   st.error = null;
   for (const [code, season] of jobs) {
@@ -261,7 +263,7 @@ export async function syncHistory(now = Date.now(), maxCalls = 3): Promise<strin
     calls++;
     try {
       stored += await storeSeason(code, season);
-      if (season === cur) st.refreshed[code] = today;
+      if (season === seasonFor(code, now)) st.refreshed[code] = today;
       else st.done.push(`${code}:${season}`);
     } catch (e) {
       st.error = e instanceof Error ? e.message : String(e);
