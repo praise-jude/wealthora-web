@@ -36,6 +36,7 @@ import { payWeeklyCashback } from "./vip";
 import { renewDuePro } from "./tipspro";
 import { archiveRun, settleMinuteMarkets, writeRoundups } from "./scores";
 import { gradeCornerTips, makeCornerTips } from "./corners";
+import { gradeHalfTips, makeHalfTips } from "./halftips";
 import { removeExpiredPro } from "./prochannel";
 import { aiOff, gameOff } from "./gamecontrols";
 import { weekKey, weekStart } from "../lib/vip";
@@ -109,6 +110,9 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
   // Corner tips (information): made once a day, graded when the stats file has the match.
   await step("cornerTips", () => makeCornerTips());
   await step("cornerTipsGraded", () => gradeCornerTips());
+  // First-half tips (information, own record): made once a day, graded from the half-time score.
+  await step("halfTips", () => makeHalfTips());
+  await step("halfTipsGraded", () => gradeHalfTips());
   await step("aiTipsTelegram", async () => (await postTipsToTelegram()).length);
   await step("aiTipsDigest", () => sendTipsDigest());
   // Pro channel: once a day, remove members whose Pro has ended (a marker row per day, so it runs once across servers).
