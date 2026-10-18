@@ -30,7 +30,15 @@ export const VALUE_EDGE = 0.05;
  * forecast. `xgWeight` starts at 0 like the rest: the xG model is a second opinion, not a replacement, and it only earns a share
  * where the graded record shows it beats the goals model (see tuneEngine).
  */
-export type Tuning = { weight: number; value: boolean; xgWeight: number; matches: number; picks: number; roi: number | null; at: string | null; note: string };
+export type Tuning = {
+  weight: number; value: boolean; xgWeight: number; matches: number; picks: number; roi: number | null; at: string | null; note: string;
+  /**
+   * Live calibration test (owner's request, 18 Oct 2026): the published win/draw/loss chances are sharpened, p^k renormalised.
+   * k is fitted weekly on the graded record and shrunk toward 1 by the evidence (n / (n + 300)), so it starts gentle; calSince is
+   * when the test began, so the report can compare published vs bookmaker chances on matches since then. 1 = off.
+   */
+  calK?: number; calSince?: string | null;
+};
 const NO_TUNING: Tuning = { weight: 0, value: false, xgWeight: 0, matches: 0, picks: 0, roi: null, at: null, note: "Not enough graded matches yet: published chances follow the bookmakers." };
 /** The tuner's view (engineTune), unless an admin set value picks or the model's share by hand (Admin → Developer API). */
 export const engineTuning = (): Promise<Tuning> =>
@@ -353,14 +361,22 @@ export type EnginePrediction = {
 };
 
 /** The full prediction from a fixture's prices (x100) and the model. Null without a result-market price. */
-export function predict(prices: Record<string, number>, model: { lh: number; la: number } | null, tuning: Pick<Tuning, "weight" | "value"> = NO_TUNING): EnginePrediction | null {
+export function predict(prices: Record<string, number>, model: { lh: number; la: number } | null, tuning: Pick<Tuning, "weight" | "value" | "calK"> = NO_TUNING): EnginePrediction | null {
   const h = prices["1x2:home"], d = prices["1x2:draw"], a = prices["1x2:away"];
   if (!h || !d || !a) return null;
   const ou = prices["ou25:over"] && prices["ou25:under"] ? { over: prices["ou25:over"]!, under: prices["ou25:under"]! } : null;
   const mg = fitGoals({ home: h, draw: d, away: a }, ou);
   const market = marketChances({ lh: mg.lh, la: mg.la });
   const goals = model && tuning.weight > 0 ? blendGoals({ lh: mg.lh, la: mg.la }, model, tuning.weight) : { lh: mg.lh, la: mg.la };
-  const blend = marketChances(goals);
+  const raw = marketChances(goals);
+  // Calibration test: sharpen the result chances by k (1 = unchanged); totals are left as they are.
+  const k = tuning.calK ?? 1;
+  const sharp = k === 1 ? null : (() => {
+    const q = [raw.home ** k, raw.draw ** k, raw.away ** k];
+    const s = q[0]! + q[1]! + q[2]!;
+    return { home: q[0]! / s, draw: q[1]! / s, away: q[2]! / s };
+  })();
+  const blend = sharp ? { ...raw, ...sharp } : raw;
   const mo = model ? marketChances(model) : null;
   // The model's value candidate: its own chance times the price at least VALUE_EDGE above 1 (the best one if several).
   let candidate: EnginePrediction["candidate"] = null;
@@ -509,7 +525,8 @@ export async function engineRecord(days = 90, now = Date.now()) {
  */
 export async function tuneEngine(now = Date.now(), force = false): Promise<Tuning> {
   const saved = await get<{ value: string; updated_at: string }>("settings", "engineTune").catch(() => null);
-  if (!force && saved && now - Date.parse(saved.updated_at) < 7 * DAY) return engineTuning();
+  // Weekly, and straight away once after the calibration test was added (a saved tuning without calK).
+  if (!force && saved && now - Date.parse(saved.updated_at) < 7 * DAY && saved.value.includes("calK")) return engineTuning();
   const rows = (await listAll<PredRow>("engine_preds", [Q.gt("starts_at", new Date(now - 180 * DAY).toISOString()), Q.limit(20_000)])).filter((r) => r.result && r.result !== "void");
   const withModel = rows.filter((r) => r.mo_home != null && r.mo_draw != null && r.mo_away != null);
   let weight = 0, best = Infinity, base = Infinity;
@@ -533,7 +550,23 @@ export async function tuneEngine(now = Date.now(), force = false): Promise<Tunin
   // before each test week, and give the xG model a share only where it is clearly better on matches we already know the answer to.
   // This is a measurement, not a promise: it starts at 0 and needs a clear margin (XG_EDGE) before it moves.
   const xgWeight = await measureXgEdge(now);
+  // Calibration test: the curve that fits the graded record best (bookmaker chances, p^k), shrunk toward 1 by how much evidence
+  // there is, and kept between 0.9 and 1.3 so a run of luck can't move the chances far.
+  let calK = 1;
+  if (rows.length >= 100) {
+    const llk = (kk: number) => rows.reduce((a, r) => {
+      const q = [r.m_home ** kk, r.m_draw ** kk, r.m_away ** kk];
+      const i = ["home", "draw", "away"].indexOf(r.result!);
+      return a - Math.log(Math.max(1e-6, q[i]! / (q[0]! + q[1]! + q[2]!)));
+    }, 0);
+    let bestK = 1, bestL = llk(1);
+    for (let kk = 0.8; kk <= 1.8001; kk += 0.02) { const l = llk(kk); if (l < bestL) { bestL = l; bestK = kk; } }
+    calK = Math.round(Math.min(1.3, Math.max(0.9, 1 + (bestK - 1) * (rows.length / (rows.length + 300)))) * 1000) / 1000;
+  }
+  const prev = saved ? (JSON.parse(saved.value) as Partial<Tuning>) : null;
+  const calSince = calK !== 1 ? (prev?.calSince ?? new Date(now).toISOString()) : null;
   const t: Tuning = {
+    calK, calSince,
     weight, value, xgWeight, matches: withModel.length, picks: rec.value.picks, roi: rec.value.roi, at: new Date(now).toISOString(),
     note:
       withModel.length < 300
@@ -543,8 +576,8 @@ export async function tuneEngine(now = Date.now(), force = false): Promise<Tunin
           : "The bookmakers alone are still more accurate: model weight 0%.",
   };
   const v = JSON.stringify(t);
-  if (await get("settings", "engineTune")) await update("settings", "engineTune", { value: v.slice(0, 500), updated_at: nowIso() });
-  else await create("settings", "engineTune", { value: v.slice(0, 500), updated_by: null, updated_at: nowIso() });
+  if (await get("settings", "engineTune")) await update("settings", "engineTune", { value: v.slice(0, 1000), updated_at: nowIso() });
+  else await create("settings", "engineTune", { value: v.slice(0, 1000), updated_by: null, updated_at: nowIso() });
   return t;
 }
 

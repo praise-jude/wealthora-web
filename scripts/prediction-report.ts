@@ -50,6 +50,16 @@ console.log(`  average CLV ${pc(clv.clv)} · beat the closing price ${clv.beat}/
 
 const t = await engineTuning();
 const modes = await engineModes();
+// The live calibration test: published (calibrated) chances against the bookmakers' on matches since the test began.
+if (t.calSince) {
+  const rows = (await listAll<{ m_home: number; m_draw: number; m_away: number; b_home: number; b_draw: number; b_away: number; result: string | null }>("engine_preds", [Q.gt("starts_at", t.calSince), Q.limit(10_000)]))
+    .filter((r) => r.result && r.result !== "void");
+  const ll = (h: number, d: number, a: number, y: string) => -Math.log(Math.max(1e-6, ({ home: h, draw: d, away: a } as Record<string, number>)[y]! / (h + d + a)));
+  const m = rows.reduce((s, r) => s + ll(r.m_home, r.m_draw, r.m_away, r.result!), 0);
+  const b = rows.reduce((s, r) => s + ll(r.b_home, r.b_draw, r.b_away, r.result!), 0);
+  console.log(`\n=== Calibration test (live since ${t.calSince.slice(0, 10)}, k=${t.calK}) ===`);
+  console.log(rows.length ? `  ${rows.length} graded matches · log loss: calibrated ${f3(b / rows.length)} vs bookmakers ${f3(m / rows.length)} · ${b < m ? "calibration is ahead" : "bookmakers are ahead"}` : "  no graded matches since the test began yet");
+} else console.log("\n=== Calibration test: not running yet (it starts at the next weekly tuning) ===");
 console.log(`\n=== Engine settings ===`);
 console.log(`  model share in use: ${Math.round(t.weight * 100)}% (admin mode: ${modes.weight}) · value picks: ${t.value} (mode ${modes.value}) · xG share ${Math.round(t.xgWeight * 100)}%`);
 console.log(`  tuner note: ${t.note}`);
