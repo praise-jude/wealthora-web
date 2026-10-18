@@ -8,6 +8,9 @@ import { StatusBadge, type Tone } from "@/components/ui/StatusBadge";
 import { cn } from "@/components/ui/cn";
 import { requireAdmin } from "@/server/auth";
 import { tipsLive, type LiveTip, type TipState } from "@/server/tipslive";
+import { CopyTipsText } from "@/components/CopyTipsText";
+import { tipsAsText } from "@/lib/tipstext";
+import { proAcca, tipsDay } from "@/server/aitips";
 
 export const metadata: Metadata = { title: "AI Tips Live" };
 export const dynamic = "force-dynamic";
@@ -38,6 +41,8 @@ export default async function AiTipsLivePage({ searchParams }: PageProps<"/admin
   const rows = tips.filter((t) => (filter === "pro" ? t.pro : filter === "free" ? !t.pro : filter === "live" ? playing(t) : true));
   const count = (s: TipState) => tips.filter((t) => t.state === s).length;
   const anyLive = tips.some(playing);
+  // Every tip still to play, free and Pro, as arranged text to paste into a bet slip.
+  const asText = tipsAsText(tipsDay(), tips, proAcca(tips));
 
   return (
     <>
@@ -59,6 +64,8 @@ export default async function AiTipsLivePage({ searchParams }: PageProps<"/admin
           Yesterday&apos;s Pro results picture
         </a>
       </Card>
+
+      <CopyTipsText text={asText} title="Copy today's tips as text (free + Pro, for your bet slip)" />
 
       <section aria-label="Totals" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))] gap-3">
         <MetricCard label="Tips today" value={String(tips.length)} note={`${tips.filter((t) => t.pro).length} Pro · ${tips.filter((t) => !t.pro).length} free`} />

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { ProWatermark } from "@/components/ProWatermark";
+import { CopyTipsText } from "@/components/CopyTipsText";
+import { tipsAsText } from "@/lib/tipstext";
 import Link from "next/link";
 import { FaCheck, FaGem, FaTelegram, FaWandMagicSparkles, FaWhatsapp, FaXmark, FaXTwitter } from "react-icons/fa6";
 import { ButtonLink } from "@/components/ui/Button";
@@ -208,6 +210,7 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
                 <h2 className="m-0 flex items-center gap-2 text-xl font-extrabold">
                   <FaGem aria-hidden className="text-orange" /> Your Pro tips today
                 </h2>
+                <CopyTipsText text={tipsAsText(day, allTips, bigAcca)} title="Copy all today's tips as text (free + Pro)" />
                 {bigAcca && (
                   <div className="flex flex-col gap-1.5 rounded-xl bg-field p-3">
                     <strong>Pro accumulator (4 picks)</strong>

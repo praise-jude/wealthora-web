@@ -10,6 +10,7 @@ import { aiOff, gameOff } from "./gamecontrols";
 import { site } from "@/lib/site";
 import { alertAdmins, sendTelegram, sendTelegramPhoto, sendTelegramPhotoFile, telegramChannelCheck, telegramConfigured } from "./telegram";
 import { proTipsCard, resultsCard } from "./tipimage";
+import { tipsAsText } from "@/lib/tipstext";
 import { listSponsors } from "./sponsors";
 
 /**
@@ -75,6 +76,8 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
         if ((card && (await sendTelegramPhotoFile(id, card, fitCaption(caption, `Reasons and results: ${link}#pro`)))) || (await sendTelegram(id, text.slice(0, 3900)))) { sent = id; break; }
       }
       if (sent) {
+        // The same tips as plain text right after the picture, so they can be copied into a bet slip (Telegram: long-press → Copy).
+        await sendTelegram(sent, esc(tipsAsText(day, all, acca))).catch(() => false);
         // Remember the accumulator's legs so tomorrow's results card can say how it did.
         await update("settings", key, { value: JSON.stringify({ at: new Date(now).toISOString(), acca: acca?.legs.map((t) => t.id) ?? [] }), updated_at: new Date().toISOString() }).catch(() => {});
         done.push("pro tips");
