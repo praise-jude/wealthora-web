@@ -113,7 +113,7 @@ export default async function AiTipsLivePage({ searchParams }: PageProps<"/admin
                   </span>
                   <span className="flex w-48 flex-col">
                     <span className="font-bold text-orange">{t.label}</span>
-                    <span className="text-xs text-muted">{Math.round(t.chance / 10)}% chance{t.odds ? ` · odds ${(t.odds / 100).toFixed(2)}` : ""}</span>
+                    <span className="text-xs text-muted">{Math.round(t.chance / 10)}% chance{t.odds ? ` · odds ${(t.odds / 100).toFixed(2)}` : ""} · fair {(1000 / t.chance).toFixed(2)}</span>
                   </span>
                   <span className={cn("flex w-20 flex-col items-center", live && "text-danger")}>
                     <span className="text-lg font-extrabold tabular-nums">{t.live?.score ?? "–"}</span>

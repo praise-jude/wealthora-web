@@ -75,7 +75,10 @@ function TipCard({ t, big, canBet, video }: { t: Tip; big?: boolean; canBet?: bo
       <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="text-lg font-extrabold text-orange">{t.label}</span>
         {t.odds && <span className="text-sm text-muted">odds {formatOdds(t.odds)}</span>}
+        {/* The lowest price worth taking: below it the pick loses money over time (1 ÷ its chance). */}
+        <span className="text-sm font-semibold text-success" title="Bet only at this price or higher: below it the pick loses money over time.">fair odds {(1000 / t.chance).toFixed(2)}</span>
       </span>
+      <span className="text-xs text-muted">Bet only at {(1000 / t.chance).toFixed(2)} or higher. Compare bookmakers: the best price makes the biggest difference.</span>
       {t.reason && <p className="m-0 text-sm leading-relaxed text-body">{t.reason}</p>}
       <span className="text-xs text-muted">Model&apos;s expected goals: {t.xg}</span>
       {canBet && t.result === "pending" && (
