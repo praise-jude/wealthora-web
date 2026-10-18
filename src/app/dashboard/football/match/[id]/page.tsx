@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { CornersCard } from "@/components/football/CornersCard";
+import { statsForFixture } from "@/server/corners";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FaArrowRightArrowLeft, FaFutbol } from "react-icons/fa6";
@@ -89,6 +91,7 @@ export default async function MatchCentre({ params }: PageProps<"/dashboard/foot
   // Our own fixture for this match (same kick-off within 3 hours, both teams agree): its odds are one tap away.
   const ours = mine.find((f) => Math.abs(Date.parse(f.startsAt) - Date.parse(m.kickoff)) < 3 * 3_600_000 && sameTeam(f.home, m.home.name) >= 0.5 && sameTeam(f.away, m.away.name) >= 0.5);
   // The scores-app header (countdown, form, positions) with our engine's chances when we price this match.
+  const corners = await statsForFixture({ league: m.league, home: m.home.name, away: m.away.name, starts_at: m.kickoff }).catch(() => null);
   const [header, chances] = await Promise.all([
     headerById(id).catch(() => null),
     ours ? publicMatch(ours.id).then((r) => r?.chances ?? null).catch(() => null) : Promise.resolve(null),
@@ -111,6 +114,8 @@ export default async function MatchCentre({ params }: PageProps<"/dashboard/foot
           </Link>
         )}
       </div>
+
+      {corners && m.status === "upcoming" && <CornersCard p={corners} home={m.home.name} away={m.away.name} />}
 
       {!pro ? (
         <ProLock what="Goal scorers, cards, substitutions and line-ups" />

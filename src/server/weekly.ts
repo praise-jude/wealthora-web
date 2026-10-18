@@ -35,6 +35,7 @@ import { get, nowIso, op, transact } from "./appwrite";
 import { payWeeklyCashback } from "./vip";
 import { renewDuePro } from "./tipspro";
 import { archiveRun, settleMinuteMarkets, writeRoundups } from "./scores";
+import { gradeCornerTips, makeCornerTips } from "./corners";
 import { removeExpiredPro } from "./prochannel";
 import { aiOff, gameOff } from "./gamecontrols";
 import { weekKey, weekStart } from "../lib/vip";
@@ -105,6 +106,9 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
   // Free AI tips run even while real-money betting is off.
   await step("aiTips", () => ensureTips());
   await step("aiTipsGraded", () => gradeTips());
+  // Corner tips (information): made once a day, graded when the stats file has the match.
+  await step("cornerTips", () => makeCornerTips());
+  await step("cornerTipsGraded", () => gradeCornerTips());
   await step("aiTipsTelegram", async () => (await postTipsToTelegram()).length);
   await step("aiTipsDigest", () => sendTipsDigest());
   // Pro channel: once a day, remove members whose Pro has ended (a marker row per day, so it runs once across servers).

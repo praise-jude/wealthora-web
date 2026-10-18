@@ -120,6 +120,8 @@ export const tables: Record<string, TableDef> = {
   // Which wallet each member pays into, per coin. Row id = cp + userId + asset (one pairing each).
   crypto_pairings: { columns: [s("user_id", 40, true), s("asset", 20, true), s("wallet_id", 40, true), d("created_at", true)], indexes: [k("user_id"), k("wallet_id"), k("asset")] },
   // Read & Earn: articles posted by admins (members only read them). Reward is in points (see lib/rewards.ts).
+  // Corner tips (corners.ts): free information picks on total corners, graded from the stats file a few days later. id = ct + fixture id.
+  corner_tips: { columns: [s("day", 10, true), s("fixture_id", 40, true), s("match", 200, true), s("league", 100, true), d("starts_at", true), i("line", true), s("pick", 6, true), i("chance", true), s("result", 10, true), i("actual"), d("created_at", true)], indexes: [k("day"), k("result")] },
   // Football archive (archive.ts): our own copy of every finished match from the paid feed, kept even if the subscription ends.
   // id = fa + football-data match id. detail = JSON (goals, cards, substitutions, line-ups); null until the details are saved.
   football_archive: {

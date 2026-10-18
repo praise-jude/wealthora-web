@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { CornersCard } from "@/components/football/CornersCard";
+import { statsForFixture } from "@/server/corners";
 import { MatchHeader } from "@/components/football/MatchHeader";
 import { headerForFixture } from "@/server/scores";
 import Link from "next/link";
@@ -63,6 +65,8 @@ export default async function MatchPage({ params }: PageProps<"/matches/[slug]">
   const saved = me ? await pickFor(me.id, m.id) : null;
   // One clock reading for the whole render (never Date.now() inline: that makes the render impure).
   const now = clockNow();
+  // Corners and shots expected (8 big leagues; null elsewhere or without enough history).
+  const corners = m.sport.toLowerCase() === "football" ? await statsForFixture({ league: m.league, home: m.home, away: m.away, starts_at: m.startsAt }).catch(() => null) : null;
   // Badges, countdown, form and positions from the scores data (football only; null when it doesn't cover the match).
   const header = m.sport.toLowerCase() === "football" ? await headerForFixture({ home: m.home, away: m.away, startsAt: m.startsAt }).catch(() => null) : null;
   // One address per match: an old or mistyped name part redirects to the right one.
@@ -106,6 +110,8 @@ export default async function MatchPage({ params }: PageProps<"/matches/[slug]">
         ) : m.hasVideo ? (
           <p className="m-0 rounded-2xl border border-orange bg-card p-4 text-center text-sm font-semibold">📺 Live video of this match starts here 30 minutes before kick-off.</p>
         ) : null}
+
+        {corners && <CornersCard p={corners} home={m.home} away={m.away} />}
 
         {c ? (
           <div className="flex flex-col gap-4 rounded-2xl border border-line bg-card p-6">

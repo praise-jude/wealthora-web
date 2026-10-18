@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cornerTips } from "@/server/corners";
 import { ProWatermark } from "@/components/ProWatermark";
 import { CopyTipsText } from "@/components/CopyTipsText";
 import { tipsAsText } from "@/lib/tipstext";
@@ -116,6 +117,7 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
   // The locked preview shows only which matches have Pro tips (league and teams), never the picks.
   const lockedList = !pro && lockedPro > 0 ? (await tipsFor(day, true).catch(() => [])).filter((t) => t.pro && t.result === "pending").map((t) => ({ league: t.league, match: t.match })) : [];
   const proCfg = await getSettings();
+  const ct = await cornerTips().catch(() => ({ today: [], recent: [], won: 0, lost: 0 }));
   const bigAcca = pro ? proAcca(allTips) : null;
   const fx = allTips.length ? await getMany<{ home: string; away: string; stream_url: string | null; status: string }>("fixtures", allTips.map((t) => t.fixtureId)).catch(() => new Map()) : new Map();
   const videos = new Map<string, string>();
@@ -234,6 +236,29 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
                     ))}
                   </ul>
                 )}
+              </div>
+            )}
+            {(ct.today.length > 0 || ct.won + ct.lost > 0) && (
+              <div className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 className="m-0 text-xl font-extrabold">🚩 Corner tips <span className="text-sm font-semibold text-muted">(beta)</span></h2>
+                  {ct.won + ct.lost > 0 && <span className="text-sm text-body">Last 30 days: {ct.won} won · {ct.lost} lost ({Math.round((ct.won / (ct.won + ct.lost)) * 100)}%)</span>}
+                </div>
+                {ct.today.length === 0 ? (
+                  <p className="m-0 text-sm text-muted">No corner tips today.</p>
+                ) : (
+                  <ul className="m-0 grid list-none gap-2 p-0 md:grid-cols-2">
+                    {ct.today.map((t) => (
+                      <li key={t.id} className="flex flex-col gap-0.5 rounded-xl bg-field p-3 text-sm">
+                        <span className="text-xs text-muted">{t.league} · {new Date(t.startsAt).toLocaleTimeString("en-GB", { timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit" })}</span>
+                        <strong>{t.match}</strong>
+                        <span className="font-bold text-orange">{t.pick === "over" ? "Over" : "Under"} {t.line} corners <span className="font-semibold text-muted">· {Math.round(t.chance * 100)}%</span></span>
+                        {t.result !== "pending" && <span className={t.result === "won" ? "text-success" : "text-danger"}>{t.result === "won" ? "Won" : t.result === "lost" ? "Lost" : "Void"}{t.actual != null ? ` · ${t.actual} corners` : ""}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="m-0 text-xs text-muted">Information only: graded a few days after each match, when the corner counts are published. Corners are hard to predict, so treat these as a guide.</p>
               </div>
             )}
             {!pro && lockedPro > 0 && (
