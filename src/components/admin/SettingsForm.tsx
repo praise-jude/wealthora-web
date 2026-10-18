@@ -154,6 +154,17 @@ export function SettingsForm({ values }: { values: Settings }) {
           </span>
         </label>
         <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" name="calTips" defaultChecked={values.calTips} className="mt-1 size-4 accent-orange" />
+          <span>
+            <strong>AI Tips and Pro use calibrated chances.</strong>
+            <span className="block text-xs text-muted">
+              The calibration test (started 18 Oct 2026) makes favourites slightly stronger on the match pages. On: AI Tips and Pro use it too, for match-result and
+              double-chance picks, from the next morning&apos;s tips. Some picks then cross the 70% Pro line. Switch on only after the prediction report&apos;s
+              &quot;Calibration test&quot; shows calibration ahead of the bookmakers over about 100 graded matches. Off: tips use the bookmakers&apos; chances.
+            </span>
+          </span>
+        </label>
+        <label className="flex items-start gap-3 text-sm">
           <input type="checkbox" name="autoLive" defaultChecked={values.autoLive} className="mt-1 size-4 accent-orange" />
           <span>
             <strong>Live betting on every covered match.</strong>

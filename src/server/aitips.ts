@@ -20,7 +20,7 @@
  *
  * Plain TypeScript with explicit .ts imports so it also runs from Node scripts and tests.
  */
-import { getMany, isConflict, list, listAll, nowIso, op, Q, transact, update, withLock, type Row } from "./appwrite.ts";
+import { get, getMany, isConflict, list, listAll, nowIso, op, Q, transact, update, withLock, type Row } from "./appwrite.ts";
 import { aiAnswer } from "./assistant.ts";
 import { aiOff } from "./gamecontrols.ts";
 import { isDemoFixture, type FixtureRow, type SelectionRow } from "./betting.ts";
@@ -76,18 +76,31 @@ export const MAX_SAFE = 3;
  * The model's tip options for one match, best first: every outcome between 55% and 85%, ranked by chance with a bonus for a match
  * winner (+0.12) or a 2.5-goals / both-teams-to-score call (+0.08), so those win over a "safe" pick unless the safe one is far likelier.
  */
-export function tipOptions(prices: Record<string, number>, home: string, away: string, model: { lh: number; la: number } | null = null, weight = 0, minOdds = MIN_TIP_ODDS) {
+export function tipOptions(prices: Record<string, number>, home: string, away: string, model: { lh: number; la: number } | null = null, weight = 0, minOdds = MIN_TIP_ODDS, calK = 1) {
   const h = prices["1x2:home"], d = prices["1x2:draw"], a = prices["1x2:away"];
   if (!h || !d || !a) return [];
   const ou = prices["ou25:over"] && prices["ou25:under"] ? { over: prices["ou25:over"]!, under: prices["ou25:under"]! } : null;
   const market = fitGoals({ home: h, draw: d, away: a }, ou);
   // With our own model for this match (prediction engine), chances come from the blend of the market and the model.
   const goals = model && weight > 0 ? { ...market, ...blendGoals(market, model, weight) } : market;
+  // Calibrated match-result chances (Admin switch "AI Tips and Pro use calibrated chances"): p^k renormalised, k from the live test.
+  const cal = calK === 1 ? null : (() => {
+    const p = { home: jointChance([{ market: "1x2", outcome: "home" }], goals), draw: jointChance([{ market: "1x2", outcome: "draw" }], goals), away: jointChance([{ market: "1x2", outcome: "away" }], goals) };
+    const q = { home: p.home ** calK, draw: p.draw ** calK, away: p.away ** calK };
+    const s = q.home + q.draw + q.away;
+    return { home: q.home / s, draw: q.draw / s, away: q.away / s };
+  })();
+  const calibrated = (m: string, outcome: string, base: number) => {
+    if (!cal) return base;
+    if (m === "1x2") return cal[outcome as "home" | "draw" | "away"] ?? base;
+    if (m === "dc") return outcome === "1x" ? cal.home + cal.draw : outcome === "x2" ? cal.draw + cal.away : cal.home + cal.away;
+    return base;
+  };
   return CANDIDATES.map(([m, outcome]) => {
     const marketChance = jointChance([{ market: m, outcome }], market);
     const modelChance = model ? jointChance([{ market: m, outcome }], model) : null;
     const odds = prices[`${m}:${outcome}`];
-    return { market: m, outcome, chance: jointChance([{ market: m, outcome }], goals), marketChance, modelChance, odds };
+    return { market: m, outcome, chance: calibrated(m, outcome, jointChance([{ market: m, outcome }], goals)), marketChance, modelChance, odds };
   })
     .filter((c) => c.chance >= MIN_CHANCE && c.chance <= MAX_CHANCE)
     .filter((c) => !c.odds || c.odds >= minOdds)
@@ -126,7 +139,10 @@ export async function ensureTips(now = Date.now()): Promise<number> {
     }
     // Our model's view of each match: it blends into the chances only with the weight the evidence gives it (prediction engine
     // tuner), but it always checks that it agrees with the tip (see tipOptions).
-    const { weight } = await engineTuning().catch(() => ({ weight: 0 }));
+    const { weight, calK: testK } = await engineTuning().catch(() => ({ weight: 0, calK: 1 }));
+    // The live calibration test feeds the tips only when an admin has switched it on (Settings → Betting features).
+    const calOn = (await get<{ value: string }>("settings", "calTips").catch(() => null))?.value === "true";
+    const calK = calOn ? (testK ?? 1) : 1;
     const models = new Map<string, { lh: number; la: number } | null>();
     for (const f of fixtures) models.set(f.$id, await modelGoals(f.league, f.home, f.away).catch(() => null));
     // One tip per match (the feed can list a match twice), best matches first, and at most MAX_SAFE "safe" tips a day: a match whose
@@ -135,9 +151,9 @@ export async function ensureTips(now = Date.now()): Promise<number> {
     const options = fixtures
       .map((f) => ({
         f,
-        opts: tipOptions(prices.get(f.$id) ?? {}, f.home, f.away, models.get(f.$id) ?? null, weight).filter((o) => o.chance >= FREE_MIN_CHANCE),
+        opts: tipOptions(prices.get(f.$id) ?? {}, f.home, f.away, models.get(f.$id) ?? null, weight, MIN_TIP_ODDS, calK).filter((o) => o.chance >= FREE_MIN_CHANCE),
         // Pro: only 70%+ options, surest first (odds down to 1.15).
-        pro: tipOptions(prices.get(f.$id) ?? {}, f.home, f.away, models.get(f.$id) ?? null, weight, PRO_MIN_ODDS).filter((o) => o.chance >= PRO_MIN_CHANCE).sort((x, y) => y.chance - x.chance),
+        pro: tipOptions(prices.get(f.$id) ?? {}, f.home, f.away, models.get(f.$id) ?? null, weight, PRO_MIN_ODDS, calK).filter((o) => o.chance >= PRO_MIN_CHANCE).sort((x, y) => y.chance - x.chance),
       }))
       .filter((x) => x.opts.length > 0 || x.pro.length > 0)
       .filter((x, i, all) => !have.some((t) => t.match === `${x.f.home} v ${x.f.away}`) && all.findIndex((y) => y.f.home === x.f.home && y.f.away === x.f.away) === i)

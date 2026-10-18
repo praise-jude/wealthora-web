@@ -91,6 +91,8 @@ export type Settings = Record<NumberKey, number> & {
   liveVideoMembersOnly: boolean;
   /** Live betting switches itself on for every match that kicks off in a league with live scores, with automatic live odds. */
   autoLive: boolean;
+  /** AI Tips and Pro use the calibrated (live-test) chances for match-result and double-chance picks. Off until the test proves it. */
+  calTips: boolean;
   /** Ghana is open: members there pay in and withdraw in cedis (mobile money). Only with the Gaming Commission of Ghana licence. */
   marketGH: boolean;
   /** Kenya is open: members there pay in and withdraw in shillings (M-Pesa). Only with the BCLB licence. */

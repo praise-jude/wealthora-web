@@ -94,6 +94,7 @@ export function defaultSettings(): Settings {
     apiSales: false,
     liveVideoMembersOnly: false,
     autoLive: false,
+    calTips: false,
     accaBoost: true,
     accaInsurance: true,
     missions: true,
@@ -142,6 +143,7 @@ async function load(): Promise<Settings> {
   s.apiSales = flag("apiSales");
   s.liveVideoMembersOnly = flag("liveVideoMembersOnly");
   s.autoLive = flag("autoLive");
+  s.calTips = flag("calTips");
   s.marketGH = flag("marketGH");
   s.marketKE = flag("marketKE");
   s.maintenanceMessage = byKey.get("maintenanceMessage") ?? "";
