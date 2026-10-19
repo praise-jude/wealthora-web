@@ -27,6 +27,7 @@ ${record}
 - [Home](${u}/): what the site offers and how it works
 - [Free AI football tips](${u}/tips): today's AI predictions, each with its chance, plus the graded record
 - [Football matches and predictions](${u}/matches): today's and upcoming matches, each with model chances (win/draw/loss, goals, likely scores)
+- [AI Tips Pro record](${u}/pro-record): every finished Pro tip, won or lost, with the win rate
 - [Proof of payouts and record](${u}/proof): results and payout record
 - [Tipster Battle](${u}/battle): free prediction game against the AI
 - [Markets](${u}/markets): naira exchange rates, crypto and gold prices

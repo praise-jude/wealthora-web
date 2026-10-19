@@ -5,7 +5,7 @@
 import "./load-env.ts";
 import { get, listAll, Q } from "../src/server/appwrite.ts";
 import { engineClv, engineModes, engineRecord, engineTuning } from "../src/server/engine.ts";
-import { tipsRecord } from "../src/server/aitips.ts";
+import { tipsClv, tipsRecord } from "../src/server/aitips.ts";
 
 const pc = (x: number | null | undefined) => (x == null ? "–" : `${(x * 100).toFixed(1)}%`);
 const f3 = (x: number | null | undefined) => (x == null ? "–" : x.toFixed(3));
@@ -60,6 +60,11 @@ if (t.calSince) {
   console.log(`\n=== Calibration test (live since ${t.calSince.slice(0, 10)}, k=${t.calK}) ===`);
   console.log(rows.length ? `  ${rows.length} graded matches · log loss: calibrated ${f3(b / rows.length)} vs bookmakers ${f3(m / rows.length)} · ${b < m ? "calibration is ahead" : "bookmakers are ahead"}` : "  no graded matches since the test began yet");
 } else console.log("\n=== Calibration test: not running yet (it starts at the next weekly tuning) ===");
+const tclv = await tipsClv(30);
+console.log("\n=== Tips vs the later odds (re-checked before kick-off, 30 days) ===");
+console.log(tclv.n && tclv.avg !== null
+  ? `  ${tclv.n} tips re-checked: price moved our way on ${tclv.ahead}, against us on ${tclv.behind} · average move ${tclv.avg >= 0 ? "+" : ""}${tclv.avg.toFixed(1)} pts (positive = we picked before the price shortened)`
+  : "  no re-checked tips yet");
 console.log(`\n=== Engine settings ===`);
 console.log(`  model share in use: ${Math.round(t.weight * 100)}% (admin mode: ${modes.weight}) · value picks: ${t.value} (mode ${modes.value}) · xG share ${Math.round(t.xgWeight * 100)}%`);
 console.log(`  tuner note: ${t.note}`);

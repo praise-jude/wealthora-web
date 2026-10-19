@@ -299,6 +299,9 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
                 href={viewer ? "/dashboard/tips-pro" : "/sign-up?next=%2Fdashboard%2Ftips-pro"}
               />
             )}
+            <Link href="/pro-record" className="w-fit text-sm font-bold text-blue">
+              See every Pro tip we have made, won and lost →
+            </Link>
             <AdSlot slot="tips" />
             {rest.length > 0 && (
               <div className="flex flex-col gap-2">

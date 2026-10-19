@@ -34,6 +34,7 @@ import { auditOp } from "./audit";
 import { get, nowIso, op, transact } from "./appwrite";
 import { payWeeklyCashback } from "./vip";
 import { renewDuePro } from "./tipspro";
+import { sendProReminders } from "./proreminders";
 import { archiveRun, settleMinuteMarkets, writeRoundups } from "./scores";
 import { gradeCornerTips, makeCornerTips } from "./corners";
 import { gradeHalfTips, makeHalfTips } from "./halftips";
@@ -128,6 +129,8 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
   await step("footballArchive", async () => ((await archiveRun()) === "up to date" ? 0 : 1));
   // Football hub news: yesterday's results round-ups (a few leagues per run, each written once).
   await step("footballNews", () => writeRoundups());
+  // Pro renewal reminders (2 days before and on the last day) for members without auto-renew.
+  await step("proReminders", () => sendProReminders());
   // AI Tips Pro auto-renewals (only members who switched it on; never twice per period).
   await step("proRenewals", async () => ((await aiOff("tips")) || (await gameOff("tips-pro")) ? 0 : renewDuePro({ week: cfg.proWeekPrice * 100, month: cfg.proMonthPrice * 100 })));
   await step("airtimeRewards", () => sweepAirtime(cfg));

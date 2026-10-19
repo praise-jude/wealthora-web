@@ -273,17 +273,19 @@ export async function weeklyAiReport(now = Date.now()): Promise<boolean> {
     const roi = priced.length ? priced.reduce((a, t) => a + (t.result === "won" ? t.odds! / 100 - 1 : -1), 0) / priced.length : null;
     return `${name}: ${won} won, ${l.length - won} lost (${Math.round((won / l.length) * 100)}%)${roi !== null ? ` · money ${roi >= 0 ? "+" : ""}${(roi * 100).toFixed(1)}%` : ""}`;
   };
-  const { tipGuard } = await import("./aitips");
+  const { tipGuard, tipsClv } = await import("./aitips");
   const { cornerTips } = await import("./corners");
   const { halfTips } = await import("./halftips");
   const { proSales } = await import("./tipspro");
   const [g, ct, hf, sales] = await Promise.all([tipGuard(), cornerTips(now, 7).catch(() => null), halfTips(now, 7).catch(() => null), proSales(now).catch(() => null)]);
+  const clv = await tipsClv(7, now).catch(() => null);
   const detail = [
     line("💎 Pro", rows.filter((t) => t.pro)),
     line("Free", rows.filter((t) => !t.pro)),
     ct && ct.won + ct.lost ? `Corner tips: ${ct.won} won, ${ct.lost} lost` : "",
     hf && hf.won + hf.lost ? `First-half tips: ${hf.won} won, ${hf.lost} lost` : "",
     sales ? `Pro income 7 days: ₦${Math.round(sales.week / 100).toLocaleString("en-US")} · trials started 30 days: ${sales.trials30} (${sales.trialsPaid30} paid)` : "",
+    clv?.n && clv.avg !== null ? `Tips vs later odds: moved our way ${clv.ahead}, against ${clv.behind} · avg ${clv.avg >= 0 ? "+" : ""}${clv.avg.toFixed(1)} pts` : "",
     `AI self-check: Pro line ${Math.round(g.proLine * 100)}% · paused types: ${g.blocked.length ? g.blocked.join(", ") : "none"} · calibration for tips ${g.calAuto ? "ON" : "off"}${g.calTest ? ` (test ${g.calTest.n} matches: ${g.calTest.cal.toFixed(3)} vs bookmakers ${g.calTest.book.toFixed(3)})` : ""}`,
     g.note,
   ].filter(Boolean).join("\n");

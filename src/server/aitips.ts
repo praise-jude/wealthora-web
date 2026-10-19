@@ -381,3 +381,47 @@ export async function updateTipGuard(now = Date.now()): Promise<TipGuard> {
   else await create("settings", GUARD, { value, updated_by: null, updated_at: nowIso() }).catch(() => {});
   return g;
 }
+
+/**
+ * The public Pro record (/pro-record): every finished Pro tip of the last `days` days, newest day first, with the win rate and the
+ * money result at level stakes, for 7 and `days` days. Only graded tips (won or lost): nothing still to play is ever shown. How
+ * many were withdrawn before kick-off is reported too, so the record hides nothing.
+ */
+export async function proRecord(days = 60, now = Date.now()) {
+  const rows = await listAll<TipRow>("ai_tips", [Q.gte("day", tipsDay(now - days * 86_400_000)), Q.equal("result", ["won", "lost", "withdrawn"]), Q.limit(5000)]);
+  const pro = rows.filter((r) => r.pro);
+  const graded = pro.filter((r) => r.result === "won" || r.result === "lost");
+  const sum = (l: TipRow[]) => {
+    const won = l.filter((t) => t.result === "won").length;
+    const priced = l.filter((t) => t.odds);
+    const roi = priced.length ? priced.reduce((a, t) => a + (t.result === "won" ? t.odds! / 100 - 1 : -1), 0) / priced.length : null;
+    return { n: l.length, won, rate: l.length ? won / l.length : null, roi };
+  };
+  const byDay = new Map<string, TipRow[]>();
+  for (const t of graded) byDay.set(t.day, [...(byDay.get(t.day) ?? []), t]);
+  return {
+    all: sum(graded), week: sum(graded.filter((t) => t.day >= tipsDay(now - 7 * 86_400_000))), withdrawn: pro.filter((t) => t.result === "withdrawn").length,
+    days: [...byDay.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([day, l]) => ({
+      day, won: l.filter((t) => t.result === "won").length,
+      tips: l.sort((a, b) => a.starts_at.localeCompare(b.starts_at)).map((t) => ({ match: t.match, league: t.league, label: t.label, chance: t.chance / 1000, odds: t.odds, result: t.result, score: t.score })),
+    })),
+  };
+}
+
+/**
+ * Did the market move our way after we tipped? (The professional test of real skill.) For every tip re-checked before kick-off,
+ * the chance at the re-check (latest odds) against the chance at 08:00: a tip the market later rates higher was "ahead of the
+ * market". Over many tips, being ahead more often than not, by a positive average, is evidence of a real edge.
+ */
+export async function tipsClv(days = 30, now = Date.now()) {
+  const rows = (await listAll<TipRow & { recheck_chance: number | null }>("ai_tips", [Q.gte("day", tipsDay(now - days * 86_400_000)), Q.limit(5000)]))
+    .filter((t) => t.recheck_chance != null);
+  const moves = rows.map((t) => (t.recheck_chance! - t.chance) / 10); // percentage points
+  return {
+    n: rows.length,
+    ahead: moves.filter((m) => m > 0).length,
+    behind: moves.filter((m) => m < 0).length,
+    avg: rows.length ? moves.reduce((a, b) => a + b, 0) / rows.length : null,
+    pro: rows.filter((t) => t.pro).length,
+  };
+}
