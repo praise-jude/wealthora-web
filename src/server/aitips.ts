@@ -38,7 +38,7 @@ const MIN_CHANCE = 0.55, MAX_CHANCE = 0.85;
  * kinds of pick (over 1.5, double chance, under 3.5) may make up more of the day. Free tips need 60%+.
  */
 export const PRO_MIN_CHANCE = 0.7;
-const PRO_MIN_ODDS = 115, PRO_MAX_SAFE = 6, FREE_MIN_CHANCE = 0.6;
+const PRO_MIN_ODDS = 115, PRO_MAX_SAFE = 6, PRO_MAX_KIND = 2, FREE_MIN_CHANCE = 0.6;
 /**
  * No tip at odds under 1.35: there the bookmaker's margin takes most of the win, so even a well-judged 75% tip loses money over
  * time (the record showed 73% hits but -14.5% at average odds 1.33 on 2026-10-15). Outcomes without a price are unaffected.
@@ -163,10 +163,15 @@ export async function ensureTips(now = Date.now()): Promise<number> {
     const count = { free: have.filter((t) => !t.pro).length, pro: have.filter((t) => t.pro).length };
     const picks: (Pick & { pro: boolean })[] = [];
     // Pro first: every match with a 70%+ option goes to Pro (its surest option) until Pro is full; free tips get the rest (60%+).
+    // Variety in Pro (owner's choice, 19 Oct 2026): at most PRO_MAX_KIND tips of the same kind a day (e.g. two "Under 3.5"), so one
+    // surprising high-scoring game can't sink the whole Pro list. A match whose surest kind is used up offers its next 70%+ pick.
+    const proKinds = new Map<string, number>();
+    for (const t of have.filter((x) => x.pro)) proKinds.set(`${t.market}:${t.outcome}`, (proKinds.get(`${t.market}:${t.outcome}`) ?? 0) + 1);
     for (const { f, opts, pro } of options) {
       const freeOpen = count.free < TIPS_PER_DAY, proOpen = count.pro < PRO_TIPS_PER_DAY;
       if (!freeOpen && !proOpen) break;
-      const proPick = proOpen ? pro.find((o) => !o.safe || safeUsed.pro < PRO_MAX_SAFE) : undefined;
+      const proPick = proOpen ? pro.find((o) => (!o.safe || safeUsed.pro < PRO_MAX_SAFE) && (proKinds.get(`${o.market}:${o.outcome}`) ?? 0) < PRO_MAX_KIND) : undefined;
+      if (proPick) proKinds.set(`${proPick.market}:${proPick.outcome}`, (proKinds.get(`${proPick.market}:${proPick.outcome}`) ?? 0) + 1);
       const freePick = !proPick && freeOpen ? opts.find((o) => !o.safe || safeUsed.free < MAX_SAFE) : undefined;
       const t = proPick ?? freePick;
       if (!t) continue;
