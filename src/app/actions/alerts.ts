@@ -28,6 +28,15 @@ export async function subscribePush(sub: { endpoint: string; p256dh: string; aut
   return { success: "Push alerts are on for this device. A test alert is on its way." };
 }
 
+/** One tap on the AI Tips page: tick "Daily AI Tips" for the signed-in member. */
+export async function enableTipsAlerts(): Promise<AlertsState> {
+  const user = await requireUser();
+  await update("users", user.id, { notify_tips: true });
+  revalidatePath("/dashboard/settings");
+  revalidatePath("/tips");
+  return { success: "Done! Today's tips will come to you every morning." };
+}
+
 export async function unsubscribePush(endpoint: string): Promise<AlertsState> {
   const user = await requireUser();
   if (typeof endpoint === "string") await removeSubscription(user.id, endpoint.slice(0, 1000));

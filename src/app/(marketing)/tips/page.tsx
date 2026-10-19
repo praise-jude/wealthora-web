@@ -9,10 +9,12 @@ import { FaCheck, FaGem, FaTelegram, FaWandMagicSparkles, FaWhatsapp, FaXmark, F
 import { ButtonLink } from "@/components/ui/Button";
 import { formatOdds } from "@/lib/betting";
 import { site } from "@/lib/site";
-import { getMany, ttl } from "@/server/appwrite";
+import { get, getMany, ttl } from "@/server/appwrite";
 import { matchPath, matchSlug } from "@/server/matchpages";
-import { ensureTips, gradeTips, proAcca, proTipCount, tipsDay, tipsFor, tipsRecord, type Tip } from "@/server/aitips";
+import { ensureTips, gradeTips, proAcca, proTipCount, tipsDay, tipsFor, tipsRecord, yesterdayResults, type Tip } from "@/server/aitips";
 import { proUntil } from "@/server/tipspro";
+import { TipsAlertButton } from "@/components/TipsAlertButton";
+import { vapidKeys } from "@/server/push";
 import { AdSlot } from "@/components/AdSlot";
 import { ProTipsCard } from "@/components/ProTipsCard";
 import { BillsPromo } from "@/components/BillsPromo";
@@ -130,6 +132,22 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
   const [top, ...rest] = tips;
   const acca = tips.filter((t, i, all) => t.result === "pending" && all.findIndex((x) => x.match === t.match) === i).slice(0, 3);
   const accaChance = acca.length === 3 ? acca.reduce((p, t) => p * (t.chance / 1000), 1) : 0;
+  // One-tap morning alert for signed-in members who don't get it yet.
+  const wantsAlert = viewer ? !(await get<{ notify_tips: boolean | null }>("users", viewer.id).catch(() => null))?.notify_tips : false;
+  const pushKey = wantsAlert ? ((await vapidKeys().catch(() => null))?.publicKey ?? null) : null;
+  // "Share our results": yesterday's graded tips, free and Pro, as a WhatsApp message (only when the day went well).
+  const yd = await yesterdayResults().catch(() => null);
+  const ydAll = yd ? { n: yd.free.n + yd.pro.n, won: yd.free.won + yd.pro.won } : null;
+  const resultsShare =
+    yd && ydAll && ydAll.n >= 3 && ydAll.won / ydAll.n >= 0.6
+      ? [
+          `✅ Wealthora AI Tips won ${ydAll.won} of ${ydAll.n} yesterday (${longDay(yd.day)})`,
+          yd.free.n ? `• Free tips: ${yd.free.won} of ${yd.free.n}` : "",
+          yd.pro.n ? `• 💎 Pro tips: ${yd.pro.won} of ${yd.pro.n}` : "",
+          `Every tip, won or lost, is on our record. Today's free tips: ${site.url}/tips${viewer ? `?ref=${viewer.referralCode}` : ""}`,
+          "18+ · predictions, not guarantees",
+        ].filter(Boolean).join("\n")
+      : null;
   const share = [`⚽ Wealthora AI Tips, ${longDay(day)}`, ...tips.slice(0, 5).map((t) => `• ${t.match}: ${t.label} (${pct(t.chance)})`), `More tips and our honest record: ${site.url}/tips${viewer ? `?ref=${viewer.referralCode}` : ""}`, "18+ · predictions, not guarantees"].join("\n");
 
   return (
@@ -158,6 +176,7 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
           </div>
         </div>
 
+        {wantsAlert && <TipsAlertButton pushKey={pushKey} />}
         <TelegramJoin />
         {bet === "gone" && <p className="m-0 rounded-lg bg-danger-tint px-4 py-3 text-sm text-danger">That tip can&apos;t be bet on any more: its match has started or its price changed.</p>}
         {bet === "off" && <p className="m-0 rounded-lg bg-field px-4 py-3 text-sm text-body">Betting is paused for now. The tips stay free to follow.</p>}
@@ -318,7 +337,14 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
 
         {record.recent.length > 0 && (
           <div className="flex flex-col gap-2">
-            <h2 className="m-0 text-xl font-extrabold">Latest results</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="m-0 text-xl font-extrabold">Latest results</h2>
+              {resultsShare && yd && ydAll && (
+                <a href={`https://wa.me/?text=${encodeURIComponent(resultsShare)}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-2 rounded-lg bg-success px-3 text-sm font-bold text-white no-underline">
+                  <FaWhatsapp aria-hidden /> Share: we won {ydAll.won} of {ydAll.n} yesterday
+                </a>
+              )}
+            </div>
             <ul className="m-0 flex list-none flex-col divide-y divide-line rounded-xl border border-line bg-card p-0">
               {record.recent.map((t) => (
                 <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">

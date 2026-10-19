@@ -215,12 +215,14 @@ export async function sendTipsDigest(now = Date.now()): Promise<number> {
     [state.after],
   );
   const top = tips.slice(0, 6);
+  const proCount = (await tipsFor(day, true).catch(() => [])).filter((t) => t.pro && t.result === "pending").length;
+  const title = `Today's AI tips are ready ⚽ ${tips.length} tips${proCount ? `, ${proCount} Pro 💎` : ""}`;
   const date = new Date(`${day}T12:00:00+01:00`).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" });
   const link = `${site.url}/tips`;
   let sent = 0;
   for (const u of users.rows) {
     if (u.disabled || u.email.endsWith("@wealthora.test")) continue;
-    await pushToUser(u.id, { title: `Today's AI tips are ready ⚽`, body: top.slice(0, 3).map((t) => `${t.match}: ${t.label} (${Math.round(t.chance / 10)}%)`).join(" · "), url: "/tips" }).catch(() => 0);
+    await pushToUser(u.id, { title, body: top.slice(0, 3).map((t) => `${t.match}: ${t.label} (${Math.round(t.chance / 10)}%)`).join(" · "), url: "/tips" }).catch(() => 0);
     if (mailConfigured()) {
       const first = u.name.split(" ")[0] || "there";
       const rows = top.map((t) => `<tr><td style="padding:8px 0;border-bottom:1px solid #eee"><div style="font-size:12px;color:#6b7280">${esc(t.league)}</div><div style="font-weight:700">${esc(t.match)}</div><div style="color:#ff9300;font-weight:700">${esc(t.label)}</div></td><td style="padding:8px 0;border-bottom:1px solid #eee;text-align:right;font-weight:800">${Math.round(t.chance / 10)}%</td></tr>`).join("");

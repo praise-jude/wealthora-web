@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { useFormAction } from "@/lib/useFormAction";
 
 /** The public key as the bytes the browser wants. */
-function keyBytes(base64url: string): ArrayBuffer {
+export function keyBytes(base64url: string): ArrayBuffer {
   const pad = "=".repeat((4 - (base64url.length % 4)) % 4);
   const raw = atob((base64url + pad).replace(/-/g, "+").replace(/_/g, "/"));
   const buffer = new ArrayBuffer(raw.length);
@@ -15,7 +15,7 @@ function keyBytes(base64url: string): ArrayBuffer {
   for (let i = 0; i < raw.length; i++) view[i] = raw.charCodeAt(i);
   return buffer;
 }
-const b64url = (buf: ArrayBuffer | null) => (buf ? btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") : "");
+export const b64url = (buf: ArrayBuffer | null) => (buf ? btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") : "");
 
 type PushState = "checking" | "unsupported" | "blocked" | "off" | "on";
 

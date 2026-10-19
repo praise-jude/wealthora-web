@@ -425,3 +425,11 @@ export async function tipsClv(days = 30, now = Date.now()) {
     pro: rows.filter((t) => t.pro).length,
   };
 }
+
+/** Yesterday's graded tips (Lagos day), free and Pro apart, for the "share our results" message. */
+export async function yesterdayResults(now = Date.now()) {
+  const day = tipsDay(now - 86_400_000);
+  const rows = (await listAll<TipRow>("ai_tips", [Q.equal("day", day), Q.equal("result", ["won", "lost"]), Q.limit(200)]));
+  const sum = (l: TipRow[]) => ({ n: l.length, won: l.filter((t) => t.result === "won").length });
+  return { day, free: sum(rows.filter((t) => !t.pro)), pro: sum(rows.filter((t) => t.pro)) };
+}
