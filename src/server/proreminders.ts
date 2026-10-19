@@ -53,3 +53,53 @@ export async function sendProReminders(now = Date.now()): Promise<number> {
   }
   return sent;
 }
+
+/**
+ * Win-back: on a Monday after a good Pro week (8+ graded Pro tips, 75%+ won), members whose Pro ended in the last 90 days (and who
+ * aren't Pro now) are told how Pro did, with a link to the full record. At most once a fortnight per member (fixed notification
+ * id per member and fortnight); the week's run is claimed once, so only one server sends. Returns how many were sent.
+ */
+export async function sendProWinBack(now = Date.now()): Promise<number> {
+  const lagos = new Date(now + 3_600_000);
+  if (lagos.getUTCDay() !== 1 || lagos.getUTCHours() < 11) return 0;
+  const claimKey = `proWinBack${lagos.toISOString().slice(0, 10).replace(/-/g, "")}`;
+  if (await get("settings", claimKey).catch(() => null)) return 0;
+  try {
+    await create("settings", claimKey, { value: nowIso(), updated_by: null, updated_at: nowIso() });
+  } catch {
+    return 0;
+  }
+  const { proRecord } = await import("./aitips");
+  const week = (await proRecord(7, now)).week;
+  if (week.n < 8 || (week.rate ?? 0) < 0.75) return 0;
+  const gone = await sql<{ id: string; name: string; email: string; disabled: boolean | null }>(
+    `SELECT p.id, u.name, u.email, u.disabled FROM ${tableName("tips_pro")} p JOIN ${tableName("users")} u ON u.id = p.id
+      WHERE p.until < $1 AND p.until > $2 LIMIT 1000`,
+    [new Date(now).toISOString(), new Date(now - 90 * 86_400_000).toISOString()],
+  );
+  const fortnight = Math.floor(now / (14 * 86_400_000));
+  const title = `💎 Pro won ${week.won} of ${week.n} tips last week`;
+  const body = `AI Tips Pro won ${week.won} of ${week.n} tips (${Math.round((week.rate ?? 0) * 100)}%) last week. Every tip, won or lost, is on our public record. Come back to Pro any time.`;
+  const link = `${site.url}/pro-record`;
+  let sent = 0;
+  for (const r of gone.rows) {
+    if (r.disabled || r.email.endsWith("@wealthora.test")) continue;
+    try {
+      await create("notifications", `pwb${r.id}${fortnight}`.slice(0, 80), { user_id: r.id, title, body, read_at: null, created_at: nowIso() });
+    } catch {
+      continue;
+    }
+    await pushToUser(r.id, { title, body, url: "/pro-record" }).catch(() => 0);
+    if (mailConfigured()) {
+      const first = r.name.split(" ")[0] || "there";
+      await sendMail({
+        to: r.email,
+        subject: title.replace("💎 ", ""),
+        text: `Hi ${first},\n\n${body}\n\nSee the record: ${link}\nGet Pro: ${site.url}/dashboard/tips-pro\n\n18+ · predictions, not guarantees.`,
+        html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1f2937;line-height:1.5"><p>Hi ${first},</p><p>${body}</p><p><a href="${link}" style="background:#ff9300;color:#fff;text-decoration:none;font-weight:700;border-radius:999px;padding:11px 22px;display:inline-block">See every Pro tip</a></p><p style="font-size:12px;color:#6b7280">18+ · predictions, not guarantees. Bet only what you can afford to lose.</p></div>`,
+      }).catch(() => false);
+    }
+    sent++;
+  }
+  return sent;
+}

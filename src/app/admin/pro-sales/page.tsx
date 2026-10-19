@@ -33,7 +33,7 @@ export default async function ProSalesPage() {
         <MetricCard label="Pro income today" value={naira(s.today)} note="since midnight, Lagos" />
         <MetricCard label="Last 7 days" value={naira(s.week)} note={`${s.daily.slice(-7).reduce((t, d) => t + d.sold, 0)} plans sold`} />
         <MetricCard label="Last 30 days" value={naira(s.month)} note={cfg.dataCost > 0 ? `data costs ₦${cfg.dataCost.toLocaleString("en-US")} a month` : "no paid data feeds"} />
-        <MetricCard label="Plans sold, 30 days" value={String(s.sold30.week + s.sold30.month + s.sold30.renewals)} note={`${s.sold30.week} weekly · ${s.sold30.month} monthly · ${s.sold30.renewals} auto-renewed`} />
+        <MetricCard label="Plans sold, 30 days" value={String(s.sold30.week + s.sold30.month + s.sold30.quarter + s.sold30.renewals)} note={`${s.sold30.week} weekly · ${s.sold30.month} monthly · ${s.sold30.quarter} 3-month · ${s.sold30.renewals} auto-renewed`} />
         <MetricCard label="Free trials, 30 days" value={String(s.trials30)} note={conv === null ? "no trials yet" : `${s.trialsPaid30} went on to pay (${conv}%)`} />
       </section>
 

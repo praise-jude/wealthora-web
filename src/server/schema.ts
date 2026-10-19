@@ -403,6 +403,9 @@ export const tables: Record<string, TableDef> = {
   // Members let into the private Pro Telegram channel through their personal link (prochannel.ts). id = tg + Telegram user id.
   tg_pro_members: { columns: [s("user_id", 40, true), s("tg_user_id", 20, true), s("tg_name", 100), d("joined_at", true)], indexes: [k("user_id")] },
   tips_pro: { columns: [d("until", true), s("plan", 10, true), d("updated_at", true), b("auto_renew")], indexes: [k("until")] },
+  // "Tips I played" (tipplays.ts): a member's own note of the AI tips they bet elsewhere, for their personal profit and loss.
+  // Row id = pl + user id + tip id. stake in naira, odds x100 (the price the member actually got).
+  tip_plays: { columns: [s("user_id", 40, true), s("tip_id", 50, true), i("stake", true), i("odds", true), d("created_at", true)], indexes: [k("user_id")] },
   // Adverts booked by businesses (see ads.ts). slot: home | matches | tips. status: pending (paid, waiting for an admin), live (approved;
   // shown until ends_at), rejected (refunded), ended (taken down early; unused days refunded). price = kobo paid.
   ads: {

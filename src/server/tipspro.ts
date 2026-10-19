@@ -14,7 +14,8 @@ import { sql } from "./sql.ts";
 
 const DAY = 86_400_000;
 const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US")}`;
-export const PRO_PLANS = { week: { days: 7, name: "7 days" }, month: { days: 30, name: "30 days" } } as const;
+export const PRO_PLANS = { week: { days: 7, name: "7 days" }, month: { days: 30, name: "30 days" }, quarter: { days: 90, name: "90 days" } } as const;
+const isPlan = (p: string): p is ProPlan => p in PRO_PLANS;
 export type ProPlan = keyof typeof PRO_PLANS;
 type ProRow = { until: string; plan: string; updated_at: string; auto_renew?: boolean | null };
 
@@ -26,7 +27,7 @@ export async function proUntil(userId: string, now = Date.now()): Promise<string
 
 /** Buy Pro. `prices` in kobo (0 = not sold). */
 export async function buyPro(userId: string, plan: string, prices: Record<ProPlan, number>, now = Date.now(), renewalOf?: string): Promise<{ ok: true; message: string; until: string } | { ok: false; error: string }> {
-  if (plan !== "week" && plan !== "month") return { ok: false, error: "Pick a plan." };
+  if (!isPlan(plan)) return { ok: false, error: "Pick a plan." };
   const price = prices[plan];
   if (!(price > 0)) return { ok: false, error: "That plan isn't on sale right now." };
   const p = PRO_PLANS[plan];
@@ -61,7 +62,7 @@ export async function setAutoRenew(userId: string, on: boolean): Promise<boolean
 /** Whether the member has auto-renew switched on, and the plan a renewal would buy. */
 export async function renewalInfo(userId: string): Promise<{ on: boolean; plan: ProPlan }> {
   const r = await get<ProRow>("tips_pro", userId);
-  return { on: Boolean(r?.auto_renew), plan: r?.plan === "week" ? "week" : "month" };
+  return { on: Boolean(r?.auto_renew), plan: r?.plan && isPlan(r.plan) ? r.plan : "month" };
 }
 
 /**
@@ -78,7 +79,7 @@ export async function renewDuePro(prices: Record<ProPlan, number>, now = Date.no
   let renewed = 0;
   for (const r of due.rows) {
     const until = new Date(r.until).toISOString();
-    const plan: ProPlan = r.plan === "week" ? "week" : "month";
+    const plan: ProPlan = isPlan(r.plan) ? r.plan : "month";
     const res = await buyPro(r.id, plan, prices, now, until).catch(() => null);
     const period = until.slice(0, 10).replace(/-/g, "");
     if (res?.ok) {
@@ -123,6 +124,38 @@ export async function proThisMonth(now = Date.now()) {
   return { members: Number(m.rows[0]?.n ?? 0), income: Number(r.rows[0]?.income ?? 0), sold: Number(r.rows[0]?.sold ?? 0), monthStart: start };
 }
 
+/**
+ * Invite reward: when a member's invited friend (users.referred_by) buys Pro with money for the first time, the inviter gets `days`
+ * free Pro days (added on to their Pro, or starting now). Once per friend, ever: the notification has a fixed id (prv<friend>) and
+ * is written in the same transaction as the days, so a second purchase or a second server can't give the days again. Never throws.
+ */
+export async function rewardProInviter(friendId: string, days: number, now = Date.now()): Promise<boolean> {
+  try {
+    if (!(days > 0)) return false;
+    const friend = await get<{ referred_by: string | null; name: string }>("users", friendId);
+    const inviterId = friend?.referred_by;
+    if (!inviterId || inviterId === friendId) return false;
+    const inviter = await get<{ disabled: boolean | null }>("users", inviterId).catch(() => null);
+    if (!inviter || inviter.disabled) return false;
+    if (await get("notifications", `prv${friendId}`).catch(() => null)) return false;
+    return await withLock(`funding:${inviterId}`, async () => {
+      const row = await get<ProRow>("tips_pro", inviterId);
+      const from = row && Date.parse(row.until) > now ? Date.parse(row.until) : now;
+      const until = new Date(from + days * DAY).toISOString();
+      const at = nowIso();
+      const first = friend.name.trim().split(/\s+/)[0] || "Your friend";
+      const end = new Date(until).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" });
+      await transact([
+        op.create("notifications", `prv${friendId}`, { user_id: inviterId, title: `${days} free Pro days for your invite 💎`, body: `${first}, who joined with your link, bought AI Tips Pro. Thank you! You're Pro until ${end}.`, read_at: null, created_at: at }),
+        row ? op.update("tips_pro", inviterId, { until, updated_at: at }) : op.create("tips_pro", inviterId, { until, plan: "gift", auto_renew: false, updated_at: at }),
+      ]);
+      return true;
+    });
+  } catch {
+    return false;
+  }
+}
+
 /** Has this member ever had Pro (bought or trial)? A free trial is only for members who never have. */
 export const hadPro = async (userId: string) => Boolean(await get<ProRow>("tips_pro", userId));
 
@@ -148,7 +181,7 @@ export async function startProTrial(userId: string, days: number, now = Date.now
 export type ProSales = {
   today: number; week: number; month: number;
   /** Plans paid in the last 30 days, by kind (auto-renewals counted on their own). */
-  sold30: { week: number; month: number; renewals: number };
+  sold30: { week: number; month: number; quarter: number; renewals: number };
   trials30: number; trialsPaid30: number;
   daily: { day: string; income: number; sold: number; trials: number }[];
   weekly: { start: string; income: number; sold: number; trials: number }[];
@@ -192,6 +225,7 @@ export async function proSales(now = Date.now()): Promise<ProSales> {
     sold30: {
       week: recent.filter((x) => x.desc.includes("7 days") && !x.desc.includes("auto-renewal")).length,
       month: recent.filter((x) => x.desc.includes("30 days") && !x.desc.includes("auto-renewal")).length,
+      quarter: recent.filter((x) => x.desc.includes("90 days") && !x.desc.includes("auto-renewal")).length,
       renewals: recent.filter((x) => x.desc.includes("auto-renewal")).length,
     },
     trials30: trialUsers.length,

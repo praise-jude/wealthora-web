@@ -14,6 +14,7 @@ import { ProTrialButton } from "@/components/dashboard/ProTrialButton";
 import { AutoRenewToggle } from "@/components/dashboard/AutoRenewToggle";
 import { ProJoinButton } from "@/components/dashboard/ProJoinButton";
 import { proChannelLocked } from "@/server/prochannel";
+import { site } from "@/lib/site";
 
 export const metadata: Metadata = { title: "AI Tips Pro" };
 export const dynamic = "force-dynamic";
@@ -26,7 +27,7 @@ export default async function TipsProPage() {
   const trial = !until && !salesOff && cfg.proTrialDays > 0 && !(await hadPro(user.id));
   const { on: renew, plan } = await renewalInfo(user.id);
   const locked = until ? await proChannelLocked().catch(() => false) : false;
-  const renewPrice = plan === "week" ? cfg.proWeekPrice : cfg.proMonthPrice;
+  const renewPrice = plan === "week" ? cfg.proWeekPrice : plan === "quarter" ? cfg.proQuarterPrice : cfg.proMonthPrice;
   const perks = [
     `${PRO_TIPS_PER_DAY} extra AI tips every day, on top of the free ones`,
     "The Pro accumulator: the day's 4 likeliest picks in one slip, with its chance",
@@ -63,7 +64,7 @@ export default async function TipsProPage() {
               </a>
             )}
           </div>
-          {!salesOff && renewPrice > 0 && <AutoRenewToggle on={renew} price={`₦${renewPrice.toLocaleString("en-US")} for ${plan === "week" ? "7" : "30"} days`} />}
+          {!salesOff && renewPrice > 0 && <AutoRenewToggle on={renew} price={`₦${renewPrice.toLocaleString("en-US")} for ${plan === "week" ? "7" : plan === "quarter" ? "90" : "30"} days`} />}
           {(locked || cfg.proTelegramLink) && (
             <span className="text-xs text-muted">
               {locked ? "Your link works only for you: the bot lets in one Telegram account per Pro membership and removes it when Pro ends." : "Please don't share the channel link: it's for Pro members only."}
@@ -80,13 +81,29 @@ export default async function TipsProPage() {
         </Card>
       )}
 
+      {!salesOff && cfg.proInviteDays > 0 && (
+        <Card className="flex flex-col gap-2 p-5">
+          <strong>
+            Invite a friend, get {cfg.proInviteDays} free Pro day{cfg.proInviteDays === 1 ? "" : "s"} 💎
+          </strong>
+          <span className="text-sm text-body">
+            When a friend who joins with your link buys Pro for the first time, we add {cfg.proInviteDays} free day{cfg.proInviteDays === 1 ? "" : "s"} to your Pro. No limit on
+            friends.
+          </span>
+          <code className="w-fit max-w-full overflow-x-auto rounded-md bg-field px-3 py-2 text-sm">{`${site.url}/sign-up?ref=${encodeURIComponent(user.referralCode)}`}</code>
+          <Link href="/dashboard/referrals" className="w-fit text-sm font-bold">
+            Share your link →
+          </Link>
+        </Card>
+      )}
+
       <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
         <Card className="flex flex-col gap-3 p-5">
           <CardTitle>{until ? "Add more Pro days" : "Get Pro"}</CardTitle>
           {salesOff ? (
             <p className="m-0 text-sm text-muted">Pro isn&apos;t on sale right now. Check back soon.</p>
           ) : (
-            <TipsProPanel prices={{ week: cfg.proWeekPrice * 100, month: cfg.proMonthPrice * 100 }} balance={balance} isPro={Boolean(until)} />
+            <TipsProPanel prices={{ week: cfg.proWeekPrice * 100, month: cfg.proMonthPrice * 100, quarter: cfg.proQuarterPrice * 100 }} balance={balance} isPro={Boolean(until)} />
           )}
         </Card>
         <Card className="flex flex-col gap-3 self-start p-5">

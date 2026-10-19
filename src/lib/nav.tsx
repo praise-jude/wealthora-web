@@ -34,7 +34,7 @@ import {
   FaUserPlus,
   FaUserShield,
   FaUsers,
-  FaWallet, FaWifi, FaPeopleGroup, FaPiggyBank, FaRobot, FaFire, FaStar, FaHandshakeAngle, FaCoins, FaMobileScreen, FaShirt, FaWandMagicSparkles, FaRankingStar, FaCode, FaBullhorn, FaGem, FaRectangleAd, FaStore, FaShop, FaTicketSimple, FaBagShopping } from "react-icons/fa6";
+  FaWallet, FaWifi, FaPeopleGroup, FaPiggyBank, FaRobot, FaFire, FaStar, FaHandshakeAngle, FaCoins, FaMobileScreen, FaShirt, FaWandMagicSparkles, FaRankingStar, FaCode, FaBullhorn, FaGem, FaRectangleAd, FaStore, FaShop, FaTicketSimple, FaBagShopping, FaClipboardCheck } from "react-icons/fa6";
 
 /** Navigation shared by sidebars, bottom nav, drawers and catch-all section pages. */
 
@@ -56,6 +56,7 @@ export const userNav: NavItem[] = [
   { slug: "fantasy", label: "Fantasy 5", icon: <FaShirt /> },
   { slug: "tips", label: "AI Tips", icon: <FaWandMagicSparkles /> },
   { slug: "tips-pro", label: "AI Tips Pro", icon: <FaGem /> },
+  { slug: "tip-tracker", label: "Tips I played", icon: <FaClipboardCheck /> },
   { slug: "battle", label: "Tipster Battle", icon: <FaRankingStar /> },
   { slug: "missions", label: "Missions", icon: <FaListCheck /> },
   { slug: "vip", label: "VIP Club", icon: <FaCrown /> },

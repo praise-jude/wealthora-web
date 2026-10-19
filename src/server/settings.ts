@@ -73,6 +73,8 @@ export function defaultSettings(): Settings {
     proMonthPrice: 1_500,
     dataCost: 43_500,
     proTrialDays: 3,
+    proQuarterPrice: 8_000,
+    proInviteDays: 3,
     adHomeWeek: 15_000,
     adPageWeek: 7_500,
     apiSmsPrice: 6,

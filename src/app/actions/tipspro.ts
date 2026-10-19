@@ -5,7 +5,7 @@ import { audit } from "@/server/audit";
 import { clientIp, requireUser } from "@/server/auth";
 import { aiOff, gameOff } from "@/server/gamecontrols";
 import { getSettings } from "@/server/settings";
-import { buyPro, setAutoRenew, startProTrial } from "@/server/tipspro";
+import { buyPro, rewardProInviter, setAutoRenew, startProTrial } from "@/server/tipspro";
 import { emailCheckPending } from "@/server/emailverify";
 import { proJoinLink } from "@/server/prochannel";
 
@@ -13,8 +13,9 @@ export async function buyProAction(plan: string): Promise<{ ok: true; message: s
   const user = await requireUser();
   if ((await aiOff("tips")) || (await gameOff("tips-pro"))) return { ok: false, error: "AI Tips Pro isn't on sale right now." };
   const cfg = await getSettings();
-  const r = await buyPro(user.id, String(plan), { week: cfg.proWeekPrice * 100, month: cfg.proMonthPrice * 100 });
+  const r = await buyPro(user.id, String(plan), { week: cfg.proWeekPrice * 100, month: cfg.proMonthPrice * 100, quarter: cfg.proQuarterPrice * 100 });
   if (!r.ok) return r;
+  if (cfg.proInviteDays > 0) await rewardProInviter(user.id, cfg.proInviteDays);
   await audit({ actor: user, action: `bought AI Tips Pro (${plan})`, ip: await clientIp() }).catch(() => {});
   revalidatePath("/dashboard/tips-pro");
   revalidatePath("/tips");
