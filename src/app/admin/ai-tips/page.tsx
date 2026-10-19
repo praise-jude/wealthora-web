@@ -10,7 +10,7 @@ import { requireAdmin } from "@/server/auth";
 import { tipsLive, type LiveTip, type TipState } from "@/server/tipslive";
 import { CopyTipsText } from "@/components/CopyTipsText";
 import { tipsAsText } from "@/lib/tipstext";
-import { proAcca, tipsDay } from "@/server/aitips";
+import { proAcca, tipGuard, tipsDay } from "@/server/aitips";
 
 export const metadata: Metadata = { title: "AI Tips Live" };
 export const dynamic = "force-dynamic";
@@ -37,7 +37,7 @@ export default async function AiTipsLivePage({ searchParams }: PageProps<"/admin
   await requireAdmin("users.read");
   const { show } = await searchParams;
   const filter: Filter = FILTERS.some(([k]) => k === show) ? (show as Filter) : "all";
-  const { tips, scoresOk } = await tipsLive();
+  const [{ tips, scoresOk }, guard] = await Promise.all([tipsLive(), tipGuard().catch(() => null)]);
   const rows = tips.filter((t) => (filter === "pro" ? t.pro : filter === "free" ? !t.pro : filter === "live" ? playing(t) : true));
   const count = (s: TipState) => tips.filter((t) => t.state === s).length;
   const anyLive = tips.some(playing);
@@ -64,6 +64,19 @@ export default async function AiTipsLivePage({ searchParams }: PageProps<"/admin
           Yesterday&apos;s Pro results picture
         </a>
       </Card>
+
+      {guard && (
+        <Card className="flex flex-col gap-1.5 p-4 text-sm">
+          <strong className="text-ink">🤖 AI self-check{guard.at ? ` · ${new Date(guard.at).toLocaleString("en-GB", { timeZone: "Africa/Lagos", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}</strong>
+          <span className="text-body">
+            Pro line <strong>{Math.round(guard.proLine * 100)}%</strong>
+            {guard.pro30 ? ` · Pro last 30 days: ${guard.pro30.won} won of ${guard.pro30.n}` : ""} · paused pick types: <strong>{guard.blocked.length ? guard.blocked.join(", ") : "none"}</strong> ·
+            calibration for tips: <strong>{guard.calAuto ? "ON" : "off"}</strong>
+            {guard.calTest ? ` (test: ${guard.calTest.n} matches, ${guard.calTest.cal.toFixed(3)} vs bookmakers ${guard.calTest.book.toFixed(3)})` : ""}
+          </span>
+          <span className="text-xs text-muted">{guard.note} The AI checks this every morning before making the tips and adjusts by itself.</span>
+        </Card>
+      )}
 
       <CopyTipsText text={asText} title="Copy today's tips as text (free + Pro, for your bet slip)" />
 

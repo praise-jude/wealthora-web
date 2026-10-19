@@ -20,7 +20,7 @@
  *
  * Plain TypeScript with explicit .ts imports so it also runs from Node scripts and tests.
  */
-import { get, getMany, isConflict, list, listAll, nowIso, op, Q, transact, update, withLock, type Row } from "./appwrite.ts";
+import { create, get, getMany, isConflict, list, listAll, nowIso, op, Q, transact, update, withLock, type Row } from "./appwrite.ts";
 import { aiAnswer } from "./assistant.ts";
 import { aiOff } from "./gamecontrols.ts";
 import { isDemoFixture, type FixtureRow, type SelectionRow } from "./betting.ts";
@@ -141,7 +141,10 @@ export async function ensureTips(now = Date.now()): Promise<number> {
     // tuner), but it always checks that it agrees with the tip (see tipOptions).
     const { weight, calK: testK } = await engineTuning().catch(() => ({ weight: 0, calK: 1 }));
     // The live calibration test feeds the tips only when an admin has switched it on (Settings → Betting features).
-    const calOn = (await get<{ value: string }>("settings", "calTips").catch(() => null))?.value === "true";
+    // The AI's own daily check: the Pro line, any paused pick types and whether calibration has earned its place (updateTipGuard).
+    const guard = await updateTipGuard(now).catch(() => tipGuard());
+    // Calibrated chances: on when the AI's check says the live test has proved itself, or when an admin forces it (Settings).
+    const calOn = guard.calAuto || (await get<{ value: string }>("settings", "calTips").catch(() => null))?.value === "true";
     const calK = calOn ? (testK ?? 1) : 1;
     const models = new Map<string, { lh: number; la: number } | null>();
     for (const f of fixtures) models.set(f.$id, await modelGoals(f.league, f.home, f.away).catch(() => null));
@@ -151,9 +154,9 @@ export async function ensureTips(now = Date.now()): Promise<number> {
     const options = fixtures
       .map((f) => ({
         f,
-        opts: tipOptions(prices.get(f.$id) ?? {}, f.home, f.away, models.get(f.$id) ?? null, weight, MIN_TIP_ODDS, calK).filter((o) => o.chance >= FREE_MIN_CHANCE),
+        opts: tipOptions(prices.get(f.$id) ?? {}, f.home, f.away, models.get(f.$id) ?? null, weight, MIN_TIP_ODDS, calK).filter((o) => o.chance >= FREE_MIN_CHANCE && !guard.blocked.includes(`${o.market}:${o.outcome}`)),
         // Pro: only 70%+ options, surest first (odds down to 1.15).
-        pro: tipOptions(prices.get(f.$id) ?? {}, f.home, f.away, models.get(f.$id) ?? null, weight, PRO_MIN_ODDS, calK).filter((o) => o.chance >= PRO_MIN_CHANCE).sort((x, y) => y.chance - x.chance),
+        pro: tipOptions(prices.get(f.$id) ?? {}, f.home, f.away, models.get(f.$id) ?? null, weight, PRO_MIN_ODDS, calK).filter((o) => o.chance >= guard.proLine && !guard.blocked.includes(`${o.market}:${o.outcome}`)).sort((x, y) => y.chance - x.chance),
       }))
       .filter((x) => x.opts.length > 0 || x.pro.length > 0)
       .filter((x, i, all) => !have.some((t) => t.match === `${x.f.home} v ${x.f.away}`) && all.findIndex((y) => y.f.home === x.f.home && y.f.away === x.f.away) === i)
@@ -293,4 +296,88 @@ export async function tipsRecord(days = 30, now = Date.now()) {
   const money = priced.length ? { bets: priced.length, staked: priced.length * 1000, profit: Math.round(profit), roi: profit / (priced.length * 1000), avgOdds: priced.reduce((t, r) => t + r.odds! / 100, 0) / priced.length } : null;
   const { rows: recent } = await list<TipRow>("ai_tips", [Q.notEqual("result", "pending"), Q.notEqual("result", "void"), Q.desc("starts_at"), Q.limit(12)]);
   return { won, lost, rate: won + lost ? Math.round((won / (won + lost)) * 100) : null, recent: recent.map(view), money };
+}
+
+// ---------- Self-correction (owner's choice, 19 Oct 2026) ----------
+/**
+ * Once a day, before the tips are made, the AI checks its own record and adjusts:
+ *  - Weak pick types: a kind of pick (market + side, e.g. "ou25:under") with 30+ graded tips in 60 days that wins at least 10 points
+ *    less than it claimed, and too far below to be chance (one-sided z ≤ −1.65), is paused for free and Pro tips; so is one with only
+ *    8+ tips that is 20+ points below with z ≤ −2.33 (a clear failure doesn't wait for 30). It comes back when
+ *    its record is no longer clearly below.
+ *  - The Pro line: 70% to start. With 20+ graded Pro tips in 30 days, a win rate under 75% raises it 5 points (at most 80%);
+ *    82% or better lowers it 5 points (never under 70%). In between it stays.
+ * Kept in the settings row "tipGuard"; Admin → AI Tips Live shows it.
+ */
+export type TipGuard = { proLine: number; blocked: string[]; note: string; at: string | null; pro30: { n: number; won: number } | null; calAuto?: boolean; calTest?: { n: number; cal: number; book: number } | null };
+const GUARD = "tipGuard";
+const NO_GUARD: TipGuard = { proLine: PRO_MIN_CHANCE, blocked: [], note: "No checks yet.", at: null, pro30: null };
+
+export async function tipGuard(): Promise<TipGuard> {
+  const r = await get<{ value: string }>("settings", GUARD).catch(() => null);
+  try {
+    return r ? { ...NO_GUARD, ...(JSON.parse(r.value) as Partial<TipGuard>) } : NO_GUARD;
+  } catch {
+    return NO_GUARD;
+  }
+}
+
+export async function updateTipGuard(now = Date.now()): Promise<TipGuard> {
+  const prev = await tipGuard();
+  if (prev.at && tipsDay(Date.parse(prev.at)) === tipsDay(now)) return prev; // once a day
+  const rows = await listAll<TipRow>("ai_tips", [Q.gte("day", tipsDay(now - 60 * 86_400_000)), Q.equal("result", ["won", "lost"]), Q.limit(5000)]);
+  // Weak pick types.
+  const kinds = new Map<string, { n: number; won: number; said: number }>();
+  for (const t of rows) {
+    const k = `${t.market}:${t.outcome}`;
+    const s = kinds.get(k) ?? { n: 0, won: 0, said: 0 };
+    s.n++; s.won += t.result === "won" ? 1 : 0; s.said += t.chance / 1000;
+    kinds.set(k, s);
+  }
+  const blocked: string[] = [];
+  const notes: string[] = [];
+  for (const [k, s] of kinds) {
+    if (s.n < 8) continue;
+    const said = s.said / s.n, rate = s.won / s.n;
+    const z = (rate - said) / Math.sqrt((said * (1 - said)) / s.n);
+    // 30+ tips and clearly below; or, sooner, 8+ tips and far below (20 points, z ≤ −2.33: about 1 in 100 by chance).
+    if ((s.n >= 30 && rate <= said - 0.1 && z <= -1.65) || (rate <= said - 0.2 && z <= -2.33)) {
+      blocked.push(k);
+      notes.push(`${k} paused: won ${Math.round(rate * 100)}% of ${s.n} against ${Math.round(said * 100)}% claimed`);
+    }
+  }
+  // The Pro line.
+  const pro = rows.filter((t) => t.pro && t.day >= tipsDay(now - 30 * 86_400_000));
+  const won = pro.filter((t) => t.result === "won").length;
+  let proLine = prev.proLine;
+  if (pro.length >= 20) {
+    const rate = won / pro.length;
+    if (rate < 0.75 && proLine < 0.8) { proLine = Math.round((proLine + 0.05) * 100) / 100; notes.push(`Pro won ${Math.round(rate * 100)}% of ${pro.length}: line raised to ${Math.round(proLine * 100)}%`); }
+    else if (rate >= 0.82 && proLine > PRO_MIN_CHANCE) { proLine = Math.max(PRO_MIN_CHANCE, Math.round((proLine - 0.05) * 100) / 100); notes.push(`Pro won ${Math.round(rate * 100)}% of ${pro.length}: line eased to ${Math.round(proLine * 100)}%`); }
+  }
+  // Calibration for the tips switches itself: on once the live test (engine_preds since calSince) beats the bookmakers by 0.002+
+  // log loss over 100+ graded matches, off again when it doesn't.
+  let calAuto = false, calTest: TipGuard["calTest"] = null;
+  const tun = await engineTuning().catch(() => null);
+  if (tun?.calSince && (tun.calK ?? 1) !== 1) {
+    const preds = (await listAll<{ m_home: number; m_draw: number; m_away: number; b_home: number; b_draw: number; b_away: number; result: string | null }>("engine_preds", [Q.gt("starts_at", tun.calSince), Q.limit(10_000)]))
+      .filter((r) => r.result === "home" || r.result === "draw" || r.result === "away");
+    const ll = (h: number, d: number, a: number, y: string) => -Math.log(Math.max(1e-6, ({ home: h, draw: d, away: a } as Record<string, number>)[y]! / (h + d + a)));
+    if (preds.length) {
+      const cal = preds.reduce((t, r) => t + ll(r.b_home, r.b_draw, r.b_away, r.result!), 0) / preds.length;
+      const book = preds.reduce((t, r) => t + ll(r.m_home, r.m_draw, r.m_away, r.result!), 0) / preds.length;
+      calTest = { n: preds.length, cal, book };
+      calAuto = preds.length >= 100 && book - cal >= 0.002;
+      if (calAuto !== Boolean(prev.calAuto)) notes.push(`calibration for tips ${calAuto ? "switched ON" : "switched off"} (${preds.length} matches: ${cal.toFixed(3)} vs bookmakers ${book.toFixed(3)})`);
+    }
+  }
+  const g: TipGuard = {
+    calAuto, calTest,
+    proLine, blocked, at: new Date(now).toISOString(), pro30: { n: pro.length, won },
+    note: notes.join(" · ") || `All pick types within their claims; Pro line ${Math.round(proLine * 100)}%${pro.length < 20 ? ` (needs 20 graded Pro tips in 30 days to move; ${pro.length} so far)` : ""}.`,
+  };
+  const value = JSON.stringify(g).slice(0, 3900);
+  if (await get("settings", GUARD)) await update("settings", GUARD, { value, updated_at: nowIso() });
+  else await create("settings", GUARD, { value, updated_by: null, updated_at: nowIso() }).catch(() => {});
+  return g;
 }

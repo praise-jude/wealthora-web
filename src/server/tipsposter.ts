@@ -1,5 +1,5 @@
 import "server-only";
-import { create, get, getMany, remove, tableName, update } from "./appwrite";
+import { create, get, getMany, listAll, Q, remove, tableName, update } from "./appwrite";
 import { mailConfigured, sendMail } from "./mail";
 import { pushToUser } from "./push";
 import { sql } from "./sql";
@@ -253,4 +253,40 @@ You get this because Daily AI Tips is ticked in Settings → Alerts (${site.url}
   if (row) await update("settings", key, { value, updated_at: new Date().toISOString() });
   else await create("settings", key, { value, updated_by: null, updated_at: new Date().toISOString() }).catch(() => {});
   return sent;
+}
+
+/**
+ * Monday morning (from 09:00 Lagos), once a week: a short report to the admin chat (Telegram, and WhatsApp alerts) on the last 7
+ * days: free and Pro records with the money result at level stakes, Corner and First-half tips, Pro sales, and what the AI changed
+ * by itself (Pro line, paused pick types, calibration). A marker row per week keeps it to one.
+ */
+export async function weeklyAiReport(now = Date.now()): Promise<boolean> {
+  const lagos = new Date(now + 3_600_000);
+  if (lagos.getUTCDay() !== 1 || lagos.getUTCHours() < 9) return false;
+  if (!(await claim(`aiWeekly${tipsDay(now).replace(/-/g, "")}`))) return false;
+  const since = tipsDay(now - 7 * 86_400_000);
+  const rows = (await listAll<{ day: string; result: string; odds: number | null; pro: boolean | null }>("ai_tips", [Q.gte("day", since), Q.equal("result", ["won", "lost"]), Q.limit(2000)]));
+  const line = (name: string, l: typeof rows) => {
+    if (!l.length) return `${name}: no graded tips`;
+    const won = l.filter((t) => t.result === "won").length;
+    const priced = l.filter((t) => t.odds);
+    const roi = priced.length ? priced.reduce((a, t) => a + (t.result === "won" ? t.odds! / 100 - 1 : -1), 0) / priced.length : null;
+    return `${name}: ${won} won, ${l.length - won} lost (${Math.round((won / l.length) * 100)}%)${roi !== null ? ` · money ${roi >= 0 ? "+" : ""}${(roi * 100).toFixed(1)}%` : ""}`;
+  };
+  const { tipGuard } = await import("./aitips");
+  const { cornerTips } = await import("./corners");
+  const { halfTips } = await import("./halftips");
+  const { proSales } = await import("./tipspro");
+  const [g, ct, hf, sales] = await Promise.all([tipGuard(), cornerTips(now, 7).catch(() => null), halfTips(now, 7).catch(() => null), proSales(now).catch(() => null)]);
+  const detail = [
+    line("💎 Pro", rows.filter((t) => t.pro)),
+    line("Free", rows.filter((t) => !t.pro)),
+    ct && ct.won + ct.lost ? `Corner tips: ${ct.won} won, ${ct.lost} lost` : "",
+    hf && hf.won + hf.lost ? `First-half tips: ${hf.won} won, ${hf.lost} lost` : "",
+    sales ? `Pro income 7 days: ₦${Math.round(sales.week / 100).toLocaleString("en-US")} · trials started 30 days: ${sales.trials30} (${sales.trialsPaid30} paid)` : "",
+    `AI self-check: Pro line ${Math.round(g.proLine * 100)}% · paused types: ${g.blocked.length ? g.blocked.join(", ") : "none"} · calibration for tips ${g.calAuto ? "ON" : "off"}${g.calTest ? ` (test ${g.calTest.n} matches: ${g.calTest.cal.toFixed(3)} vs bookmakers ${g.calTest.book.toFixed(3)})` : ""}`,
+    g.note,
+  ].filter(Boolean).join("\n");
+  alertAdmins(`Weekly AI report (${since} to ${tipsDay(now - 86_400_000)})`, detail.slice(0, 1500));
+  return true;
 }

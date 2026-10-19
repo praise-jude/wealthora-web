@@ -17,7 +17,7 @@ import { sweepBills } from "./bills";
 import { settleFantasy } from "./fantasy";
 import { sendWeeklyReports } from "./betreport";
 import { ensureTips, gradeTips } from "./aitips";
-import { postTipsToTelegram, sendTipsDigest } from "./tipsposter";
+import { postTipsToTelegram, sendTipsDigest, weeklyAiReport } from "./tipsposter";
 import { sweepAirtime } from "./airtime";
 import { gradeBattle, payBattlePrize } from "./battle";
 import { payAmbassadorPrizes } from "./ambassador";
@@ -115,6 +115,8 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
   await step("halfTipsGraded", () => gradeHalfTips());
   await step("aiTipsTelegram", async () => (await postTipsToTelegram()).length);
   await step("aiTipsDigest", () => sendTipsDigest());
+  // Monday: the weekly AI report to the admin chat (records, money result, what the AI changed by itself).
+  await step("aiWeeklyReport", async () => Number(await weeklyAiReport()));
   // Pro channel: once a day, remove members whose Pro has ended (a marker row per day, so it runs once across servers).
   await step("proChannelExpired", async () => {
     const key = `proKick${new Date(Date.now() + 3_600_000).toISOString().slice(0, 10).replace(/-/g, "")}`;
