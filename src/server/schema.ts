@@ -394,7 +394,9 @@ export const tables: Record<string, TableDef> = {
     columns: [s("day", 10, true), s("fixture_id", 40, true), s("match", 210, true), s("league", 100, true), d("starts_at", true), s("market", 20, true), s("outcome", 20, true),
       s("label", 200, true), i("chance", true), i("odds"), s("xg", 20, true), s("reason", 300), s("result", 10, true), s("score", 20), d("created_at", true), d("settled_at"),
       // pro: an extra tip only AI Tips Pro members see (see tipspro.ts).
-      b("pro")],
+      b("pro"),
+      // The pre-kick-off re-check (tiprecheck.ts): when it ran and the chance it found; result "withdrawn" = taken off before kick-off.
+      d("rechecked_at"), i("recheck_chance")],
     indexes: [k("day"), k("result"), k("starts_at")],
   },
   // AI Tips Pro subscriptions (see tipspro.ts). Row id = user id. until = when Pro ends; plan = the last plan bought (week | month).

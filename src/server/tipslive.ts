@@ -14,6 +14,7 @@ export type LiveTip = Tip & { state: TipState; live: { score: string; minute: st
 
 function stateOf(t: Tip, m: ScoreMatch | undefined): TipState {
   if (t.result === "won" || t.result === "lost" || t.result === "void") return t.result;
+  if (t.result === "withdrawn") return "void";
   if (!m || !m.score || m.status === "upcoming" || m.status === "off") return "upcoming";
   const r = resolveOutcome(t.market, t.outcome, m.score.home, m.score.away);
   // At full time the score is final even before the tip is graded; while live it's how the pick stands right now.

@@ -91,7 +91,7 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
   // Pro results: yesterday's tips (free and Pro) once all are graded, or by 09:00 the next morning, with the accumulator.
   const yday = tipsDay(now - 86_400_000);
   if (proChats.length) {
-    const ptips = (await tipsFor(yday, true)).filter((t) => t.result !== "void");
+    const ptips = (await tipsFor(yday, true)).filter((t) => t.result !== "void" && t.result !== "withdrawn");
     const pgraded = ptips.filter((t) => t.result !== "pending");
     const key = `tgProRes${yday.replace(/-/g, "")}`;
     if (pgraded.length && (pgraded.length === ptips.length || lagosHour(now) >= 9) && (await claim(key))) {
@@ -144,7 +144,7 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
   }
 
   // Yesterday's results (once every tip is graded, or by 09:00 the next morning).
-  const ytips = (await tipsFor(yday)).filter((t) => t.result !== "void");
+  const ytips = (await tipsFor(yday)).filter((t) => t.result !== "void" && t.result !== "withdrawn");
   const graded = ytips.filter((t) => t.result !== "pending");
   if (graded.length && (graded.length === ytips.length || lagosHour(now) >= 9) && (await claim(`tgRes${yday.replace(/-/g, "")}`))) {
     const won = graded.filter((t) => t.result === "won").length;
@@ -160,7 +160,7 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
 
   // Yesterday's Pro results in the free channel: the best advert for Pro is its record. Posted every day once the Pro tips are
   // graded, losses included (the card shows every graded Pro tip), never only on good days.
-  const ypro = (await tipsFor(yday, true)).filter((t) => t.pro && t.result !== "void");
+  const ypro = (await tipsFor(yday, true)).filter((t) => t.pro && t.result !== "void" && t.result !== "withdrawn");
   const pgraded = ypro.filter((t) => t.result !== "pending");
   if (pgraded.length >= 3 && (pgraded.length === ypro.length || lagosHour(now) >= 10) && (await claim(`tgProAd${yday.replace(/-/g, "")}`))) {
     const won = pgraded.filter((t) => t.result === "won");

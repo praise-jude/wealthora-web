@@ -1,4 +1,5 @@
 import "server-only";
+import { recheckTips } from "./tiprecheck";
 import { after } from "next/server";
 import { claimRun, runAutoRepair, type RepairRun } from "./autorepair";
 import { effectiveBoostTop } from "./promotions";
@@ -47,6 +48,8 @@ export async function autoRepairNow(): Promise<RepairRun> {
   // Morning AI Tips to members who asked for them (in batches).
   await sendTipsDigest().catch((e) => console.error("[tips digest]", e instanceof Error ? e.message : e));
   await postTipsToTelegram().catch((e) => console.error("[tips telegram]", e instanceof Error ? e.message : e));
+  // Pre-kick-off re-check: about an hour before each tip's match, withdraw it openly if the latest odds have dropped it below its line.
+  await recheckTips().catch((e) => console.error("[tip recheck]", e instanceof Error ? e.message : e));
   // Tipster Telegram Bot customers' own channels: today's tips and yesterday's results, under their names.
   await postToBotChannels().catch((e) => console.error("[tipster bot]", e instanceof Error ? e.message : e));
   const problems = run.items.filter((i) => i.state === "warn" || i.state === "error");

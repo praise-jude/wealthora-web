@@ -188,7 +188,7 @@ async function oddsScores(sport: string): Promise<{ scores: OddsScore[]; credits
 }
 export type FdMatch = { id: number; utcDate: string; status: string; homeTeam: { name: string; shortName?: string }; awayTeam: { name: string; shortName?: string }; score: { fullTime: { home: number | null; away: number | null }; halfTime?: { home: number | null; away: number | null } }; competition?: { code: string } };
 
-async function oddsFor(sport: string, markets = "h2h,totals"): Promise<{ events: OddsEvent[]; credits: number | null }> {
+export async function oddsFor(sport: string, markets = "h2h,totals"): Promise<{ events: OddsEvent[]; credits: number | null }> {
   const url = `${ODDS_API()}/v4/sports/${sport}/odds?apiKey=${encodeURIComponent(key("ODDS_API_KEY"))}&bookmakers=${ODDS_BOOKMAKERS}&markets=${markets}&oddsFormat=decimal&dateFormat=iso`;
   const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
   const credits = Number(res.headers.get("x-requests-remaining") ?? NaN);

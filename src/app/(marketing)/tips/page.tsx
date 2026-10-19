@@ -59,7 +59,7 @@ function TipCard({ t, big, canBet, video }: { t: Tip; big?: boolean; canBet?: bo
         {done ? (
           <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-bold ${t.result === "won" ? "bg-success-tint text-success" : t.result === "lost" ? "bg-danger-tint text-danger" : "bg-field text-body"}`}>
             {t.result === "won" ? <FaCheck aria-hidden /> : t.result === "lost" ? <FaXmark aria-hidden /> : null}
-            {t.result === "won" ? "Won" : t.result === "lost" ? "Lost" : "Void"}
+            {t.result === "won" ? "Won" : t.result === "lost" ? "Lost" : t.result === "withdrawn" ? "Withdrawn before kick-off" : "Void"}
             {t.score ? ` · ${t.score}` : ""}
           </span>
         ) : (
