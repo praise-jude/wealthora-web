@@ -161,6 +161,8 @@ export function alertAdmins(title: string, detail = ""): void {
 export function forwardAudit(data: Record<string, unknown>): void {
   const who = String(data.actor_label ?? "System");
   const what = String(data.action ?? "");
+  // The feed sends one summary per run for its call-offs (freefeed.ts), not one alert per match.
+  if (what.startsWith("Data feed: cancelled fixture")) return;
   const why = data.reason ? `\nReason: ${String(data.reason)}` : "";
   alertAdmins(`Activity: ${who}`, `${what}${why}`.slice(0, 800));
 }

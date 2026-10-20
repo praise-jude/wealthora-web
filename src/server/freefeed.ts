@@ -23,6 +23,7 @@
  * Plain TypeScript with explicit .ts imports so it also runs from Node scripts and tests.
  */
 import { acquireLock, create, get, listAll, nowIso, Q, update } from "./appwrite.ts";
+import { alertAdmins } from "./telegram.ts";
 import { createFixture, settleFixture, voidFixture, type AuditFn, type FixtureRow } from "./betting.ts";
 import { ownFootballPrices } from "../lib/ownodds.ts";
 import { ELO_SPORTS, eloChance, eloPrices, type EloTable } from "../lib/elo.ts";
@@ -94,7 +95,8 @@ export const FREE_LEAGUES: { odds: string; fd: string; name: string }[] = [
   { odds: "soccer_brazil_campeonato", fd: "BSA", name: "Brasileirão Série A" },
 ];
 /** Leagues with odds and results from The Odds API alone (football-data.org's free plan doesn't have them). */
-export type OddsLeague = { odds: string; name: string; sport: string; markets: string; scores: boolean };
+/** offer: false = no new matches are listed (old ones still get their results or are voided). */
+export type OddsLeague = { odds: string; name: string; sport: string; markets: string; scores: boolean; offer?: false };
 export const ODDS_ONLY_LEAGUES: OddsLeague[] = [
   { odds: "soccer_uefa_europa_league", name: "Europa League", sport: "Football", markets: "h2h,totals", scores: true },
   { odds: "soccer_uefa_europa_conference_league", name: "Conference League", sport: "Football", markets: "h2h,totals", scores: true },
@@ -106,7 +108,9 @@ export const ODDS_ONLY_LEAGUES: OddsLeague[] = [
   { odds: "icehockey_nhl", name: "NHL", sport: "Ice Hockey", markets: "h2h,totals", scores: true },
   { odds: "americanfootball_nfl", name: "NFL", sport: "American Football", markets: "h2h,totals", scores: true },
   { odds: "mma_mixed_martial_arts", name: "MMA", sport: "MMA", markets: "h2h", scores: true },
-  { odds: "boxing_boxing", name: "Boxing", sport: "Boxing", markets: "h2h", scores: true },
+  // Boxing: the scores feed never reported a single boxing result (every bout ended voided), so a winning bet could only ever be
+  // refunded. No new bouts are listed until results come in by themselves.
+  { odds: "boxing_boxing", name: "Boxing", sport: "Boxing", markets: "h2h", scores: true, offer: false },
 ];
 
 /** Tennis tournaments that are on right now (ATP / WTA), from the free sports list (no credits). Cached for 6 hours. */
@@ -384,6 +388,7 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
       .filter((f) => f.ext_id?.startsWith(EXT) || (!process.env.SPORTS_FEED_KEY && f.ext_id?.startsWith("apif:")));
     const fd = await fdMatches(day(now - 3 * 86_400_000), day(now + 2 * 86_400_000));
     let settled = 0, voided = 0;
+    const calledOff: string[] = [];
     const byDay = new Map<string, FdMatch[] | null>();
     let lookups = 0;
     const extraLeagues = oddsApiOn() ? await oddsLeagues() : [];
@@ -406,7 +411,7 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
           // No result anywhere (and none on its own date): call it off so stakes go back (never waits on manual input).
           if (old) {
             const r = await voidFixture(f.$id, opts.audit);
-            if (r.ok) voided++;
+            if (r.ok) { voided++; calledOff.push(`${f.home} v ${f.away} (${f.league})`); }
           }
           continue;
         }
@@ -418,7 +423,7 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
         if (r.ok) settled++;
       } else if (["POSTPONED", "CANCELLED", "SUSPENDED", "AWARDED"].includes(m.status) && now - ko > 6 * HOUR) {
         const r = await voidFixture(f.$id, opts.audit);
-        if (r.ok) voided++;
+        if (r.ok) { voided++; calledOff.push(`${f.home} v ${f.away} (${f.league})`); }
       }
     }
     // Odds-only leagues: results from The Odds API scores, matched by event id, only while a match of theirs waits (2.5 h after
@@ -444,7 +449,12 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
     // No result 3 days after the start (the feed never reported one, or the event was called off): void it, stakes back.
     for (const f of mine.filter((x) => x.ext_id?.startsWith(EXT) && oddsNames.has(x.league) && now - Date.parse(x.starts_at) > 3 * 86_400_000)) {
       const r = await voidFixture(f.$id, opts.audit);
-      if (r.ok) voided++;
+      if (r.ok) { voided++; calledOff.push(`${f.home} v ${f.away} (${f.league})`); }
+    }
+    // One Telegram message for the run's called-off matches (each cancellation is still in the activity log, just not one alert each).
+    if (calledOff.length) {
+      const list = calledOff.slice(0, 30).map((x) => `• ${x}`).join("\n") + (calledOff.length > 30 ? `\n…and ${calledOff.length - 30} more` : "");
+      alertAdmins(`Data feed: ${calledOff.length} match${calledOff.length === 1 ? "" : "es"} called off (stakes returned)`, `No result came from the feed, so any bets were refunded:\n${list}`);
     }
     if (settled || voided) notes.push(`${settled} result${settled === 1 ? "" : "s"} in${voided ? `, ${voided} called off` : ""}`);
 
@@ -458,7 +468,7 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
     const oddsOnlySoon = new Set<string>();
     const eventsOf = new Map<string, Awaited<ReturnType<typeof oddsEvents>>>();
     for (const lg of extraLeagues) {
-      if (st.oddsDay[lg.odds] === today) continue;
+      if (lg.offer === false || st.oddsDay[lg.odds] === today) continue;
       const ev = await oddsEvents(lg.odds).catch(() => []);
       eventsOf.set(lg.odds, ev);
       if (ev.some((e) => { const t = Date.parse(e.commence_time); return t > now && t < now + 36 * HOUR; })) oddsOnlySoon.add(lg.odds);
