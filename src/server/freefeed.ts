@@ -23,7 +23,6 @@
  * Plain TypeScript with explicit .ts imports so it also runs from Node scripts and tests.
  */
 import { acquireLock, create, get, listAll, nowIso, Q, update } from "./appwrite.ts";
-import { alertAdmins } from "./telegram.ts";
 import { createFixture, settleFixture, voidFixture, type AuditFn, type FixtureRow } from "./betting.ts";
 import { ownFootballPrices } from "../lib/ownodds.ts";
 import { ELO_SPORTS, eloChance, eloPrices, type EloTable } from "../lib/elo.ts";
@@ -455,7 +454,10 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
     // One Telegram message for the run's called-off matches (each cancellation is still in the activity log, just not one alert each).
     if (calledOff.length) {
       const list = calledOff.slice(0, 30).map((x) => `• ${x}`).join("\n") + (calledOff.length > 30 ? `\n…and ${calledOff.length - 30} more` : "");
-      alertAdmins(`Data feed: ${calledOff.length} match${calledOff.length === 1 ? "" : "es"} called off (stakes returned)`, `No result came from the feed, so any bets were refunded:\n${list}`);
+      // Loaded when needed: telegram.ts uses Next.js server helpers, which plain Node scripts importing this file can't load.
+      void import("./telegram.ts")
+        .then((t) => t.alertAdmins(`Data feed: ${calledOff.length} match${calledOff.length === 1 ? "" : "es"} called off (stakes returned)`, `No result came from the feed, so any bets were refunded:\n${list}`))
+        .catch(() => {});
     }
     if (settled || voided) notes.push(`${settled} result${settled === 1 ? "" : "s"} in${voided ? `, ${voided} called off` : ""}`);
 
