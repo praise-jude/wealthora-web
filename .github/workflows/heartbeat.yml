@@ -1,0 +1,19 @@
+# Keeps the site's background work running when nobody is visiting: auto-repair, the results feed, AI tips grading and the
+# daily posts all start from the site's pulse, which open pages normally send. Every 30 minutes this job sends one pulse.
+# It only nudges the site (each job still runs at most as often as it allows itself), changes nothing, and needs no secrets.
+name: Heartbeat
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+jobs:
+  pulse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Pulse the live site
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 https://www.wealthorabet.com/api/pulse)
+          echo "pulse answered $code"
+          # 200 or 401 (not signed in) both mean the site is up and the background work was started.
+          [ "$code" = "200" ] || [ "$code" = "401" ]

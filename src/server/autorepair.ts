@@ -47,7 +47,10 @@ import type { BetLimits } from "../lib/betting.ts";
 
 export type RepairItem = { check: string; state: "ok" | "fixed" | "warn" | "error"; detail: string };
 export type RepairRun = { id: string; at: string; ms: number; items: RepairItem[]; fixed: number; warnings: number; errors: number };
-export type RepairRules = { limits: BetLimits; group: GroupRules };
+/** A background job the runner hands in: `before` jobs run ahead of the checks (the feed, so results are in), `after` jobs once
+ * they are done. Every failure is recorded in the run (and alerted), never just written to a log nobody reads. */
+export type RepairTask = { name: string; run: () => Promise<unknown> };
+export type RepairRules = { limits: BetLimits; group: GroupRules; before?: RepairTask[]; after?: RepairTask[] };
 
 const DAY = 86_400_000;
 const n = (r: { rows: { n: number | string }[] }) => Number(r.rows[0]?.n ?? 0);
@@ -63,6 +66,29 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
     }
   };
   const iso = new Date(now).toISOString();
+  const jobs = async (tasks: RepairTask[] = []) => {
+    const failed: string[] = [];
+    for (const t of tasks) {
+      try {
+        await t.run();
+      } catch (e) {
+        failed.push(`${t.name} (${(e instanceof Error ? e.message : String(e)).slice(0, 100)})`);
+      }
+    }
+    return failed;
+  };
+
+  // 0. Watchdog: when did auto-repair last run? Without visitors only the heartbeat starts it; a long gap means that stopped.
+  await step("Auto-repair heartbeat", async () => {
+    const last = await sql<{ at: string | null }>(`SELECT MAX(at) AS at FROM ${tableName("repair_runs")}`);
+    const at = last.rows[0]?.at ? Date.parse(String(last.rows[0].at)) : NaN;
+    if (!Number.isFinite(at)) return { state: "ok", detail: "First run." };
+    const gap = (now - at) / 3_600_000;
+    return gap > 2
+      ? { state: "warn", detail: `Auto-repair hadn't run for ${gap.toFixed(1)} hours before this run. It runs every 10 minutes while people use the site, and the GitHub "Heartbeat" job starts it when nobody does: check GitHub → Actions → Heartbeat.` }
+      : { state: "ok", detail: `Running on time (previous run ${Math.round(gap * 60)} minutes ago).` };
+  });
+  const beforeFailed = await jobs(rules.before);
 
   // 1. Sports results that weren't fully paid.
   await step("Sports results paid", async () => {
@@ -170,7 +196,9 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
     const visits = await sql(`DELETE FROM ${tableName("site_visits")} WHERE created_at < $1`, [new Date(now - 180 * DAY).toISOString()]).catch(() => ({ rowCount: 0 }));
     const usage = await sql(`DELETE FROM ${tableName("api_usage")} WHERE day < $1`, [new Date(now - 120 * DAY).toISOString().slice(0, 10)]).catch(() => ({ rowCount: 0 }));
     const asks = await sql(`DELETE FROM ${tableName("match_asks")} WHERE created_at < $1`, [new Date(now - 30 * DAY).toISOString()]).catch(() => ({ rowCount: 0 }));
-    const old = (visits.rowCount ?? 0) + (usage.rowCount ?? 0) + (asks.rowCount ?? 0);
+    // Auto-repair's own history: 30 days is plenty (System Health shows the latest runs).
+    const runs = await sql(`DELETE FROM ${tableName("repair_runs")} WHERE at < $1`, [new Date(now - 30 * DAY).toISOString()]).catch(() => ({ rowCount: 0 }));
+    const old = (visits.rowCount ?? 0) + (usage.rowCount ?? 0) + (asks.rowCount ?? 0) + (runs.rowCount ?? 0);
     const total = (locks.rowCount ?? 0) + (sessions.rowCount ?? 0) + (resets.rowCount ?? 0) + (attempts.rowCount ?? 0) + old;
     return { state: "ok", detail: total ? `Cleared ${locks.rowCount ?? 0} expired locks, ${sessions.rowCount ?? 0} expired sessions, ${resets.rowCount ?? 0} old reset links, ${attempts.rowCount ?? 0} old sign-in records${old ? ` and ${old} old visit/API/AI-question rows` : ""}.` : "Nothing to clear." };
   });
@@ -182,7 +210,28 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
         WHERE f.status IN ('open', 'closed') AND f.starts_at < $1`,
       [new Date(now - 12 * 3_600_000).toISOString()],
     );
-    return n(r) ? { state: "warn", detail: `${n(r)} match${n(r) === 1 ? " has" : "es have"} open bets and no result 12+ hours after kick-off. Enter the result or cancel it in Admin → Sportsbook.` } : { state: "ok", detail: "No old match is waiting for a result." };
+    return n(r) ? { state: "warn", detail: `${n(r)} match${n(r) === 1 ? " has" : "es have"} open bets and no result 12+ hours after kick-off. Results come in automatically; a match with no result 3 days after kick-off is cancelled with stakes returned. See "Results coming in".` } : { state: "ok", detail: "No old match is waiting for a result." };
+  });
+  // Every match past full time, bets or not (AI tips, Pro record, predictions and match pages wait on them too).
+  await step("Results coming in", async () => {
+    const r = await sql<{ league: string; starts_at: string }>(
+      `SELECT league, starts_at FROM ${tableName("fixtures")} WHERE status IN ('open', 'closed') AND starts_at < $1 AND starts_at > $2 ORDER BY starts_at LIMIT 500`,
+      [new Date(now - 6 * 3_600_000).toISOString(), new Date(now - 30 * DAY).toISOString()],
+    );
+    const tips = await sql<{ n: number; old: number }>(
+      `SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE starts_at < $2)::int AS old FROM ${tableName("ai_tips")} WHERE result = 'pending' AND starts_at < $1`,
+      [new Date(now - 6 * 3_600_000).toISOString(), new Date(now - DAY).toISOString()],
+    );
+    const waitingTips = Number(tips.rows[0]?.n ?? 0), oldTips = Number(tips.rows[0]?.old ?? 0);
+    if (!r.rows.length && !waitingTips) return { state: "ok", detail: "Every finished match has its result and every finished AI tip is graded." };
+    const byLeague = new Map<string, number>();
+    for (const x of r.rows) byLeague.set(x.league, (byLeague.get(x.league) ?? 0) + 1);
+    const leagues = [...byLeague].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([l, c]) => `${l} ${c}`).join(", ");
+    const old = r.rows.filter((x) => Date.parse(x.starts_at) < now - DAY).length;
+    const st = freeFeedEnabled() ? await freeFeedState().catch(() => null) : null;
+    const credits = st?.credits != null && st.credits < 10 ? ` The free odds credits are nearly used up (${st.credits} left), so results for leagues that only The Odds API reports (Europa and Conference League, NBA, NHL, tennis…) can be late until they reset next month.` : "";
+    const detail = `${r.rows.length} match${r.rows.length === 1 ? "" : "es"} past full time without a result${leagues ? ` (${leagues})` : ""}; ${waitingTips} AI tip${waitingTips === 1 ? "" : "s"} waiting for one. The feed is asked again on every run; anything without a result 3 days after kick-off is cancelled automatically.${credits}`;
+    return old || oldTips ? { state: "warn", detail } : { state: "ok", detail };
   });
   await step("Withdrawals in progress", async () => {
     const r = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("withdrawals")} WHERE status = 'processing' AND created_at < $1`, [new Date(now - DAY).toISOString()]);
@@ -353,6 +402,16 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
     if (st.error) return { state: "warn", detail: `Last sync failed: ${st.error.slice(0, 160)}` };
     return { state: "ok", detail: st.lastRun ? `Last sync ${new Date(st.lastRun).toLocaleString("en-GB", { timeZone: "Africa/Lagos" })}.` : "No sync yet." };
   });
+
+  // The runner's background jobs (tips posts, re-check, engine, prizes, reminders…): one line, failures named.
+  const afterFailed = await jobs(rules.after);
+  const total = (rules.before?.length ?? 0) + (rules.after?.length ?? 0);
+  if (total) {
+    const failed = [...beforeFailed, ...afterFailed];
+    items.push(failed.length
+      ? { check: "Background jobs", state: "error", detail: `${failed.length} of ${total} failed and will be retried on the next run: ${failed.join("; ").slice(0, 600)}` }
+      : { check: "Background jobs", state: "ok", detail: `All ${total} ran: ${[...(rules.before ?? []), ...(rules.after ?? [])].map((t) => t.name).join(", ")}.` });
+  }
 
   const run: RepairRun = {
     id: newId(), at: nowIso(), ms: Date.now() - t0, items,
