@@ -419,7 +419,7 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
       if (!m) continue;
       if (m.status === "FINISHED" && m.score.fullTime.home != null && m.score.fullTime.away != null) {
         const ht = m.score.halfTime?.home != null && m.score.halfTime.away != null ? { home: m.score.halfTime.home, away: m.score.halfTime.away } : null;
-        const r = await settleFixture(f.$id, m.score.fullTime.home, m.score.fullTime.away, opts.audit, ht);
+        const r = await settleFixture(f.$id, m.score.fullTime.home, m.score.fullTime.away, opts.audit, ht, true);
         if (r.ok) settled++;
       } else if (["POSTPONED", "CANCELLED", "SUSPENDED", "AWARDED"].includes(m.status) && now - ko > 6 * HOUR) {
         const r = await voidFixture(f.$id, opts.audit);
@@ -433,7 +433,8 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
       const waiting = mine.filter((f) => f.league === lg.name && f.ext_id?.startsWith(EXT) && now - Date.parse(f.starts_at) > 2.5 * HOUR && now - Date.parse(f.starts_at) < 3 * 86_400_000);
       if (!waiting.length) continue;
       if (st.scoresAt[lg.odds] && now - Date.parse(st.scoresAt[lg.odds]!) < 3 * HOUR) continue;
-      if (st.credits !== null && st.credits < KEEP_CREDITS) break;
+      // Results come first: they may use the credits kept back from odds (a results call costs 2).
+      if (st.credits !== null && st.credits < 2) break;
       const { scores, credits: left } = await oddsScores(lg.odds);
       st.credits = left ?? st.credits;
       st.scoresAt[lg.odds] = new Date(now).toISOString();
@@ -442,7 +443,7 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
         if (!sc?.completed || !sc.scores) continue;
         const h = Number(sc.scores.find((x) => x.name === sc.home_team)?.score), a = Number(sc.scores.find((x) => x.name === sc.away_team)?.score);
         if (!Number.isInteger(h) || !Number.isInteger(a)) continue;
-        const r = await settleFixture(f.$id, h, a, opts.audit, null);
+        const r = await settleFixture(f.$id, h, a, opts.audit, null, true);
         if (r.ok) settled++;
       }
     }
@@ -573,7 +574,7 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
         const odds = sport === "Football" ? consensus(e) : consensusTwoWay(e);
         if (!odds["1x2:home"] && !odds["ml:home"]) continue;
         try {
-          await createFixture({ sport, league: lg.name, home: e.home_team, away: e.away_team, startsAt: new Date(ko).toISOString(), odds, extId: `${EXT}${e.id}` }, opts.audit);
+          await createFixture({ sport, league: lg.name, home: e.home_team, away: e.away_team, startsAt: new Date(ko).toISOString(), odds, extId: `${EXT}${e.id}`, noHalf: oddsNames.has(lg.name) }, opts.audit);
           existing.add(`${EXT}${e.id}`);
           added++;
         } catch (err) {

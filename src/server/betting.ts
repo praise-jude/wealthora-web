@@ -21,7 +21,7 @@ import {
   betOutcome, boostBps, boostTopOf, insuranceFee, cashOutValue, FLEX_RULES, SYSTEM_MAX_LEGS, SYSTEM_MIN_LEGS, systemLines, checkPrices, combinedOdds, DEFAULT_LIMITS, IN_PLAY_DELAY_MS, K, LIVE_WINDOW_MIN, mainMarket, MAX_LEGS, parseMarket, pickLabel, PLAY_GRANT, potentialFor,
   insuredAmount, isEventMarket, isPlayerMarket, outcomesOf, resolveOutcome, selectionId, HALF_FAMILIES, type BetLimits, type Family, type HalfTime, type Insurance, type LegResult,
 } from "../lib/betting.ts";
-import { builderPrice, deriveFootballPrices } from "../lib/builder.ts";
+import { builderPrice, deriveFootballPrices, HALF_MARKETS } from "../lib/builder.ts";
 import { rgBetBlock } from "./rg.ts";
 import { freeBetOps } from "./promos.ts";
 import { notifyFavourites } from "./favourites.ts";
@@ -593,6 +593,8 @@ export type NewFixture = {
   sport: string; league: string; home: string; away: string; startsAt: string; odds: Record<string, number>; createdBy?: string | null;
   /** Set when the data feed imported it ("apif:<provider id>"). Unique, so a fixture can't be imported twice. */
   extId?: string | null;
+  /** No first-half markets: for leagues whose results arrive without a half-time score (they could only ever be voided). */
+  noHalf?: boolean;
 };
 
 /** Create a fixture and its prices. `odds` keys are "market:outcome" (e.g. "1x2:home", "ou25:over"); see checkPrices for the rules. */
@@ -604,7 +606,9 @@ export async function createFixture(f: NewFixture, audit: AuditFn = noAudit): Pr
   const id = newId();
   // Football: every match also gets the full set of markets (goal lines, both teams / each team to score, odd-even,
   // handicaps, correct score), priced from its own result odds; markets given in `odds` always win.
-  const prices = f.sport === "Football" ? { ...deriveFootballPrices(checked.prices, footballOutcomes), ...checked.prices } : checked.prices;
+  const derived = f.sport === "Football" ? deriveFootballPrices(checked.prices, footballOutcomes) : {};
+  if (f.noHalf) for (const k of Object.keys(derived)) if (HALF_MARKETS.includes(k.split(":")[0]!)) delete derived[k];
+  const prices = f.sport === "Football" ? { ...derived, ...checked.prices } : checked.prices;
   const ops: Op[] = [
     op.create("fixtures", id, {
       sport: f.sport, league: f.league, home: f.home, away: f.away, starts_at: f.startsAt, status: "open", home_score: null, away_score: null,
@@ -904,7 +908,7 @@ const scoreOk = (n: number) => Number.isInteger(n) && n >= 0 && n <= 999;
  * the same score (it only finishes whatever is still open), so a crash halfway through loses nothing. A different score on an
  * already-settled fixture is refused.
  */
-export async function settleFixture(fixtureId: string, home: number, away: number, audit: AuditFn = noAudit, ht: HalfTime = null): Promise<AdminResult> {
+export async function settleFixture(fixtureId: string, home: number, away: number, audit: AuditFn = noAudit, ht: HalfTime = null, voidHalf = false): Promise<AdminResult> {
   if (!scoreOk(home) || !scoreOk(away)) return { ok: false, error: "Enter the final score as two whole numbers." };
   if (ht && (!scoreOk(ht.home) || !scoreOk(ht.away) || ht.home > home || ht.away > away)) return { ok: false, error: "The half-time score can't be higher than the final score." };
   return withLock(`fixture:${fixtureId}`, async (): Promise<AdminResult> => {
@@ -918,7 +922,9 @@ export async function settleFixture(fixtureId: string, home: number, away: numbe
       half = f.ht_home != null && f.ht_away != null ? { home: f.ht_home, away: f.ht_away } : null;
     } else {
       const sels = await listAll<SelectionRow>("selections", [Q.equal("fixture_id", fixtureId)]);
-      if (!half && sels.some((s) => HALF_FAMILIES.includes(parseMarket(s.market)?.family as Family))) return { ok: false, error: "This match has first-half bets, so enter the half-time score too." };
+      // Without a half-time score the first-half markets can't be decided. The automatic feeds (voidHalf) settle the match anyway
+      // and those markets are voided (stakes back); a hand-entered result must include the half-time score instead.
+      if (!half && !voidHalf && sels.some((s) => HALF_FAMILIES.includes(parseMarket(s.market)?.family as Family))) return { ok: false, error: "This match has first-half bets, so enter the half-time score too." };
       const a = audit(`settled ${f.home} v ${f.away} at ${home}–${away}${half ? ` (half time ${half.home}–${half.away})` : ""}`, fixtureId);
       await transact([
         op.update("fixtures", fixtureId, { status: "settled", home_score: home, away_score: away, ht_home: half?.home ?? null, ht_away: half?.away ?? null, settled_at: nowIso() }),
