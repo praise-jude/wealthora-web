@@ -33,7 +33,7 @@ export async function sendProReminders(now = Date.now()): Promise<number> {
     const end = until.toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" });
     const trial = r.plan === "trial";
     const title = which === "last" ? (trial ? "Your free Pro trial ends today 💎" : "Your AI Tips Pro ends today 💎") : trial ? "Your free Pro trial ends soon 💎" : "Your AI Tips Pro ends soon 💎";
-    const body = `${trial ? "Your free trial" : "Your Pro"} ends ${which === "last" ? "today" : `on ${end}`}. Keep the 70%+ Pro tips, the Pro channel and full Live Scores from ₦${price}. You can also switch on auto-renew.`;
+    const body = `${trial ? "Your free trial" : "Your Pro"} ends ${which === "last" ? "today" : `on ${end}`}. Keep the 80%+ Pro tips, the Pro channel and full Live Scores from ₦${price}. You can also switch on auto-renew.`;
     try {
       await create("notifications", id, { user_id: r.id, title, body, read_at: null, created_at: nowIso() });
     } catch {

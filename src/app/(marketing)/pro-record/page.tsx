@@ -27,7 +27,7 @@ export default async function ProRecordPage() {
           </span>
           <h1 className="m-0 text-[clamp(26px,4vw,40px)] font-extrabold">Our Pro record, every tip</h1>
           <p className="m-0 max-w-2xl text-body">
-            Every finished Pro tip of the last 60 days, won or lost: nothing hidden, nothing still to play. Pro tips are picks our AI rates at 70% or higher, and a tip whose
+            Every finished Pro tip of the last 60 days, won or lost: nothing hidden, nothing still to play. Pro tips are picks our AI rates at 80% or higher, and a tip whose
             odds move against it before kick-off is withdrawn openly.
           </p>
         </div>

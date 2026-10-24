@@ -1,7 +1,7 @@
 /**
  * Pre-kick-off re-check of the AI tips. About an hour before each tip's match (15 to 90 minutes before kick-off, when line-ups and
  * late news are in the market), the latest odds are read again (The Odds API, the same sharp-weighted consensus as the feed) and
- * the tip's chance is worked out afresh. If it has fallen below the line it was picked on (Pro: the current Pro line; free: 60%),
+ * the tip's chance is worked out afresh. If it has fallen below the line it was picked on (Pro: the current Pro line; free: 65%; never above the chance it was made at),
  * by more than 2 points, the tip is withdrawn before kick-off: marked "withdrawn" (never counted as won or lost), and the channel
  * it was posted in is told openly not to bet it. A tip is checked once.
  *
@@ -18,7 +18,7 @@ import { proChatTargets } from "./prochannel.ts";
 import { sendTelegram } from "./telegram.ts";
 
 type TipRow = { fixture_id: string; match: string; league: string; starts_at: string; market: string; outcome: string; label: string; chance: number; result: string; pro: boolean | null; rechecked_at: string | null };
-const FREE_LINE = 0.6, TOLERANCE = 0.02, PER_DAY_RESERVE = 10;
+const FREE_LINE = 0.65, TOLERANCE = 0.02, PER_DAY_RESERVE = 10;
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 /** Each league's latest odds, kept 3 hours, so one call serves all of that league's tips that afternoon. */
 const oddsCache = new Map<string, { at: number; res: Awaited<ReturnType<typeof oddsFor>> }>();
@@ -62,7 +62,8 @@ export async function recheckTips(now = Date.now()): Promise<string> {
       fresh = jointChance([{ market: t.market, outcome: t.outcome }], fitGoals({ home: odds["1x2:home"], draw: odds["1x2:draw"], away: odds["1x2:away"] }, ou));
     }
     checked++;
-    const line = t.pro ? guard.proLine : FREE_LINE;
+    // The line the tip was picked on: a tip made under an older, lower rule is judged by that rule, not withdrawn retroactively.
+    const line = Math.min(t.pro ? guard.proLine : FREE_LINE, t.chance / 1000);
     if (fresh !== null && fresh < line - TOLERANCE) {
       withdrawn++;
       await update("ai_tips", t.$id, { rechecked_at: nowIso(), recheck_chance: Math.round(fresh * 1000), result: "withdrawn", settled_at: nowIso() });

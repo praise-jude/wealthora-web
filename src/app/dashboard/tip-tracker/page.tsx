@@ -85,7 +85,7 @@ export default async function TipTrackerPage() {
         )}
         {!isPro && (
           <Link href="/dashboard/tips-pro" className="w-fit text-sm font-bold">
-            Get Pro for the 70%+ Pro tips →
+            Get Pro for the 80%+ Pro tips →
           </Link>
         )}
       </Card>
