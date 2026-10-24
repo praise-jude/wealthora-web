@@ -32,6 +32,25 @@ export default async function ProRecordPage() {
           </p>
         </div>
 
+        {r && (
+          <div className="flex flex-col gap-2 rounded-xl border-2 border-orange bg-orange-tint p-5">
+            <span className="text-xs font-extrabold tracking-wide text-orange">SINCE THE 80%+ PRO RULE · FROM {dayName(r.rule.since).toUpperCase()}</span>
+            {r.rule.n === 0 ? (
+              <strong className="text-lg">The new rule&apos;s first results appear here after its first matches.</strong>
+            ) : (
+              <div className="flex flex-wrap items-end gap-x-6 gap-y-1">
+                <strong className="text-4xl">{pct(r.rule.rate)}</strong>
+                <span className="text-sm text-body">
+                  {r.rule.won} of {r.rule.n} Pro tips won · money {money(r.rule.roi)}
+                </span>
+              </div>
+            )}
+            <span className="text-xs text-body">
+              From {dayName(r.rule.since)} Pro tips are only picks our AI rates 80% or higher (before, 70%+). Every result before and after the change is listed below.
+            </span>
+          </div>
+        )}
+
         {!r || r.all.n === 0 ? (
           <p className="m-0 rounded-xl border border-line bg-card p-5 text-body">The Pro record starts filling as Pro tips are graded.</p>
         ) : (

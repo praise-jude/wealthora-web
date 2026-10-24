@@ -3,7 +3,7 @@ import { create, get, getMany, listAll, Q, remove, tableName, update } from "./a
 import { mailConfigured, sendMail } from "./mail";
 import { pushToUser } from "./push";
 import { sql } from "./sql";
-import { proAcca, tipsDay, tipsFor, tipsRecord } from "./aitips";
+import { proAcca, proRecord, tipsDay, tipsFor, tipsRecord } from "./aitips";
 import { proChatTargets } from "./prochannel";
 import { formatOdds } from "@/lib/betting";
 import { aiOff, gameOff } from "./gamecontrols";
@@ -162,12 +162,14 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
   // graded, losses included (the card shows every graded Pro tip), never only on good days.
   const ypro = (await tipsFor(yday, true)).filter((t) => t.pro && t.result !== "void" && t.result !== "withdrawn");
   const pgraded = ypro.filter((t) => t.result !== "pending");
-  if (pgraded.length >= 3 && (pgraded.length === ypro.length || lagosHour(now) >= 10) && (await claim(`tgProAd${yday.replace(/-/g, "")}`))) {
+  if (pgraded.length >= 2 && (pgraded.length === ypro.length || lagosHour(now) >= 10) && (await claim(`tgProAd${yday.replace(/-/g, "")}`))) {
     const won = pgraded.filter((t) => t.result === "won");
     const rec = await tipsRecord(30, now);
+    const rule = (await proRecord(7, now).catch(() => null))?.rule;
     const text = [
       `💎 <b>Yesterday's AI Tips Pro: ${won.length} of ${pgraded.length} won</b>`, "",
       ...pgraded.map((t) => `${t.result === "won" ? "✅" : "❌"} ${esc(t.match)} ${t.score ?? ""}: ${esc(t.label)}`), "",
+      ...(rule && rule.n >= 5 && rule.rate !== null ? [`📈 Since our 80%+ Pro rule began: <b>${rule.won} of ${rule.n} won (${Math.round(rule.rate * 100)}%)</b>. Every tip: ${site.url}/pro-record`, ""] : []),
       `Pro members get these every morning, plus the Pro accumulator, the private channel and full Live Scores.`,
       `Get Pro: ${site.url}/dashboard/tips-pro`, "18+ · predictions, not guarantees",
     ].join("\n");
@@ -180,12 +182,12 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
 
 /**
  * Yesterday's (or an earlier day's) Pro results as a picture, for WhatsApp Status and other apps: only graded tips, so nothing still
- * to play is ever given away. Null when the day has fewer than 3 graded Pro tips or isn't over yet.
+ * to play is ever given away. Null when the day has fewer than 2 graded Pro tips or isn't over yet.
  */
 export async function proResultsPicture(day: string, now = Date.now()): Promise<Uint8Array<ArrayBuffer> | null> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day >= tipsDay(now)) return null;
   const graded = (await tipsFor(day, true)).filter((t) => t.pro && (t.result === "won" || t.result === "lost"));
-  if (graded.length < 3) return null;
+  if (graded.length < 2) return null;
   return resultsCard(day, graded, { pro: true, record: await tipsRecord(30, now), cta: `💎 Get AI Tips Pro → ${new URL(site.url).host.replace(/^www./, "")}` });
 }
 

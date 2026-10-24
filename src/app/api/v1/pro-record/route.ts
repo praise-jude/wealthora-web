@@ -17,7 +17,7 @@ export async function GET(request: Request) {
   const r = await proRecord(days);
   const sum = (s: typeof r.all) => ({ tips: s.n, won: s.won, hitRate: r4(s.rate), roi: r4(s.roi) });
   return json({
-    days, all: sum(r.all), last7Days: sum(r.week), withdrawn: r.withdrawn,
+    days, sinceRule: { since: r.rule.since, minChance: r.rule.line, ...sum(r.rule) }, all: sum(r.all), last7Days: sum(r.week), withdrawn: r.withdrawn,
     byDay: r.days.map((d) => ({
       day: d.day, won: d.won,
       tips: d.tips.map((t) => ({ match: t.match, league: t.league, tip: t.label, chance: t.chance, odds: t.odds ? t.odds / 100 : null, result: t.result, score: t.score })),

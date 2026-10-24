@@ -39,6 +39,8 @@ const MIN_CHANCE = 0.55, MAX_CHANCE = 0.85;
  * fewer Pro tips rather than weaker ones. Free tips need 65%+ (60–65% won 59% and lost 12.8%; 65–70% won 86%).
  */
 export const PRO_MIN_CHANCE = 0.8;
+/** The first tips day under the 80%+ Pro rule; the Pro record shows this rule's results on their own as well as the full history. */
+export const PRO_RULE_SINCE = "2026-10-25";
 /** The highest the AI's self-check may raise the Pro line (tips are never rated above MAX_CHANCE). */
 const PRO_MAX_LINE = 0.825;
 const PRO_MIN_ODDS = 115, PRO_MAX_SAFE = 6, PRO_MAX_KIND = 2, FREE_MIN_CHANCE = 0.65;
@@ -404,7 +406,10 @@ export async function proRecord(days = 60, now = Date.now()) {
   };
   const byDay = new Map<string, TipRow[]>();
   for (const t of graded) byDay.set(t.day, [...(byDay.get(t.day) ?? []), t]);
+  // The current rule's own record, from its first day (whatever the window).
+  const ruleRows = (await listAll<TipRow>("ai_tips", [Q.gte("day", PRO_RULE_SINCE), Q.equal("result", ["won", "lost"]), Q.limit(5000)])).filter((t) => t.pro);
   return {
+    rule: { since: PRO_RULE_SINCE, line: PRO_MIN_CHANCE, ...sum(ruleRows) },
     all: sum(graded), week: sum(graded.filter((t) => t.day >= tipsDay(now - 7 * 86_400_000))), withdrawn: pro.filter((t) => t.result === "withdrawn").length,
     days: [...byDay.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([day, l]) => ({
       day, won: l.filter((t) => t.result === "won").length,
