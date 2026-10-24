@@ -72,9 +72,16 @@ export default async function MatchPage({ params }: PageProps<"/matches/[slug]">
   // One address per match: an old or mistyped name part redirects to the right one.
   if (`/matches/${slug}` !== matchPath(m)) permanentRedirect(matchPath(m));
   const pick = c ? (c.home >= c.away && c.home >= c.draw ? `${m.home} to win` : c.away >= c.draw ? `${m.away} to win` : "Draw") : null;
+  // Google's Event fields we can fill truthfully. The stadium address isn't in our data, so "location" names the competition
+  // only (an address we don't know is never made up).
   const jsonLd = {
-    "@context": "https://schema.org", "@type": "SportsEvent", name: `${m.home} vs ${m.away}`, startDate: m.startsAt, sport: "Football",
+    "@context": "https://schema.org", "@type": "SportsEvent", name: `${m.home} vs ${m.away}`, startDate: m.startsAt, sport: m.sport,
+    description: `${m.home} vs ${m.away} (${m.league}): kick-off time, win/draw/loss chances from the Wealthora AI, odds and live score.`,
+    image: [`${site.url}/opengraph-image.png`],
+    eventStatus: m.status === "void" ? "https://schema.org/EventCancelled" : "https://schema.org/EventScheduled",
+    organizer: { "@type": "SportsOrganization", name: m.league },
     homeTeam: { "@type": "SportsTeam", name: m.home }, awayTeam: { "@type": "SportsTeam", name: m.away }, location: { "@type": "Place", name: m.league },
+    url: `${site.url}${matchPath(m)}`,
   };
 
   return (
