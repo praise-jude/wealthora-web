@@ -2,6 +2,7 @@ import "server-only";
 import { resolveOutcome } from "@/lib/betting";
 import { tipsDay, tipsFor, type Tip } from "./aitips";
 import { sameTeam } from "./freefeed";
+import { getMany } from "./appwrite";
 import { lagosToday, scoresOn, type ScoreMatch } from "./scores";
 
 /**
@@ -24,6 +25,18 @@ function stateOf(t: Tip, m: ScoreMatch | undefined): TipState {
 
 export async function tipsLive(now = Date.now()): Promise<{ at: number; tips: LiveTip[]; scoresOk: boolean }> {
   const [tips, scores] = await Promise.all([tipsFor(tipsDay(now), true), scoresOn(lagosToday(now), now).catch(() => null)]);
+  // Second source: the site's own live data on each tip's match (the live sync keeps it current), used when the Live Scores data
+  // has nothing for the match, so a pick never shows "Not started" while its game is being played.
+  type Fx = { status: string; in_play: boolean | null; live_home: number | null; live_away: number | null; live_note: string | null; home_score: number | null; away_score: number | null };
+  const fx = tips.length ? await getMany<Fx>("fixtures", [...new Set(tips.map((t) => t.fixtureId))]).catch(() => new Map<string, Fx>()) : new Map<string, Fx>();
+  const ownLive = (t: Tip): ScoreMatch | undefined => {
+    const f = fx.get(t.fixtureId);
+    if (!f) return undefined;
+    if (f.status === "settled" && f.home_score != null && f.away_score != null) return { id: 0, status: "ft", score: { home: f.home_score, away: f.away_score }, minute: null } as unknown as ScoreMatch;
+    if (f.in_play && f.live_home != null && f.live_away != null && Date.parse(t.startsAt) <= now)
+      return { id: 0, status: f.live_note === "HT" ? "ht" : "live", score: { home: f.live_home, away: f.live_away }, minute: f.live_note } as unknown as ScoreMatch;
+    return undefined;
+  };
   const find = (t: Tip) => {
     const ko = Date.parse(t.startsAt);
     const [home = "", away = ""] = t.match.split(" v ");
@@ -32,10 +45,11 @@ export async function tipsLive(now = Date.now()): Promise<{ at: number; tips: Li
   const order: Record<TipState, number> = { winning: 0, losing: 0, upcoming: 1, won: 2, lost: 2, void: 3 };
   const list = tips
     .map((t): LiveTip => {
-      const m = find(t);
+      const found = find(t);
+      const m = found && found.score && found.status !== "upcoming" && found.status !== "off" ? found : (ownLive(t) ?? found);
       const state = stateOf(t, m);
       const live = m && m.score && m.status !== "upcoming" ? { score: `${m.score.home}–${m.score.away}`, minute: m.status === "ht" ? "HT" : m.status === "ft" ? "FT" : m.minute, status: m.status } : t.score ? { score: t.score, minute: "FT", status: "ft" as const } : null;
-      return { ...t, state, live, scoreId: m?.id ?? null };
+      return { ...t, state, live, scoreId: m?.id || null };
     })
     .sort((a, b) => order[a.state] - order[b.state] || a.startsAt.localeCompare(b.startsAt));
   return { at: now, tips: list, scoresOk: scores !== null };

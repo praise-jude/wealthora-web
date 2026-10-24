@@ -95,7 +95,10 @@ export async function scoresOn(day: string, now = Date.now()): Promise<ScoreMatc
     rows = await ttl(`scores:${day}`, today ? 30_000 : 30 * 60_000, async () => {
       const start = Date.parse(`${day}T00:00:00+01:00`);
       // The API's dates are UTC and dateTo is exclusive: ask for the two UTC days the Lagos day touches, then keep the Lagos day's matches.
-      const j = await call<{ matches: ApiMatch[] }>(`/v4/matches?dateFrom=${utcDay(start)}&dateTo=${utcDay(start + 86_399_000 + 86_400_000)}`);
+      // Name the competitions: without them football-data.org answers from an old cached list (every match still "TIMED", no
+      // live scores), seen 24 Oct 2026; with them it gives live minutes and scores.
+      const comps = COMPETITIONS.map((c) => c.code).join(",");
+      const j = await call<{ matches: ApiMatch[] }>(`/v4/matches?dateFrom=${utcDay(start)}&dateTo=${utcDay(start + 86_399_000 + 86_400_000)}&competitions=${comps}`);
       return j.matches
         .filter((m) => Date.parse(m.utcDate) >= start && Date.parse(m.utcDate) < start + 86_400_000)
         .map(view)
