@@ -43,6 +43,8 @@ export const PRO_MIN_CHANCE = 0.8;
 export const PRO_RULE_SINCE = "2026-10-25";
 /** The highest the AI's self-check may raise the Pro line (tips are never rated above MAX_CHANCE). */
 const PRO_MAX_LINE = 0.825;
+/** Pro delivery: when fewer than PRO_MIN_PER_DAY Pro tips qualify at odds 1.15+, 80%+ picks down to odds 1.10 may be used too. */
+const PRO_MIN_PER_DAY = 3, PRO_FLOOR_ODDS = 110;
 const PRO_MIN_ODDS = 115, PRO_MAX_SAFE = 6, PRO_MAX_KIND = 2, FREE_MIN_CHANCE = 0.65;
 /**
  * No tip at odds under 1.35: there the bookmaker's margin takes most of the win, so even a well-judged 75% tip loses money over
@@ -161,7 +163,7 @@ export async function ensureTips(now = Date.now()): Promise<number> {
         f,
         opts: tipOptions(prices.get(f.$id) ?? {}, f.home, f.away, models.get(f.$id) ?? null, weight, MIN_TIP_ODDS, calK).filter((o) => o.chance >= FREE_MIN_CHANCE && !guard.blocked.includes(`${o.market}:${o.outcome}`)),
         // Pro: only options at the Pro line (80%+), surest first (odds down to 1.15).
-        pro: tipOptions(prices.get(f.$id) ?? {}, f.home, f.away, models.get(f.$id) ?? null, weight, PRO_MIN_ODDS, calK).filter((o) => o.chance >= guard.proLine && !guard.blocked.includes(`${o.market}:${o.outcome}`)).sort((x, y) => y.chance - x.chance),
+        pro: tipOptions(prices.get(f.$id) ?? {}, f.home, f.away, models.get(f.$id) ?? null, weight, PRO_FLOOR_ODDS, calK).filter((o) => o.chance >= guard.proLine && !guard.blocked.includes(`${o.market}:${o.outcome}`)).sort((x, y) => y.chance - x.chance),
       }))
       .filter((x) => x.opts.length > 0 || x.pro.length > 0)
       .filter((x, i, all) => !have.some((t) => t.match === `${x.f.home} v ${x.f.away}`) && all.findIndex((y) => y.f.home === x.f.home && y.f.away === x.f.away) === i)
@@ -173,12 +175,15 @@ export async function ensureTips(now = Date.now()): Promise<number> {
     // Pro first: every match with an 80%+ option goes to Pro (its surest option) until Pro is full; free tips get the rest (65%+).
     // Variety in Pro (owner's choice, 19 Oct 2026): at most PRO_MAX_KIND tips of the same kind a day (e.g. two "Under 3.5"), so one
     // surprising high-scoring game can't sink the whole Pro list. A match whose surest kind is used up offers its next 80%+ pick.
+    // Odds 1.15+ as usual; only when that can't give PRO_MIN_PER_DAY Pro tips today may 80%+ picks at odds 1.10–1.15 be used.
+    const strongMatches = options.filter((x) => x.pro.some((o) => (o.odds ?? 0) >= PRO_MIN_ODDS)).length;
+    const proFloor = count.pro + strongMatches >= PRO_MIN_PER_DAY ? PRO_MIN_ODDS : PRO_FLOOR_ODDS;
     const proKinds = new Map<string, number>();
     for (const t of have.filter((x) => x.pro)) proKinds.set(`${t.market}:${t.outcome}`, (proKinds.get(`${t.market}:${t.outcome}`) ?? 0) + 1);
     for (const { f, opts, pro } of options) {
       const freeOpen = count.free < TIPS_PER_DAY, proOpen = count.pro < PRO_TIPS_PER_DAY;
       if (!freeOpen && !proOpen) break;
-      const proPick = proOpen ? pro.find((o) => (!o.safe || safeUsed.pro < PRO_MAX_SAFE) && (proKinds.get(`${o.market}:${o.outcome}`) ?? 0) < PRO_MAX_KIND) : undefined;
+      const proPick = proOpen ? pro.find((o) => (o.odds ?? 0) >= proFloor && (!o.safe || safeUsed.pro < PRO_MAX_SAFE) && (proKinds.get(`${o.market}:${o.outcome}`) ?? 0) < PRO_MAX_KIND) : undefined;
       if (proPick) proKinds.set(`${proPick.market}:${proPick.outcome}`, (proKinds.get(`${proPick.market}:${proPick.outcome}`) ?? 0) + 1);
       const freePick = !proPick && freeOpen ? opts.find((o) => !o.safe || safeUsed.free < MAX_SAFE) : undefined;
       const t = proPick ?? freePick;
@@ -314,8 +319,10 @@ export async function tipsRecord(days = 30, now = Date.now()) {
  *    82% or better lowers it 5 points (never under 70%). In between it stays.
  * Kept in the settings row "tipGuard"; Admin → AI Tips Live shows it.
  */
-export type TipGuard = { proLine: number; blocked: string[]; note: string; at: string | null; pro30: { n: number; won: number } | null; calAuto?: boolean; calTest?: { n: number; cal: number; book: number } | null };
+export type TipGuard = { v?: number; proLine: number; blocked: string[]; note: string; at: string | null; pro30: { n: number; won: number } | null; calAuto?: boolean; calTest?: { n: number; cal: number; book: number } | null };
 const GUARD = "tipGuard";
+/** Bumped when the rules change, so the day's check runs again at once under the new rules (2: Pro line judged on the 80% rule only). */
+const GUARD_V = 2;
 const NO_GUARD: TipGuard = { proLine: PRO_MIN_CHANCE, blocked: [], note: "No checks yet.", at: null, pro30: null };
 
 export async function tipGuard(): Promise<TipGuard> {
@@ -331,7 +338,7 @@ export async function tipGuard(): Promise<TipGuard> {
 
 export async function updateTipGuard(now = Date.now()): Promise<TipGuard> {
   const prev = await tipGuard();
-  if (prev.at && tipsDay(Date.parse(prev.at)) === tipsDay(now)) return prev; // once a day
+  if (prev.at && prev.v === GUARD_V && tipsDay(Date.parse(prev.at)) === tipsDay(now)) return prev; // once a day (and again after a rule change)
   const rows = await listAll<TipRow>("ai_tips", [Q.gte("day", tipsDay(now - 60 * 86_400_000)), Q.equal("result", ["won", "lost"]), Q.limit(5000)]);
   // Weak pick types.
   const kinds = new Map<string, { n: number; won: number; said: number }>();
@@ -353,10 +360,11 @@ export async function updateTipGuard(now = Date.now()): Promise<TipGuard> {
       notes.push(`${k} paused: won ${Math.round(rate * 100)}% of ${s.n} against ${Math.round(said * 100)}% claimed`);
     }
   }
-  // The Pro line.
-  const pro = rows.filter((t) => t.pro && t.day >= tipsDay(now - 30 * 86_400_000));
+  // The Pro line, judged only on Pro tips made under the current rule (from PRO_RULE_SINCE): tips from the older 70% rule must not
+  // push it up (on 25 Oct 2026 they did, raising it to 82.5% overnight and leaving the day with no Pro tips at all).
+  const pro = rows.filter((t) => t.pro && t.day >= tipsDay(now - 30 * 86_400_000) && t.day >= PRO_RULE_SINCE);
   const won = pro.filter((t) => t.result === "won").length;
-  let proLine = prev.proLine;
+  let proLine = prev.v === GUARD_V ? prev.proLine : PRO_MIN_CHANCE;
   if (pro.length >= 20) {
     const rate = won / pro.length;
     if (rate < 0.85 && proLine < PRO_MAX_LINE) { proLine = Math.min(PRO_MAX_LINE, Math.round((proLine + 0.025) * 1000) / 1000); notes.push(`Pro won ${Math.round(rate * 100)}% of ${pro.length}: line raised to ${Math.round(proLine * 100)}%`); }
@@ -379,7 +387,7 @@ export async function updateTipGuard(now = Date.now()): Promise<TipGuard> {
     }
   }
   const g: TipGuard = {
-    calAuto, calTest,
+    v: GUARD_V, calAuto, calTest,
     proLine, blocked, at: new Date(now).toISOString(), pro30: { n: pro.length, won },
     note: notes.join(" · ") || `All pick types within their claims; Pro line ${Math.round(proLine * 100)}%${pro.length < 20 ? ` (needs 20 graded Pro tips in 30 days to move; ${pro.length} so far)` : ""}.`,
   };

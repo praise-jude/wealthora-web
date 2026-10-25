@@ -79,12 +79,38 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
         // The same tips as plain text right after the picture, so they can be copied into a bet slip (Telegram: long-press → Copy).
         await sendTelegram(sent, esc(tipsAsText(day, all, acca))).catch(() => false);
         // Remember the accumulator's legs so tomorrow's results card can say how it did.
-        await update("settings", key, { value: JSON.stringify({ at: new Date(now).toISOString(), acca: acca?.legs.map((t) => t.id) ?? [] }), updated_at: new Date().toISOString() }).catch(() => {});
+        // ...and which tips went out, so Pro tips added later in the day are posted as an update (below).
+        await update("settings", key, { value: JSON.stringify({ at: new Date(now).toISOString(), acca: acca?.legs.map((t) => t.id) ?? [], ids: all.map((t) => t.id) }), updated_at: new Date().toISOString() }).catch(() => {});
         done.push("pro tips");
         if (sent !== proChats[0]) alertAdmins("AI Tips Pro: TELEGRAM_PRO_CHAT is wrong", `Telegram refused ${proChats[0]} (TELEGRAM_PRO_CHAT in Vercel), so today's Pro tips went to the channel connected with /pro instead. Remove or fix TELEGRAM_PRO_CHAT in Vercel.`);
       } else {
         await remove("settings", key).catch(() => {});
         done.push(`Telegram refused the Pro post to ${proChats.join(" and ")} (check TELEGRAM_PRO_CHAT and the bot's admin rights there)`);
+      }
+    }
+    // Pro tips added after the morning post (matches priced later, or the AI's line letting more through): posted as an update so
+    // Pro members never miss one. Each update has its own marker (day + how many tips are then out), so it goes once.
+    const morning = await get<{ value: string }>("settings", key).catch(() => null);
+    if (morning) {
+      let posted: string[] = [];
+      try {
+        posted = (JSON.parse(morning.value) as { ids?: string[] }).ids ?? [];
+      } catch {
+        posted = [];
+      }
+      const fresh = all.filter((t) => t.pro && !posted.includes(t.id) && Date.parse(t.startsAt) > now + 10 * 60_000);
+      if (fresh.length && (await claim(`tgProAdd${day.replace(/-/g, "")}${posted.length + fresh.length}`))) {
+        const text = [
+          `💎 <b>New Pro tip${fresh.length === 1 ? "" : "s"} for today</b>`, "",
+          ...fresh.map((t) => `💎 ${esc(t.match)}: <b>${esc(t.label)}</b> (${Math.round(t.chance / 10)}%${t.odds ? ` · ${formatOdds(t.odds)}` : ""}) · ${new Date(t.startsAt).toLocaleTimeString("en-GB", { timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit" })}`),
+          "", `Reasons and results: ${link}#pro`, "18+ · predictions, not guarantees. Please don't share this channel.",
+        ].join("\n");
+        let ok = false;
+        for (const id of proChats) if (await sendTelegram(id, text.slice(0, 3900))) { ok = true; break; }
+        if (ok) {
+          await update("settings", key, { value: JSON.stringify({ ...(JSON.parse(morning.value) as object), ids: [...posted, ...fresh.map((t) => t.id)] }), updated_at: new Date().toISOString() }).catch(() => {});
+          done.push(`${fresh.length} new pro tip${fresh.length === 1 ? "" : "s"}`);
+        } else await remove("settings", `tgProAdd${day.replace(/-/g, "")}${posted.length + fresh.length}`).catch(() => {});
       }
     }
   }
