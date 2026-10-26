@@ -377,7 +377,7 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
     if (lagosHour < 10) return { state: "ok", detail: "Posts go out from 08:00; checked after 10:00." };
     const day = tipsDay(now);
     const pending = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("ai_tips")} WHERE day = $1 AND result = 'pending'`, [day]);
-    if (n(pending) < 3) return { state: "ok", detail: "Fewer than 3 tips still to play today: nothing to post." };
+    if (n(pending) < 1) return { state: "ok", detail: "No tips still to play today: nothing to post." };
     const mark = day.replace(/-/g, "");
     const [tg, digest, optedIn] = await Promise.all([
       sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("settings")} WHERE id = $1`, [`tgTips${mark}`]),

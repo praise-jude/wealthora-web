@@ -53,7 +53,8 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
   if (proChats.length && (force || lagosHour(now) >= 8)) {
     const all = (await tipsFor(day, true)).filter((t) => t.result === "pending");
     const key = `tgPro${day.replace(/-/g, "")}`;
-    if (all.length >= 3 && (await claim(key))) {
+    // Any day with a tip gets its post (a quiet Monday may have only one, and Pro members still paid for it).
+    if (all.length >= 1 && (await claim(key))) {
       const acca = proAcca(all, now);
       const date = new Date(`${day}T12:00:00+01:00`).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" });
       const text = [
@@ -148,9 +149,21 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
   // Morning tips.
   if (force || lagosHour(now) >= 8) {
     const tips = (await tipsFor(day)).filter((t) => t.result === "pending");
-    if (force && tips.length < 3) done.push(`not posted: only ${tips.length} tip${tips.length === 1 ? "" : "s"} still to play today (3 needed)`);
+    if (force && tips.length < 1) done.push("not posted: no free tip still to play today");
     else if (force && (await get("settings", `tgTips${day.replace(/-/g, "")}`))) done.push("today's tips were already posted");
-    if (tips.length >= 3 && (await claim(`tgTips${day.replace(/-/g, "")}`))) {
+    // A quiet day with no free tip but Pro tips: one short honest note instead of silence (from 09:00, once the day's tips are made).
+    const proToday = tips.length ? 0 : (await tipsFor(day, true)).filter((t) => t.pro && t.result === "pending").length;
+    if (!tips.length && proToday && lagosHour(now) >= 9 && (await claim(`tgTips${day.replace(/-/g, "")}`))) {
+      const text = [
+        `⚽ <b>Quiet football day</b>`, "",
+        `Few matches today, and none where our AI is 65%+ sure for a free tip, so we'd rather not post a weak one.`,
+        `💎 Today's ${proToday === 1 ? "pick" : `${proToday} picks`} rated 80%+ ${proToday === 1 ? "is" : "are"} in AI Tips Pro: ${site.url}/dashboard/tips-pro`,
+        "", `Our record, every tip won or lost: ${site.url}/pro-record`, "18+ · predictions, not guarantees",
+      ].join("\n");
+      if (await sendTelegram(chat, text)) done.push("quiet-day note");
+      else await remove("settings", `tgTips${day.replace(/-/g, "")}`).catch(() => {});
+    }
+    if (tips.length >= 1 && (await claim(`tgTips${day.replace(/-/g, "")}`))) {
       const date = new Date(`${day}T12:00:00+01:00`).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" });
       // 📺 marks matches with live video on the site.
       const fx = await getMany<{ stream_url: string | null }>("fixtures", tips.map((t) => t.fixtureId)).catch(() => new Map<string, { stream_url: string | null }>());
@@ -233,7 +246,7 @@ export async function sendTipsDigest(now = Date.now()): Promise<number> {
   if (lagosHour(now) < 8 || (await aiOff("tips")) || (await gameOff("tipsalerts"))) return 0;
   const day = tipsDay(now);
   const tips = (await tipsFor(day)).filter((t) => t.result === "pending");
-  if (tips.length < 3) return 0;
+  if (tips.length < 1) return 0;
   const key = `tipsDigest${day.replace(/-/g, "")}`;
   const row = await get<{ value: string }>("settings", key);
   const state = row ? (JSON.parse(row.value) as { after: string; done: boolean }) : { after: "", done: false };
