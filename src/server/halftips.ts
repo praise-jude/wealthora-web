@@ -71,6 +71,10 @@ export async function gradeHalfTips(now = Date.now()): Promise<number> {
       const r = resolveOutcome(t.market, t.outcome, f.home_score, f.away_score, { home: f.ht_home, away: f.ht_away });
       await update("half_tips", t.$id, { result: r, ht: `${f.ht_home}–${f.ht_away}` });
       graded++;
+    } else if (f?.status === "settled") {
+      // Settled without a half-time score (the source gave only the final score, e.g. Europa / Conference League): it can never
+      // be graded, so it's voided now rather than left waiting.
+      await update("half_tips", t.$id, { result: "void" });
     } else if (now - Date.parse(t.starts_at) > 4 * 86_400_000) await update("half_tips", t.$id, { result: "void" });
   }
   return graded;
