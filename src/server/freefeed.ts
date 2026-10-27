@@ -95,10 +95,23 @@ export const FREE_LEAGUES: { odds: string; fd: string; name: string }[] = [
 ];
 /** Leagues with odds and results from The Odds API alone (football-data.org's free plan doesn't have them). */
 /** offer: false = no new matches are listed (old ones still get their results or are voided). */
-export type OddsLeague = { odds: string; name: string; sport: string; markets: string; scores: boolean; offer?: false };
+/** minCredits: listed only while The Odds API has at least this many credits left this month (a paid plan); on the free plan's
+ * 500 a month they stay off, so the leagues already listed keep their odds and results. */
+export type OddsLeague = { odds: string; name: string; sport: string; markets: string; scores: boolean; offer?: false; minCredits?: number };
+/** More football for quiet weekdays, switched on by a paid Odds API plan (see minCredits): odds and results from The Odds API. */
+const PAID_PLAN_CREDITS = 2000;
+const MORE_FOOTBALL: [string, string][] = [
+  ["soccer_spl", "Scottish Premiership"], ["soccer_belgium_first_div", "Belgian Pro League"], ["soccer_turkey_super_league", "Turkish Süper Lig"],
+  ["soccer_greece_super_league", "Greek Super League"], ["soccer_england_league1", "League One (England)"], ["soccer_england_league2", "League Two (England)"],
+  ["soccer_spain_segunda_division", "La Liga 2"], ["soccer_italy_serie_b", "Serie B"], ["soccer_germany_bundesliga2", "2. Bundesliga"],
+  ["soccer_france_ligue_two", "Ligue 2"], ["soccer_switzerland_superleague", "Swiss Super League"], ["soccer_austria_bundesliga", "Austrian Bundesliga"],
+  ["soccer_denmark_superliga", "Danish Superliga"], ["soccer_norway_eliteserien", "Eliteserien (Norway)"], ["soccer_sweden_allsvenskan", "Allsvenskan (Sweden)"],
+  ["soccer_usa_mls", "MLS"], ["soccer_mexico_ligamx", "Liga MX"], ["soccer_argentina_primera_division", "Argentine Primera"], ["soccer_japan_j_league", "J1 League"],
+];
 export const ODDS_ONLY_LEAGUES: OddsLeague[] = [
   { odds: "soccer_uefa_europa_league", name: "Europa League", sport: "Football", markets: "h2h,totals", scores: true },
   { odds: "soccer_uefa_europa_conference_league", name: "Conference League", sport: "Football", markets: "h2h,totals", scores: true },
+  ...MORE_FOOTBALL.map(([odds, name]): OddsLeague => ({ odds, name, sport: "Football", markets: "h2h,totals", scores: true, minCredits: PAID_PLAN_CREDITS })),
   // Other sports: winner (moneyline) and, where the sport has a score, the main total. Every result arrives by itself from the
   // scores endpoint (tennis as sets won; MMA / boxing as the winner where the feed gives one). Anything still without a result
   // 3 days after the start is voided automatically (stakes back), so no result ever has to be typed in by hand.
@@ -471,7 +484,7 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
     const oddsOnlySoon = new Set<string>();
     const eventsOf = new Map<string, Awaited<ReturnType<typeof oddsEvents>>>();
     for (const lg of extraLeagues) {
-      if (lg.offer === false || st.oddsDay[lg.odds] === today) continue;
+      if (lg.offer === false || (lg.minCredits && (st.credits ?? 0) < lg.minCredits) || st.oddsDay[lg.odds] === today) continue;
       const ev = await oddsEvents(lg.odds).catch(() => []);
       eventsOf.set(lg.odds, ev);
       if (ev.some((e) => { const t = Date.parse(e.commence_time); return t > now && t < now + 36 * HOUR; })) oddsOnlySoon.add(lg.odds);
