@@ -147,6 +147,9 @@ export async function oddsLeagues(): Promise<OddsLeague[]> {
 export const PAID_NAMES: Record<string, string[]> = { CL: ["UEFA Champions League", "Champions League"], ELC: ["Championship"], PD: ["La Liga", "LaLiga"], DED: ["Eredivisie"], PPL: ["Primeira Liga", "Liga Portugal"] };
 /** Stop fetching odds when fewer credits than this are left this month. */
 const KEEP_CREDITS = 20;
+/** Odds spread over the month: this many credits are kept back for every day left, so the allowance can't all go by mid-month. Results may use them. */
+const RESERVE_PER_DAY = 8;
+const daysLeftInMonth = (t: number) => { const d = new Date(t); return Math.max(1, Math.ceil((Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - t) / 86_400_000)); };
 
 type State = { lastRun: string | null; oddsDay: Record<string, string>; credits: number | null; summary: string; error: string | null; scoresAt?: Record<string, string>; marginDay?: string };
 /** A fresh empty state each time (the sync writes into oddsDay / scoresAt, so a shared object would carry over between runs). */
@@ -194,6 +197,12 @@ async function oddsEvents(sport: string): Promise<{ id: string; commence_time: s
   const res = await fetch(`${ODDS_API()}/v4/sports/${sport}/events?apiKey=${encodeURIComponent(key("ODDS_API_KEY"))}&dateFormat=iso`, { signal: AbortSignal.timeout(30_000) });
   if (!res.ok) throw new Error(`The Odds API events: ${res.status} ${(await res.text()).slice(0, 120)}`);
   return (await res.json()) as { id: string; commence_time: string; home_team: string; away_team: string }[];
+}
+/** Credits left, from the free sports list (no credits). Without this the count would stay at its last value after the monthly reset, because a site with no credits stops making the calls that report it. */
+async function oddsCreditsNow(): Promise<number | null> {
+  const res = await fetch(`${ODDS_API()}/v4/sports?apiKey=${encodeURIComponent(key("ODDS_API_KEY"))}`, { signal: AbortSignal.timeout(15_000) });
+  const credits = Number(res.headers.get("x-requests-remaining") ?? NaN);
+  return res.ok && Number.isFinite(credits) ? credits : null;
 }
 /** Results of the last 3 days for one odds sport (2 credits). */
 async function oddsScores(sport: string): Promise<{ scores: OddsScore[]; credits: number | null }> {
@@ -394,6 +403,7 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
   const notes: string[] = [];
   let error: string | null = null;
   try {
+    if (oddsApiOn()) st.credits = (await oddsCreditsNow().catch(() => null)) ?? st.credits;
     // 1. Results and call-offs for our free-feed fixtures that have kicked off.
     const mine = (await listAll<FixtureRow & { ext_id: string | null }>("fixtures", [Q.equal("status", ["open", "closed"]), Q.lt("starts_at", new Date(now).toISOString()), Q.limit(500)]))
       // Ours, and (while the paid feed is off) matches the paid feed imported before it stopped, so their bets still settle.
@@ -575,8 +585,8 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
       : [];
     for (const lg of leagues) {
       if (st.oddsDay[lg.odds] === today) continue;
-      if (credits !== null && credits < KEEP_CREDITS) {
-        notes.push("free odds credits nearly used up this month");
+      if (credits !== null && credits < Math.max(KEEP_CREDITS, RESERVE_PER_DAY * daysLeftInMonth(now))) {
+        notes.push("odds credits kept for the rest of the month");
         break;
       }
       const { events, credits: left } = await oddsFor(lg.odds, lg.markets ?? "h2h,totals");
