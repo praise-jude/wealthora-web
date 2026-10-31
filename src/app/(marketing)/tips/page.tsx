@@ -14,6 +14,7 @@ import { matchPath, matchSlug } from "@/server/matchpages";
 import { ensureTips, gradeTips, proAcca, proTipCount, tipsDay, tipsFor, tipsRecord, yesterdayResults, type Tip } from "@/server/aitips";
 import { proUntil } from "@/server/tipspro";
 import { TipsAlertButton } from "@/components/TipsAlertButton";
+import { predictionBoard, sideTipsOn } from "@/server/tipsboard";
 import { vapidKeys } from "@/server/push";
 import { AdSlot } from "@/components/AdSlot";
 import { ProTipsCard } from "@/components/ProTipsCard";
@@ -124,7 +125,9 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
   const lockedList = !pro && lockedPro > 0 ? (await tipsFor(day, true).catch(() => [])).filter((t) => t.pro && t.result === "pending").map((t) => ({ league: t.league, match: t.match })) : [];
   const proCfg = await getSettings();
   const ct = await cornerTips().catch(() => ({ today: [], recent: [], won: 0, lost: 0 }));
-  const hf = await halfTips().catch(() => ({ today: [], won: 0, lost: 0 }));
+  const hf = await halfTips().catch(() => ({ today: [], recent: [], won: 0, lost: 0 }));
+  // Everything the AI predicts, counted together: match tips, first-half tips and corner tips.
+  const board = predictionBoard(record, hf, ct);
   const bigAcca = pro ? proAcca(allTips) : null;
   const fx = allTips.length ? await getMany<{ home: string; away: string; stream_url: string | null; status: string }>("fixtures", allTips.map((t) => t.fixtureId)).catch(() => new Map()) : new Map();
   const videos = new Map<string, string>();
@@ -137,13 +140,16 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
   const pushKey = wantsAlert ? ((await vapidKeys().catch(() => null))?.publicKey ?? null) : null;
   // "Share our results": yesterday's graded tips, free and Pro, as a WhatsApp message (only when the day went well).
   const yd = await yesterdayResults().catch(() => null);
-  const ydAll = yd ? { n: yd.free.n + yd.pro.n, won: yd.free.won + yd.pro.won } : null;
+  const ydSide = yd ? await sideTipsOn(yd.day).catch(() => null) : null;
+  const ydAll = yd ? { n: yd.free.n + yd.pro.n + (ydSide?.half.n ?? 0) + (ydSide?.corners.n ?? 0), won: yd.free.won + yd.pro.won + (ydSide?.half.won ?? 0) + (ydSide?.corners.won ?? 0) } : null;
   const resultsShare =
     yd && ydAll && ydAll.n >= 3 && ydAll.won / ydAll.n >= 0.6
       ? [
           `✅ Wealthora AI Tips won ${ydAll.won} of ${ydAll.n} yesterday (${longDay(yd.day)})`,
           yd.free.n ? `• Free tips: ${yd.free.won} of ${yd.free.n}` : "",
           yd.pro.n ? `• 💎 Pro tips: ${yd.pro.won} of ${yd.pro.n}` : "",
+          ydSide?.half.n ? `• First-half tips: ${ydSide.half.won} of ${ydSide.half.n}` : "",
+          ydSide?.corners.n ? `• Corner tips: ${ydSide.corners.won} of ${ydSide.corners.n}` : "",
           `Every tip, won or lost, is on our record. Today's free tips: ${site.url}/tips${viewer ? `?ref=${viewer.referralCode}` : ""}`,
           "18+ · predictions, not guarantees",
         ].filter(Boolean).join("\n")
@@ -183,25 +189,35 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
         <div className="grid grid-cols-3 gap-2 sm:gap-3" aria-label="Our record">
           <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-line bg-card p-3 sm:p-4">
             <span className="text-xs text-muted">Hit rate (30 days)</span>
-            <span className="text-2xl font-extrabold tabular-nums sm:text-3xl">{record.rate === null ? "–" : `${record.rate}%`}</span>
+            <span className="text-2xl font-extrabold tabular-nums sm:text-3xl">{board.rate === null ? "–" : `${board.rate}%`}</span>
           </div>
           <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-line bg-card p-3 sm:p-4">
             <span className="text-xs text-muted">Won</span>
-            <span className="text-2xl font-extrabold tabular-nums sm:text-3xl text-success">{record.won}</span>
+            <span className="text-2xl font-extrabold tabular-nums sm:text-3xl text-success">{board.won}</span>
           </div>
           <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-line bg-card p-3 sm:p-4">
             <span className="text-xs text-muted">Lost</span>
-            <span className="text-2xl font-extrabold tabular-nums sm:text-3xl text-danger">{record.lost}</span>
+            <span className="text-2xl font-extrabold tabular-nums sm:text-3xl text-danger">{board.lost}</span>
           </div>
         </div>
+        <ul className="m-0 -mt-3 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-3" aria-label="Record by type of tip">
+          {board.parts.map((p) => (
+            <li key={p.name} className="flex items-center justify-between gap-2 rounded-lg bg-field px-3 py-2 text-sm">
+              <span className="font-bold">{p.name === "Match" ? "Match tips" : p.name === "First half" ? "First-half tips" : "Corner tips"}</span>
+              <span className="tabular-nums text-body">
+                {p.rate === null ? "–" : `${p.rate}%`} · {p.won} won, {p.lost} lost
+              </span>
+            </li>
+          ))}
+        </ul>
         {record.money && (
           <p className="m-0 -mt-3 text-sm text-body">
-            ₦1,000 on each of the last {record.money.bets} tips at the odds shown (average {record.money.avgOdds.toFixed(2)}) would be{" "}
+            ₦1,000 on each of the last {record.money.bets} match tips at the odds shown (average {record.money.avgOdds.toFixed(2)}) would be{" "}
             <strong className={record.money.profit >= 0 ? "text-success" : "text-danger"}>
               {record.money.profit >= 0 ? "+" : "−"}₦{Math.abs(record.money.profit).toLocaleString("en-US")} ({record.money.profit >= 0 ? "+" : "−"}
               {Math.abs(record.money.roi * 100).toFixed(1)}%)
             </strong>
-            . Wins and losses included.
+            . Wins and losses included. First-half and corner tips have no bookmaker price stored, so they aren&apos;t in this money figure.
           </p>
         )}
 
@@ -265,7 +281,7 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
             {(hf.today.length > 0 || hf.won + hf.lost > 0) && (
               <div className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="m-0 text-xl font-extrabold">⏱ First-half tips <span className="text-sm font-semibold text-muted">(beta)</span></h2>
+                  <h2 className="m-0 text-xl font-extrabold">⏱ First-half tips</h2>
                   {hf.won + hf.lost > 0 && <span className="text-sm text-body">Last 30 days: {hf.won} won · {hf.lost} lost ({Math.round((hf.won / (hf.won + hf.lost)) * 100)}%)</span>}
                 </div>
                 {hf.today.length === 0 ? (
@@ -282,13 +298,13 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
                     ))}
                   </ul>
                 )}
-                <p className="m-0 text-xs text-muted">Information only, with its own record apart from the main AI Tips: these chances come from our model alone, without a bookmaker price to check them.</p>
+                <p className="m-0 text-xs text-muted">Counted in our record above. These chances come from our model alone, without a bookmaker price to check them.</p>
               </div>
             )}
             {(ct.today.length > 0 || ct.won + ct.lost > 0) && (
               <div className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="m-0 text-xl font-extrabold">🚩 Corner tips <span className="text-sm font-semibold text-muted">(beta)</span></h2>
+                  <h2 className="m-0 text-xl font-extrabold">🚩 Corner tips</h2>
                   {ct.won + ct.lost > 0 && <span className="text-sm text-body">Last 30 days: {ct.won} won · {ct.lost} lost ({Math.round((ct.won / (ct.won + ct.lost)) * 100)}%)</span>}
                 </div>
                 {ct.today.length === 0 ? (
@@ -305,7 +321,7 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
                     ))}
                   </ul>
                 )}
-                <p className="m-0 text-xs text-muted">Information only: graded a few days after each match, when the corner counts are published. Corners are hard to predict, so treat these as a guide.</p>
+                <p className="m-0 text-xs text-muted">Counted in our record above once graded, a few days after each match, when the corner counts are published.</p>
               </div>
             )}
             {!pro && lockedPro > 0 && (
@@ -335,7 +351,7 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
           </>
         )}
 
-        {record.recent.length > 0 && (
+        {board.recent.length > 0 && (
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="m-0 text-xl font-extrabold">Latest results</h2>
@@ -346,9 +362,10 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
               )}
             </div>
             <ul className="m-0 flex list-none flex-col divide-y divide-line rounded-xl border border-line bg-card p-0">
-              {record.recent.map((t) => (
-                <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">
+              {board.recent.map((t) => (
+                <li key={`${t.kind}${t.id}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">
                   <span className="min-w-0">
+                    <span className="mr-2 rounded bg-field px-1.5 py-0.5 text-xs font-bold text-muted">{t.kind}</span>
                     <strong>{t.label}</strong> <span className="text-muted">· {t.match}</span>
                   </span>
                   <span className={`inline-flex items-center gap-1 font-bold ${t.result === "won" ? "text-success" : "text-danger"}`}>

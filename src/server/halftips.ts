@@ -83,10 +83,11 @@ export async function gradeHalfTips(now = Date.now()): Promise<number> {
 const view = (t: HalfTipRow & { $id: string }): HalfTip => ({ id: t.$id, match: t.match, league: t.league, startsAt: t.starts_at, label: t.label, chance: t.chance / 1000, result: t.result, ht: t.ht });
 
 /** Today's first-half tips (kick-off order) and the graded record over `days` days. */
-export async function halfTips(now = Date.now(), days = 30): Promise<{ today: HalfTip[]; won: number; lost: number }> {
+export async function halfTips(now = Date.now(), days = 30): Promise<{ today: HalfTip[]; recent: HalfTip[]; won: number; lost: number }> {
   const [today, graded] = await Promise.all([
     listAll<HalfTipRow>("half_tips", [Q.equal("day", lagosDay(now)), Q.limit(20)]),
     listAll<HalfTipRow>("half_tips", [Q.equal("result", ["won", "lost"]), Q.gt("starts_at", new Date(now - days * 86_400_000).toISOString()), Q.limit(1000)]),
   ]);
-  return { today: today.map(view).sort((a, b) => a.startsAt.localeCompare(b.startsAt)), won: graded.filter((t) => t.result === "won").length, lost: graded.filter((t) => t.result === "lost").length };
+  const rec = graded.map(view).sort((a, b) => b.startsAt.localeCompare(a.startsAt));
+  return { today: today.map(view).sort((a, b) => a.startsAt.localeCompare(b.startsAt)), recent: rec.slice(0, 10), won: rec.filter((t) => t.result === "won").length, lost: rec.filter((t) => t.result === "lost").length };
 }
