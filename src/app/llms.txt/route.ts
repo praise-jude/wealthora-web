@@ -1,5 +1,5 @@
 import { site, formatPhone } from "@/lib/site";
-import { tipsRecord } from "@/server/aitips";
+import { allTipsRecord } from "@/server/tipsboard";
 
 export const revalidate = 3600;
 
@@ -9,7 +9,7 @@ export const revalidate = 3600;
  * listed; nothing here is a promise of winnings.
  */
 export async function GET() {
-  const rec = await tipsRecord(30).catch(() => null);
+  const rec = await allTipsRecord(30).catch(() => null);
   const u = site.url;
   const record = rec && rec.rate !== null ? `- AI Tips record, last 30 days: ${rec.won} won, ${rec.lost} lost (${rec.rate}% of graded tips). Every tip is graded automatically from the final score, wins and losses alike.` : "";
   const body = `# ${site.name}

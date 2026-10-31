@@ -1,5 +1,8 @@
 import "server-only";
 import { listAll, Q } from "./appwrite";
+import { tipsRecord } from "./aitips";
+import { cornerTips } from "./corners";
+import { halfTips } from "./halftips";
 
 /**
  * The public scoreboard on /tips: everything the AI predicts counted together: match tips (free and Pro), first-half tips and corner
@@ -30,6 +33,14 @@ export function predictionBoard(main: Main, half: Half, corners: Corner) {
     parts: [part("Match", main), part("First half", half), part("Corners", corners)],
     recent: rows.sort((a, b) => b.startsAt.localeCompare(a.startsAt)),
   };
+}
+
+/** The 30-day record with all three kinds counted (keeps tipsRecord's money and recent fields, which are match tips only). */
+export async function allTipsRecord(days = 30, now = Date.now()) {
+  const empty = { today: [], recent: [], won: 0, lost: 0 };
+  const [main, half, corners] = await Promise.all([tipsRecord(days, now), halfTips(now, days).catch(() => empty), cornerTips(now, days).catch(() => empty)]);
+  const board = predictionBoard(main, half, corners);
+  return { ...main, won: board.won, lost: board.lost, rate: board.rate, parts: board.parts };
 }
 
 /** One day's graded first-half and corner tips, for the "share our results" message. */

@@ -3,7 +3,8 @@ import { create, get, getMany, listAll, Q, remove, tableName, update } from "./a
 import { mailConfigured, sendMail } from "./mail";
 import { pushToUser } from "./push";
 import { sql } from "./sql";
-import { proAcca, proRecord, tipsDay, tipsFor, tipsRecord } from "./aitips";
+import { proAcca, proRecord, tipsDay, tipsFor } from "./aitips";
+import { allTipsRecord } from "./tipsboard";
 import { proChatTargets } from "./prochannel";
 import { formatOdds } from "@/lib/betting";
 import { aiOff, gameOff } from "./gamecontrols";
@@ -69,7 +70,7 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
         ...(acca ? [`🎯 Pro accumulator: ${acca.legs.map((t) => esc(t.label)).join(" + ")}${acca.odds ? ` (odds about ${formatOdds(acca.odds)})` : ""}`] : []),
         "", `Reasons and results: ${link}#pro`, ...(sponsorLine ? [sponsorLine] : []), "18+ · predictions, not guarantees. Please don't share this channel.",
       ].join("\n");
-      const record = await tipsRecord(30, now).catch(() => ({ won: 0, lost: 0, rate: null }));
+      const record = await allTipsRecord(30, now).catch(() => ({ won: 0, lost: 0, rate: null }));
       const card = await proTipsCard(day, all, acca, record, sponsor?.name).catch((e) => (console.error("[pro card]", e instanceof Error ? e.message : e), null));
       let sent: string | null = null;
       for (const id of proChats) {
@@ -127,7 +128,7 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
       try { accaIds = (JSON.parse(marker?.value ?? "{}") as { acca?: string[] }).acca ?? []; } catch { /* old marker: just a date */ }
       const acca = accaIds.map((id) => ptips.find((t) => t.id === id)).filter((t): t is (typeof ptips)[number] => Boolean(t));
       const won = pgraded.filter((t) => t.result === "won");
-      const record = await tipsRecord(30, now).catch(() => ({ won: 0, lost: 0, rate: null }));
+      const record = await allTipsRecord(30, now).catch(() => ({ won: 0, lost: 0, rate: null }));
       const accaWon = acca.length > 0 && acca.every((t) => t.result === "won");
       const caption = [
         `📊 <b>Yesterday's Pro results: ${won.length} of ${pgraded.length} won</b>`,
@@ -157,7 +158,7 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
       const text = [
         `⚽ <b>Quiet football day</b>`, "",
         `Few matches today, and none where our AI is 65%+ sure for a free tip, so we'd rather not post a weak one.`,
-        `💎 Today's ${proToday === 1 ? "pick" : `${proToday} picks`} rated 80%+ ${proToday === 1 ? "is" : "are"} in AI Tips Pro: ${site.url}/dashboard/tips-pro`,
+        `💎 Today's ${proToday === 1 ? "pick" : `${proToday} picks`} ${proToday === 1 ? "is" : "are"} in AI Tips Pro: ${site.url}/dashboard/tips-pro`,
         "", `Our record, every tip won or lost: ${site.url}/pro-record`, "18+ · predictions, not guarantees",
       ].join("\n");
       if (await sendTelegram(chat, text)) done.push("quiet-day note");
@@ -187,7 +188,7 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
   const graded = ytips.filter((t) => t.result !== "pending");
   if (graded.length && (graded.length === ytips.length || lagosHour(now) >= 9) && (await claim(`tgRes${yday.replace(/-/g, "")}`))) {
     const won = graded.filter((t) => t.result === "won").length;
-    const rec = await tipsRecord(30, now);
+    const rec = await allTipsRecord(30, now);
     const text = [
       `📊 <b>Yesterday's AI Tips: ${won} of ${graded.length} won</b>`, "",
       ...graded.map((t) => `${t.result === "won" ? "✅" : "❌"} ${esc(t.match)} ${t.score ?? ""}: ${esc(t.label)}`), "",
@@ -203,12 +204,12 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
   const pgraded = ypro.filter((t) => t.result !== "pending");
   if (pgraded.length >= 2 && (pgraded.length === ypro.length || lagosHour(now) >= 10) && (await claim(`tgProAd${yday.replace(/-/g, "")}`))) {
     const won = pgraded.filter((t) => t.result === "won");
-    const rec = await tipsRecord(30, now);
+    const rec = await allTipsRecord(30, now);
     const rule = (await proRecord(7, now).catch(() => null))?.rule;
     const text = [
       `💎 <b>Yesterday's AI Tips Pro: ${won.length} of ${pgraded.length} won</b>`, "",
       ...pgraded.map((t) => `${t.result === "won" ? "✅" : "❌"} ${esc(t.match)} ${t.score ?? ""}: ${esc(t.label)}`), "",
-      ...(rule && rule.n >= 5 && rule.rate !== null ? [`📈 Since our 80%+ Pro rule began: <b>${rule.won} of ${rule.n} won (${Math.round(rule.rate * 100)}%)</b>. Every tip: ${site.url}/pro-record`, ""] : []),
+      ...(rule && rule.n >= 5 && rule.rate !== null ? [`📈 Since our 85%+ Pro rule began: <b>${rule.won} of ${rule.n} won (${Math.round(rule.rate * 100)}%)</b>. Every tip: ${site.url}/pro-record`, ""] : []),
       `Pro members get these every morning, plus the Pro accumulator, the private channel and full Live Scores.`,
       `Get Pro: ${site.url}/dashboard/tips-pro`, "18+ · predictions, not guarantees",
     ].join("\n");
@@ -227,7 +228,7 @@ export async function proResultsPicture(day: string, now = Date.now()): Promise<
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day >= tipsDay(now)) return null;
   const graded = (await tipsFor(day, true)).filter((t) => t.pro && (t.result === "won" || t.result === "lost"));
   if (graded.length < 2) return null;
-  return resultsCard(day, graded, { pro: true, record: await tipsRecord(30, now), cta: `💎 Get AI Tips Pro → ${new URL(site.url).host.replace(/^www./, "")}` });
+  return resultsCard(day, graded, { pro: true, record: await allTipsRecord(30, now), cta: `💎 Get AI Tips Pro → ${new URL(site.url).host.replace(/^www./, "")}` });
 }
 
 /** For Admin → System Health: the tips channel set in TELEGRAM_TIPS_CHAT and whether the bot can post there. */

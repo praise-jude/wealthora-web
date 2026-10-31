@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { site } from "@/lib/site";
-import { tipsDay, tipsFor, tipsRecord } from "@/server/aitips";
+import { tipsDay, tipsFor } from "@/server/aitips";
+import { allTipsRecord } from "@/server/tipsboard";
 import { aiOff, gameOff } from "@/server/gamecontrols";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,7 @@ export default async function TipsWidget({ searchParams }: PageProps<"/embed/tip
   const light = sp.theme === "light";
   const n = Math.min(10, Math.max(3, Number(sp.n) || 5));
   const off = (await aiOff("tips")) || (await gameOff("widget"));
-  const [tips, record] = off ? [[], null] : await Promise.all([tipsFor(tipsDay()), tipsRecord(30)]);
+  const [tips, record] = off ? [[], null] : await Promise.all([tipsFor(tipsDay()), allTipsRecord(30)]);
   const shown = tips.filter((t) => t.result === "pending" || t.result === "won").slice(0, n);
   const c = light ? { bg: "#ffffff", card: "#f3f4f6", ink: "#111827", muted: "#6b7280", line: "#e5e7eb" } : { bg: "#0b0f19", card: "#151b2b", ink: "#ffffff", muted: "#9ca3af", line: "#232b3d" };
   const link = `${site.url}/tips?utm_source=widget`;

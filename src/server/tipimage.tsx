@@ -2,7 +2,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { site } from "@/lib/site";
-import { tipsDay, tipsFor, tipsRecord, type Tip } from "@/server/aitips";
+import { tipsDay, tipsFor, type Tip } from "@/server/aitips";
+import { allTipsRecord } from "@/server/tipsboard";
 
 const ORANGE = "#ff9300";
 const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 2)}...` : t);
@@ -13,7 +14,7 @@ const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 2)}...` 
  */
 export async function tipsImage(kind: "status" | "card", ref?: string | null): Promise<ImageResponse> {
   const day = tipsDay();
-  const [tips, record] = await Promise.all([tipsFor(day), tipsRecord(30)]);
+  const [tips, record] = await Promise.all([tipsFor(day), allTipsRecord(30)]);
   const logo = `data:image/png;base64,${(await readFile(join(process.cwd(), "public/images/icon-192.png"))).toString("base64")}`;
   const host = new URL(site.url).host.replace(/^www\./, "");
   const date = new Date(`${day}T12:00:00+01:00`).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" });
@@ -74,7 +75,7 @@ export async function tipsImage(kind: "status" | "card", ref?: string | null): P
 export async function proTeaserImage(ref?: string | null): Promise<ImageResponse> {
   const GOLD = "#f5b50a";
   const day = tipsDay();
-  const [all, record] = await Promise.all([tipsFor(day, true), tipsRecord(30)]);
+  const [all, record] = await Promise.all([tipsFor(day, true), allTipsRecord(30)]);
   const pro = all.filter((t) => t.pro && t.result === "pending");
   const logo = `data:image/png;base64,${(await readFile(join(process.cwd(), "public/images/icon-192.png"))).toString("base64")}`;
   const host = new URL(site.url).host.replace(/^www\./, "");
