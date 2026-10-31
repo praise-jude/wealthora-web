@@ -28,7 +28,7 @@ import { ownFootballPrices } from "../lib/ownodds.ts";
 import { ELO_SPORTS, eloChance, eloPrices, type EloTable } from "../lib/elo.ts";
 import { eloTables, forgetElo } from "./eloratings.ts";
 import { shinChances } from "../lib/builder.ts";
-import { FDCUK_DIV, freeOddsFor, freeOddsRows } from "./freeodds.ts";
+import { EXTRA_LEAGUES, EXTRA_RESULT_DAYS, extraExtId, extraPrices, extraResults, FDCUK_DIV, freeOddsFor, freeOddsRows, isExtraFixture, ukKickoff } from "./freeodds.ts";
 
 const ODDS_API = () => (process.env.ODDS_API_URL || "https://api.the-odds-api.com").replace(/\/$/, "");
 const FD_API = () => (process.env.FOOTBALL_DATA_URL || "https://api.football-data.org").replace(/\/$/, "");
@@ -408,6 +408,9 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
     const mine = (await listAll<FixtureRow & { ext_id: string | null }>("fixtures", [Q.equal("status", ["open", "closed"]), Q.lt("starts_at", new Date(now).toISOString()), Q.limit(500)]))
       // Ours, and (while the paid feed is off) matches the paid feed imported before it stopped, so their bets still settle.
       .filter((f) => f.ext_id?.startsWith(EXT) || (!process.env.SPORTS_FEED_KEY && f.ext_id?.startsWith("apif:")));
+    // Tips-only leagues get their results from the free files (below), days later: none of the rules for other leagues apply to them.
+    const extra = mine.filter((f) => isExtraFixture(f));
+    const regular = mine.filter((f) => !isExtraFixture(f));
     const fd = await fdMatches(day(now - 3 * 86_400_000), day(now + 2 * 86_400_000));
     let settled = 0, voided = 0;
     const calledOff: string[] = [];
@@ -416,7 +419,7 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
     const extraLeagues = oddsApiOn() ? await oddsLeagues() : [];
     const oddsNames = new Set(extraLeagues.map((l) => l.name));
     // Odds-only leagues (NBA, tennis, fights...) take their results from the scores endpoint below, not football-data.
-    for (const f of mine.filter((x) => !(x.ext_id?.startsWith(EXT) && oddsNames.has(x.league)))) {
+    for (const f of regular.filter((x) => !(x.ext_id?.startsWith(EXT) && oddsNames.has(x.league)))) {
       const ko = Date.parse(f.starts_at);
       let m = findFdMatch(f, fd);
       if (!m && now - ko > 3 * 86_400_000) {
@@ -452,7 +455,7 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
     // kick-off, up to 3 days), and at most every 3 hours per league.
     st.scoresAt ??= {};
     for (const lg of extraLeagues.filter((x) => x.scores)) {
-      const waiting = mine.filter((f) => f.league === lg.name && f.ext_id?.startsWith(EXT) && now - Date.parse(f.starts_at) > 2.5 * HOUR && now - Date.parse(f.starts_at) < 3 * 86_400_000);
+      const waiting = regular.filter((f) => f.league === lg.name && f.ext_id?.startsWith(EXT) && now - Date.parse(f.starts_at) > 2.5 * HOUR && now - Date.parse(f.starts_at) < 3 * 86_400_000);
       if (!waiting.length) continue;
       if (st.scoresAt[lg.odds] && now - Date.parse(st.scoresAt[lg.odds]!) < 3 * HOUR) continue;
       // Results come first: they may use the credits kept back from odds (a results call costs 2).
@@ -470,9 +473,21 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
       }
     }
     // No result 3 days after the start (the feed never reported one, or the event was called off): void it, stakes back.
-    for (const f of mine.filter((x) => x.ext_id?.startsWith(EXT) && oddsNames.has(x.league) && now - Date.parse(x.starts_at) > 3 * 86_400_000)) {
+    for (const f of regular.filter((x) => x.ext_id?.startsWith(EXT) && oddsNames.has(x.league) && now - Date.parse(x.starts_at) > 3 * 86_400_000)) {
       const r = await voidFixture(f.$id, opts.audit);
       if (r.ok) { voided++; calledOff.push(`${f.home} v ${f.away} (${f.league})`); }
+    }
+    // Tips-only leagues: the result from the same free source (same team names), once it's published.
+    for (const f of extra.filter((x) => now - Date.parse(x.starts_at) > 2.5 * HOUR)) {
+      const ko = Date.parse(f.starts_at);
+      const div = f.ext_id!.split(":")[2] ?? "";
+      const row = (await extraResults(div, now)).find((r) => r.home === f.home && r.away === f.away && Math.abs(Date.parse(r.date) - ko) < 2 * 86_400_000);
+      if (row) {
+        if ((await settleFixture(f.$id, row.fh, row.fa, opts.audit, row.ht, true)).ok) settled++;
+      } else if (now - ko > EXTRA_RESULT_DAYS * 86_400_000) {
+        const r = await voidFixture(f.$id, opts.audit);
+        if (r.ok) { voided++; calledOff.push(`${f.home} v ${f.away} (${f.league})`); }
+      }
     }
     // One Telegram message for the run's called-off matches (each cancellation is still in the activity log, just not one alert each).
     if (calledOff.length) {
@@ -543,6 +558,23 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
           added++;
         } catch (err) {
           console.error("[free feed] couldn't add", m.homeTeam.name, "v", m.awayTeam.name, err instanceof Error ? err.message : err);
+        }
+      }
+    }
+    // Tips-only leagues from the free file (no credits): betting closed, AI free tips only. A paid plan lists these leagues properly instead.
+    if ((st.credits ?? 0) < PAID_PLAN_CREDITS) {
+      for (const r of freeRows) {
+        const name = EXTRA_LEAGUES[r.div];
+        const ko = name ? ukKickoff(r.date, r.time) : null;
+        if (!name || ko === null || ko < now + 15 * 60_000 || ko > now + 48 * HOUR || existing.has(extraExtId(r))) continue;
+        const odds = extraPrices(r, margin > 0 ? 1 + margin / 100 : undefined);
+        if (!odds["1x2:home"]) continue;
+        try {
+          await createFixture({ sport: "Football", league: name, home: r.home, away: r.away, startsAt: new Date(ko).toISOString(), odds, extId: extraExtId(r), createdBy: OWN_BY, closed: true }, opts.audit);
+          existing.add(extraExtId(r));
+          added++;
+        } catch (err) {
+          console.error("[free feed] couldn't add", r.home, "v", r.away, err instanceof Error ? err.message : err);
         }
       }
     }

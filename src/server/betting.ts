@@ -30,7 +30,7 @@ export type FixtureRow = {
   sport: string; league: string; home: string; away: string; starts_at: string; status: string;
   home_score: number | null; away_score: number | null; featured: boolean | null; settled_at: string | null; created_at: string;
   in_play?: boolean | null; live_home?: number | null; live_away?: number | null; live_note?: string | null;
-  ht_home?: number | null; ht_away?: number | null;
+  ht_home?: number | null; ht_away?: number | null; ext_id?: string | null;
   stream_url?: string | null;
 };
 export type SelectionRow = { fixture_id: string; market: string; outcome: string; odds: number; status: string };
@@ -595,6 +595,8 @@ export type NewFixture = {
   extId?: string | null;
   /** No first-half markets: for leagues whose results arrive without a half-time score (they could only ever be voided). */
   noHalf?: boolean;
+  /** Created with betting closed: a tips-only match, whose result arrives too late to hold anyone's stake for. */
+  closed?: boolean;
 };
 
 /** Create a fixture and its prices. `odds` keys are "market:outcome" (e.g. "1x2:home", "ou25:over"); see checkPrices for the rules. */
@@ -611,7 +613,7 @@ export async function createFixture(f: NewFixture, audit: AuditFn = noAudit): Pr
   const prices = f.sport === "Football" ? { ...derived, ...checked.prices } : checked.prices;
   const ops: Op[] = [
     op.create("fixtures", id, {
-      sport: f.sport, league: f.league, home: f.home, away: f.away, starts_at: f.startsAt, status: "open", home_score: null, away_score: null,
+      sport: f.sport, league: f.league, home: f.home, away: f.away, starts_at: f.startsAt, status: f.closed ? "closed" : "open", home_score: null, away_score: null,
       featured: false, created_by: f.createdBy ?? null, settled_at: null, created_at: nowIso(), in_play: false, ext_id: f.extId ?? null, odds_at: f.extId ? nowIso() : null,
     }),
   ];

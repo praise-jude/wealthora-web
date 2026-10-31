@@ -9,6 +9,7 @@
  *
  * Plain TypeScript with explicit .ts imports so it also runs from Node scripts and tests.
  */
+import { createHash } from "node:crypto";
 import { sameTeam, sharpConsensus } from "./freefeed.ts";
 
 const URL_ = () => process.env.FREE_ODDS_URL || "https://football-data.co.uk/fixtures.csv";
@@ -26,7 +27,7 @@ const NAMES: Record<string, string> = {
   "Sp Lisbon": "Sporting", "Sp Braga": "Braga", Guimaraes: "Vitoria Guimaraes", "Inter": "Internazionale",
 };
 
-export type FreeOddsRow = { div: string; date: string; home: string; away: string; h2h: { book: string; prices: number[] }[]; ou: { book: string; prices: number[] }[] };
+export type FreeOddsRow = { div: string; date: string; time?: string; home: string; away: string; h2h: { book: string; prices: number[] }[]; ou: { book: string; prices: number[] }[] };
 
 /** One CSV line into fields (the file has no quoted commas, but quotes are stripped in case). */
 const fields = (line: string) => line.split(",").map((v) => v.trim().replace(/^"|"$/g, ""));
@@ -44,7 +45,7 @@ export function parseFreeOdds(csv: string): FreeOddsRow[] {
     if (!d || !m || !y) return [];
     const h2h = books.map(([c, book]) => ({ book, prices: [num(at(r, `${c}H`)), num(at(r, `${c}D`)), num(at(r, `${c}A`))] })).filter((q) => q.prices.every((x) => x > 1));
     const ou = [["BFE", "betfair_ex_uk"], ["B365", "bet365"]].map(([c, book]) => ({ book: book!, prices: [num(at(r, `${c}>2.5`)), num(at(r, `${c}<2.5`))] })).filter((q) => q.prices.every((x) => x > 1));
-    return [{ div: at(r, "Div") ?? "", date: `${y.length === 2 ? `20${y}` : y}-${m}-${d}`, home: at(r, "HomeTeam") ?? "", away: at(r, "AwayTeam") ?? "", h2h, ou }];
+    return [{ div: at(r, "Div") ?? "", date: `${y.length === 2 ? `20${y}` : y}-${m}-${d}`, time: at(r, "Time") ?? "", home: at(r, "HomeTeam") ?? "", away: at(r, "AwayTeam") ?? "", h2h, ou }];
   });
 }
 
@@ -64,6 +65,64 @@ export async function freeOddsRows(now = Date.now()): Promise<FreeOddsRow[]> {
 }
 
 const spelled = (n: string) => NAMES[n] ?? n;
+
+/**
+ * Tips-only leagues: more football for quiet days, all from this free file: fixtures, kick-off times and bookmaker odds. Their results
+ * come only from the same site's season files, 3–6 days after the match, so nobody can stake money on them (the fixtures are created
+ * "closed"), AI free tips use them, and they wait up to EXTRA_RESULT_DAYS for a result. ext_id "free:csv:<div>:<hash>".
+ */
+export const EXTRA_LEAGUES: Record<string, string> = {
+  B1: "Belgian Pro League", T1: "Turkish Süper Lig", G1: "Greek Super League", SC0: "Scottish Premiership", SC1: "Scottish Championship",
+  E2: "League One (England)", E3: "League Two (England)", EC: "National League (England)", D2: "2. Bundesliga", I2: "Serie B", SP2: "La Liga 2", F2: "Ligue 2",
+};
+export const EXTRA_RESULT_DAYS = 12;
+export const isExtraFixture = (f: { ext_id?: string | null }) => Boolean(f.ext_id?.startsWith("free:csv:"));
+export const extraExtId = (r: FreeOddsRow) => `free:csv:${r.div}:${createHash("sha1").update(`${r.date}|${r.home}|${r.away}`).digest("hex").slice(0, 16)}`;
+
+/** Kick-off (ms) from the file's date and UK time. Null when the file has no time. */
+export function ukKickoff(date: string, time: string | undefined): number | null {
+  if (!time || !/^\d{1,2}:\d{2}$/.test(time)) return null;
+  const asUtc = Date.parse(`${date}T${time.padStart(5, "0")}:00Z`);
+  if (!Number.isFinite(asUtc)) return null;
+  const ukHour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", hourCycle: "h23" }).format(asUtc));
+  return ukHour === new Date(asUtc).getUTCHours() ? asUtc : asUtc - 3_600_000; // British Summer Time is an hour ahead of UTC
+}
+
+/** Prices (x100) for a tips-only league's row. */
+export function extraPrices(r: FreeOddsRow, overround?: number): Record<string, number> {
+  const result = sharpConsensus(["1x2:home", "1x2:draw", "1x2:away"], r.h2h, overround);
+  if (!result["1x2:home"]) return {};
+  return { ...result, ...sharpConsensus(["ou25:over", "ou25:under"], r.ou, overround) };
+}
+
+export type ExtraResult = { date: string; home: string; away: string; fh: number; fa: number; ht: { home: number; away: number } | null };
+const resultCache = new Map<string, { at: number; rows: ExtraResult[] }>();
+/** One tips-only league's results this season, read at most every 3 hours. Empty (never throws) if the site can't be reached. */
+export async function extraResults(div: string, now = Date.now()): Promise<ExtraResult[]> {
+  const hit = resultCache.get(div);
+  if (hit && now - hit.at < 3 * 3_600_000) return hit.rows;
+  const d = new Date(now), start = d.getUTCMonth() >= 6 ? d.getUTCFullYear() : d.getUTCFullYear() - 1;
+  const season = `${String(start).slice(2)}${String(start + 1).slice(2)}`;
+  try {
+    const res = await fetch(`https://www.football-data.co.uk/mmz4281/${season}/${div}.csv`, { headers: { "User-Agent": "WealthoraBet/1.0 (+https://www.wealthorabet.com)" }, redirect: "follow", signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) throw new Error(`football-data.co.uk ${res.status}`);
+    const lines = (await res.text()).replace(/^\uFEFF/, "").trim().split(/\r?\n/);
+    const head = fields(lines[0] ?? "");
+    const rows = lines.slice(1).flatMap((line): ExtraResult[] => {
+      const r = fields(line);
+      const v = (k: string) => r[head.indexOf(k)] ?? "";
+      const [dd, mm, yy] = v("Date").split("/");
+      if (!dd || !mm || !yy || v("FTHG") === "" || v("FTAG") === "") return [];
+      const ht = v("HTHG") !== "" && v("HTAG") !== "" ? { home: Number(v("HTHG")), away: Number(v("HTAG")) } : null;
+      return [{ date: `${yy.length === 2 ? `20${yy}` : yy}-${mm}-${dd}`, home: v("HomeTeam"), away: v("AwayTeam"), fh: Number(v("FTHG")), fa: Number(v("FTAG")), ht }];
+    });
+    resultCache.set(div, { at: now, rows });
+    return rows;
+  } catch (e) {
+    console.error("[extra results]", div, e instanceof Error ? e.message : e);
+    return hit?.rows ?? [];
+  }
+}
 
 /**
  * Prices (x100) for one football-data.org match from the free file: same division, date within a day, both teams agreeing, and

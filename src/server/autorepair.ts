@@ -215,11 +215,12 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
   // Every match past full time, bets or not (AI tips, Pro record, predictions and match pages wait on them too).
   await step("Results coming in", async () => {
     const r = await sql<{ league: string; starts_at: string }>(
-      `SELECT league, starts_at FROM ${tableName("fixtures")} WHERE status IN ('open', 'closed') AND starts_at < $1 AND starts_at > $2 ORDER BY starts_at LIMIT 500`,
+      // Tips-only leagues are left out: their results are published days later, on purpose.
+      `SELECT league, starts_at FROM ${tableName("fixtures")} WHERE status IN ('open', 'closed') AND starts_at < $1 AND starts_at > $2 AND COALESCE(ext_id, '') NOT LIKE 'free:csv:%' ORDER BY starts_at LIMIT 500`,
       [new Date(now - 6 * 3_600_000).toISOString(), new Date(now - 30 * DAY).toISOString()],
     );
     const tips = await sql<{ n: number; old: number }>(
-      `SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE starts_at < $2)::int AS old FROM ${tableName("ai_tips")} WHERE result = 'pending' AND starts_at < $1`,
+      `SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE starts_at < $2)::int AS old FROM ${tableName("ai_tips")} WHERE result = 'pending' AND starts_at < $1 AND fixture_id NOT IN (SELECT id FROM ${tableName("fixtures")} WHERE ext_id LIKE 'free:csv:%')`,
       [new Date(now - 6 * 3_600_000).toISOString(), new Date(now - DAY).toISOString()],
     );
     const waitingTips = Number(tips.rows[0]?.n ?? 0), oldTips = Number(tips.rows[0]?.old ?? 0);

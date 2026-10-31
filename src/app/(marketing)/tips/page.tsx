@@ -133,7 +133,9 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
   const videos = new Map<string, string>();
   for (const [id, f] of fx) if (f.stream_url && f.status !== "settled" && f.status !== "void") videos.set(id, matchPath({ id, slug: matchSlug(f) }));
   const [top, ...rest] = tips;
-  const acca = tips.filter((t, i, all) => t.result === "pending" && all.findIndex((x) => x.match === t.match) === i).slice(0, 3);
+  // Tips-only leagues have betting closed: no bet button, and they stay out of the treble.
+  const bettable = (t: Tip) => fx.get(t.fixtureId)?.status === "open";
+  const acca = tips.filter((t, i, all) => t.result === "pending" && bettable(t) && all.findIndex((x) => x.match === t.match) === i).slice(0, 3);
   const accaChance = acca.length === 3 ? acca.reduce((p, t) => p * (t.chance / 1000), 1) : 0;
   // One-tap morning alert for signed-in members who don't get it yet.
   const wantsAlert = viewer ? !(await get<{ notify_tips: boolean | null }>("users", viewer.id).catch(() => null))?.notify_tips : false;
@@ -220,6 +222,7 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
             . Wins and losses included. First-half and corner tips have no bookmaker price stored, so they aren&apos;t in this money figure.
           </p>
         )}
+        <p className="m-0 -mt-3 text-xs text-muted">Tips from Belgium, Turkey, Greece, Scotland and the lower divisions are tips only (no betting here), and their results come in 3–6 days after the match.</p>
 
         {tips.length === 0 ? (
           <p className="m-0 rounded-xl border border-line bg-card p-6 text-body">Today&apos;s tips are being prepared. Check back soon, or see our latest results below.</p>
@@ -229,7 +232,7 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
               <div className="flex flex-col gap-2">
                 <h2 className="m-0 text-xl font-extrabold">Top pick of the day</h2>
                 <ul className="m-0 list-none p-0">
-                  <TipCard t={top} big canBet={canBet} video={videos.get(top.fixtureId)} />
+                  <TipCard t={top} big canBet={canBet && bettable(top)} video={videos.get(top.fixtureId)} />
                 </ul>
               </div>
             )}
@@ -272,7 +275,7 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
                 ) : (
                   <ul className="m-0 grid list-none gap-3 p-0 md:grid-cols-2">
                     {proTips.map((t) => (
-                      <TipCard key={t.id} t={t} canBet={canBet} video={videos.get(t.fixtureId)} />
+                      <TipCard key={t.id} t={t} canBet={canBet && bettable(t)} video={videos.get(t.fixtureId)} />
                     ))}
                   </ul>
                 )}
@@ -343,7 +346,7 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
                 <h2 className="m-0 text-xl font-extrabold">More tips today</h2>
                 <ul className="m-0 grid list-none gap-3 p-0 md:grid-cols-2">
                   {rest.map((t) => (
-                    <TipCard key={t.id} t={t} canBet={canBet} video={videos.get(t.fixtureId)} />
+                    <TipCard key={t.id} t={t} canBet={canBet && bettable(t)} video={videos.get(t.fixtureId)} />
                   ))}
                 </ul>
               </div>

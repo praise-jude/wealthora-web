@@ -28,6 +28,7 @@ import { pickLabel, resolveOutcome, selectionId } from "../lib/betting.ts";
 import { fitGoals, jointChance } from "../lib/builder.ts";
 import { blendGoals } from "../lib/ratings.ts";
 import { engineTuning, modelGoals } from "./engine.ts";
+import { EXTRA_RESULT_DAYS, isExtraFixture } from "./freeodds.ts";
 
 export const TIPS_PER_DAY = 10;
 export const PRO_TIPS_PER_DAY = 10;
@@ -132,8 +133,8 @@ export async function ensureTips(now = Date.now()): Promise<number> {
     const have = await listAll<TipRow>("ai_tips", [Q.equal("day", day), Q.limit(200)]);
     if (have.length >= TIPS_PER_DAY + PRO_TIPS_PER_DAY) return 0;
     const fixtures = (await listAll<FixtureRow>("fixtures", [
-      Q.equal("status", "open"), Q.gt("starts_at", new Date(now + 10 * 60_000).toISOString()), Q.lt("starts_at", new Date(dayEnd(day)).toISOString()), Q.limit(400),
-    ])).filter((f) => f.sport.toLowerCase() === "football" && !isDemoFixture(f) && f.league !== "Engine Check" && !have.some((t) => t.fixture_id === f.$id));
+      Q.equal("status", ["open", "closed"]), Q.gt("starts_at", new Date(now + 10 * 60_000).toISOString()), Q.lt("starts_at", new Date(dayEnd(day)).toISOString()), Q.limit(400),
+    ])).filter((f) => (f.status === "open" || isExtraFixture(f)) && f.sport.toLowerCase() === "football" && !isDemoFixture(f) && f.league !== "Engine Check" && !have.some((t) => t.fixture_id === f.$id));
     if (!fixtures.length) return 0;
     const sels = await listAll<SelectionRow>("selections", [Q.equal("fixture_id", fixtures.map((f) => f.$id)), Q.limit(20_000)]);
     const prices = new Map<string, Record<string, number>>();
@@ -162,7 +163,7 @@ export async function ensureTips(now = Date.now()): Promise<number> {
         f,
         opts: tipOptions(prices.get(f.$id) ?? {}, f.home, f.away, models.get(f.$id) ?? null, weight, MIN_TIP_ODDS, calK).filter((o) => o.chance >= FREE_MIN_CHANCE && !guard.blocked.includes(`${o.market}:${o.outcome}`)),
         // Pro: options at the Pro line (85%+), or down to the fallback on a thin day (below), surest first.
-        pro: tipOptions(prices.get(f.$id) ?? {}, f.home, f.away, models.get(f.$id) ?? null, weight, PRO_MIN_ODDS, calK, PRO_MAX_CHANCE).filter((o) => o.chance >= PRO_FALLBACK_CHANCE && !guard.blocked.includes(`${o.market}:${o.outcome}`)).sort((x, y) => y.chance - x.chance),
+        pro: tipOptions(prices.get(f.$id) ?? {}, f.home, f.away, models.get(f.$id) ?? null, weight, PRO_MIN_ODDS, calK, PRO_MAX_CHANCE).filter((o) => !isExtraFixture(f) && o.chance >= PRO_FALLBACK_CHANCE && !guard.blocked.includes(`${o.market}:${o.outcome}`)).sort((x, y) => y.chance - x.chance),
       }))
       .filter((x) => x.opts.length > 0 || x.pro.length > 0)
       .filter((x, i, all) => !have.some((t) => t.match === `${x.f.home} v ${x.f.away}`) && all.findIndex((y) => y.f.home === x.f.home && y.f.away === x.f.away) === i)
@@ -251,7 +252,7 @@ export async function gradeTips(now = Date.now()): Promise<number> {
       const r = resolveOutcome(t.market, t.outcome, f.home_score, f.away_score);
       result = r === "won" ? "won" : r === "lost" ? "lost" : "void";
       score = `${f.home_score}–${f.away_score}`;
-    } else if (now - Date.parse(t.starts_at) > 3 * 86_400_000) result = "void";
+    } else if (now - Date.parse(t.starts_at) > (isExtraFixture(f) ? EXTRA_RESULT_DAYS + 1 : 3) * 86_400_000) result = "void";
     if (!result) continue;
     await update("ai_tips", t.$id, { result, score, settled_at: nowIso() });
     n++;
