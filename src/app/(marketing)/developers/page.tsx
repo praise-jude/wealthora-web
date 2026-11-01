@@ -13,6 +13,21 @@ export const metadata: Metadata = {
   title: "Developer APIs: predictions, AI chat, NUBAN check, receipts, SMS and bills",
   description: `${site.name} APIs for Nigerian businesses: AI football tips and predictions, an AI chat assistant, NUBAN account checks, receipts and invoices, betting pictures, Nigeria data, SMS and airtime / bills, paid in naira from your wallet.`,
   alternates: { canonical: `${site.url}/developers` },
+  // Its own link preview: without this, Facebook, WhatsApp and X show the home page's betting card.
+  openGraph: {
+    type: "website",
+    siteName: site.name,
+    title: "Wealthora APIs for Nigerian apps and businesses",
+    description: "NUBAN checks, receipts and invoices, betting pictures, Nigeria data, SMS, OTP and AI tips. Pay in naira, with a free sandbox key to test first.",
+    url: "/developers",
+    images: [{ url: "/images/og-developers.png", width: 1200, height: 630, alt: "Wealthora APIs for Nigerian apps and businesses" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Wealthora APIs for Nigerian apps and businesses",
+    description: "NUBAN checks, receipts and invoices, betting pictures, Nigeria data, SMS, OTP and AI tips. Pay in naira.",
+    images: ["/images/og-developers.png"],
+  },
 };
 
 const code = "block overflow-x-auto whitespace-pre rounded-lg bg-black p-4 text-xs leading-relaxed text-green-300";
