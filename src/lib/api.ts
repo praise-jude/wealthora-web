@@ -6,7 +6,7 @@ export type ApiPlan = { key: string; name: string; price: number; perDay: number
  * "tips" is the original AI Tips plan (kept in api_accounts.plan with the keys "starter" / "pro"); the others are in api_subs.
  * Messaging and bills aren't subscriptions: an admin approves the business and each message or payment is paid from its wallet.
  */
-export type ProductKey = "tips" | "analytics" | "ai" | "markets" | "sports" | "betmath" | "tgbot" | "lookup" | "previews" | "vtustore" | "odds" | "rankings" | "slipcheck" | "contests";
+export type ProductKey = "tips" | "analytics" | "ai" | "markets" | "sports" | "betmath" | "tgbot" | "lookup" | "previews" | "vtustore" | "odds" | "rankings" | "slipcheck" | "contests" | "nuban" | "receipts" | "pictures" | "ngdata";
 export type ApiProduct = { key: ProductKey; name: string; tagline: string; plans: ApiPlan[]; needs: string };
 
 const plan = (key: string, name: string, naira: number, perDay: number, blurb: string): ApiPlan => ({ key, name, price: naira * 100, perDay, blurb });
@@ -121,6 +121,38 @@ export const API_PRODUCTS: ApiProduct[] = [
     plans: [
       plan("contests_starter", "Starter", 10_000, 2_000, "Up to 2 contests running at a time, unlimited players."),
       plan("contests_pro", "Pro", 30_000, 20_000, "Up to 10 contests running at a time, unlimited players."),
+    ],
+  },
+  {
+    key: "nuban", name: "NUBAN Check", tagline: "Catch mistyped Nigerian account numbers before you send money: checks a 10-digit number against a bank, or lists the banks it could belong to.",
+    needs: "Nothing: the public CBN formula. It checks the number is well formed, not that the account exists or whose it is.",
+    plans: [
+      plan("nuban_starter", "Starter", 3_000, 5_000, "5,000 calls a day (100 accounts per call)."),
+      plan("nuban_pro", "Pro", 9_000, 50_000, "50,000 calls a day."),
+    ],
+  },
+  {
+    key: "receipts", name: "Receipt Maker", tagline: "Send your sale as JSON and get a clean receipt or invoice back as a PDF or a picture for WhatsApp, with totals, discount and tax worked out.",
+    needs: "Nothing: our own code.",
+    plans: [
+      plan("receipts_starter", "Starter", 5_000, 1_000, "1,000 receipts a day."),
+      plan("receipts_pro", "Pro", 15_000, 10_000, "10,000 receipts a day."),
+    ],
+  },
+  {
+    key: "pictures", name: "Betting Picture Maker", tagline: "Turn your own picks into branded pictures for WhatsApp Status, Telegram and Instagram: your name, your colour, won and lost marked.",
+    needs: "Nothing: the customer sends their own picks.",
+    plans: [
+      plan("pictures_starter", "Starter", 5_000, 500, "500 pictures a day."),
+      plan("pictures_pro", "Pro", 15_000, 5_000, "5,000 pictures a day."),
+    ],
+  },
+  {
+    key: "ngdata", name: "Nigeria Data Pack", tagline: "The 36 states and FCT with all 774 LGAs, bank codes, public holidays and naira amounts in words: one key instead of keeping your own lists.",
+    needs: "Nothing: public facts.",
+    plans: [
+      plan("ngdata_starter", "Starter", 2_000, 5_000, "Every endpoint. 5,000 calls a day."),
+      plan("ngdata_pro", "Pro", 6_000, 50_000, "Everything in Starter with 50,000 calls a day."),
     ],
   },
 ];

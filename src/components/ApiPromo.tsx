@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FaBolt, FaCalculator, FaChartLine, FaCode, FaCommentSms, FaFutbol, FaListCheck, FaMobileScreen, FaMoneyBillTrendUp, FaNewspaper, FaRankingStar, FaRobot, FaScaleBalanced, FaShieldHalved, FaStore, FaTelegram, FaTrophy, FaWandMagicSparkles } from "react-icons/fa6";
+import { FaBolt, FaBuildingColumns, FaCalculator, FaChartLine, FaCode, FaCommentSms, FaDatabase, FaImage, FaListCheck, FaMobileScreen, FaNewspaper, FaRankingStar, FaReceipt, FaRobot, FaScaleBalanced, FaShieldHalved, FaStore, FaTelegram, FaTrophy, FaWandMagicSparkles } from "react-icons/fa6";
 import { API_PRODUCTS } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
 
@@ -10,14 +10,16 @@ const ITEMS = [
   { icon: <FaChartLine />, name: "Football Analytics" },
   { icon: <FaScaleBalanced />, name: "Odds Feed" },
   { icon: <FaRankingStar />, name: "Power Rankings" },
-  { icon: <FaFutbol />, name: "Sports Data" },
   { icon: <FaListCheck />, name: "Bet Slip Checker" },
   { icon: <FaCalculator />, name: "Bet Maths" },
   { icon: <FaTrophy />, name: "Prediction Contests" },
   { icon: <FaTelegram />, name: "Tipster Telegram Bot" },
   { icon: <FaRobot />, name: "AI Chat" },
-  { icon: <FaMoneyBillTrendUp />, name: "Naira Markets & FX" },
   { icon: <FaMobileScreen />, name: "Phone Network Lookup" },
+  { icon: <FaBuildingColumns />, name: "NUBAN Check" },
+  { icon: <FaReceipt />, name: "Receipt Maker" },
+  { icon: <FaImage />, name: "Betting Picture Maker" },
+  { icon: <FaDatabase />, name: "Nigeria Data Pack" },
   { icon: <FaCommentSms />, name: "SMS" },
   { icon: <FaShieldHalved />, name: "OTP Verification" },
   { icon: <FaBolt />, name: "Airtime & Bills" },

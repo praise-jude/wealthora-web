@@ -5,6 +5,8 @@ const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers
 
 /** JSON answer for the public developer API, readable from any website (CORS) and never cached by shared caches. */
 export const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { ...CORS, "Cache-Control": "private, no-store" } });
+/** A made file (PDF or picture) as the answer, with the same CORS headers. */
+export const file = (body: BodyInit, type: string) => new Response(body, { headers: { ...CORS, "Content-Type": type, "Cache-Control": "private, no-store" } });
 export const preflight = () => new Response(null, { status: 204, headers: { ...CORS, "Access-Control-Allow-Methods": "GET, POST, OPTIONS" } });
 
 /** Check the X-API-Key header for a scope; returns the caller or a ready error response. */

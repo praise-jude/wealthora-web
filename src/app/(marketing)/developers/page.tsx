@@ -9,8 +9,8 @@ import { getPartners } from "@/server/partners";
 import { getSettings } from "@/server/settings";
 
 export const metadata: Metadata = {
-  title: "Developer APIs: predictions, analytics, AI chat, markets, sports, SMS and bills",
-  description: `${site.name} APIs for Nigerian businesses: AI football tips and predictions, football analytics, an AI chat assistant, naira exchange rates and crypto, sports data, SMS and airtime / bills, paid in naira from your wallet.`,
+  title: "Developer APIs: predictions, AI chat, NUBAN check, receipts, SMS and bills",
+  description: `${site.name} APIs for Nigerian businesses: AI football tips and predictions, an AI chat assistant, NUBAN account checks, receipts and invoices, betting pictures, Nigeria data, SMS and airtime / bills, paid in naira from your wallet.`,
   alternates: { canonical: `${site.url}/developers` },
 };
 
@@ -38,8 +38,8 @@ export default async function DevelopersPage() {
         <div className="flex flex-col gap-2">
           <h1 className="m-0 text-[clamp(26px,4vw,40px)] font-extrabold">Developers</h1>
           <p className="m-0 text-body">
-            APIs for Nigerian apps and businesses, paid in naira from your Wealthora wallet: AI football tips and predictions, football analytics, an AI chat assistant, naira
-            markets and currency conversion, sports data, SMS, and airtime and bills. One key works for every product you subscribe to.
+            APIs for Nigerian apps and businesses, paid in naira from your Wealthora wallet: AI football tips and predictions, football analytics, an AI chat assistant, NUBAN
+            account checks, receipts and invoices, betting pictures, Nigeria data, SMS, and airtime and bills. One key works for every product you subscribe to.
           </p>
           <div className="flex flex-wrap gap-2">
             <ButtonLink href="/dashboard/developer" shape="lg">
@@ -296,6 +296,48 @@ GET    /api/v1/contests                       your contests
 GET    /api/v1/contests/{id}                  matches, results and the leaderboard (scored automatically)
 POST   /api/v1/contests/{id}/entries  {"name": "Tunde", "phone": "08031234567", "picks": {"<fixture id>": "1", ...}}
 DELETE /api/v1/contests/{id}                  end it early`}</code>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <h2 className={h2}>19. NUBAN Check API</h2>
+          <p className="m-0 text-sm text-body">
+            {product("nuban").tagline} It uses the CBN formula, so it catches typing mistakes, but it can&apos;t show that an account exists or whose it is. Banks with a 3-digit CBN code only: fintech wallets such as OPay and PalmPay can&apos;t be checked this way.
+          </p>
+          {plans("nuban")}
+          <code className={code}>{`GET  /api/v1/nuban/check?account=0000014579&bank=011   → {"valid": true, "bank": {"code": "011", "name": "First Bank of Nigeria"}, ...}
+GET  /api/v1/nuban/check?account=0000014579            → {"possibleBanks": [...]}
+POST /api/v1/nuban/check {"accounts": [{"account": "0000014579", "bank": "011"}, ...]}   up to 100 per call`}</code>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <h2 className={h2}>20. Receipt Maker API</h2>
+          <p className="m-0 text-sm text-body">{product("receipts").tagline} Up to 30 items. Amounts print as NGN; the PDF prints Latin letters only.</p>
+          {plans("receipts")}
+          <code className={code}>{`POST /api/v1/receipts/pdf   → the PDF file          POST /api/v1/receipts/png   → the picture
+{"business": "Ada Foods", "kind": "invoice", "number": "INV-77", "date": "2026-11-01", "customer": "Tunde",
+ "items": [{"name": "Jollof rice", "qty": 3, "price": 2500}], "discount": 500, "taxPct": 7.5,
+ "address": "12 Marina, Lagos", "phone": "0803 000 0000", "payment": "Bank transfer", "note": "Thank you"}`}</code>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <h2 className={h2}>21. Betting Picture Maker API</h2>
+          <p className="m-0 text-sm text-body">{product("pictures").tagline} Up to 8 picks (4 on a card). Every picture carries an 18+ responsible betting line.</p>
+          {plans("pictures")}
+          <code className={code}>{`POST /api/v1/pictures   → the PNG file
+{"brand": "Kings Tips", "title": "Sunday picks", "subtitle": "1 November", "accent": "#22c55e", "format": "status",
+ "footer": "t.me/kingstips", "picks": [{"match": "Arsenal v Chelsea", "pick": "Over 1.5 goals", "odds": 1.3, "result": "won"}]}
+"format": "status" (1080×1920) or "card" (1200×630)      "result": "won", "lost" or leave it out`}</code>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <h2 className={h2}>22. Nigeria Data Pack API</h2>
+          <p className="m-0 text-sm text-body">{product("ngdata").tagline}</p>
+          {plans("ngdata")}
+          <code className={code}>{`GET /api/v1/nigeria/states                 capital, zone and number of LGAs
+GET /api/v1/nigeria/lgas?state=Lagos       a state's LGAs
+GET /api/v1/nigeria/banks                  banks and CBN codes
+GET /api/v1/nigeria/holidays?year=2027     fixed holidays and Easter (Eid dates are announced by the government, so they aren't listed)
+GET /api/v1/nigeria/words?amount=1250.50   → "one thousand, two hundred and fifty naira, fifty kobo"`}</code>
         </div>
 
         {partners.length > 0 && (
