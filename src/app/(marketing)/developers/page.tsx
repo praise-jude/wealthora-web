@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ApiSamples } from "@/components/ApiSamples";
 import { ButtonLink } from "@/components/ui/Button";
 import { API_PRODUCTS, type ProductKey } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
@@ -49,6 +50,11 @@ export default async function DevelopersPage() {
               Games for operators
             </ButtonLink>
           </div>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <h2 className={h2}>See what you get</h2>
+          <ApiSamples />
         </div>
 
         <div className="flex flex-col gap-3 rounded-xl border border-line bg-card p-5">

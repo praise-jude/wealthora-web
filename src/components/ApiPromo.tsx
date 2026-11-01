@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { FaBolt, FaBuildingColumns, FaCalculator, FaChartLine, FaCode, FaCommentSms, FaDatabase, FaImage, FaListCheck, FaMobileScreen, FaNewspaper, FaRankingStar, FaReceipt, FaRobot, FaScaleBalanced, FaShieldHalved, FaStore, FaTelegram, FaTrophy, FaWandMagicSparkles } from "react-icons/fa6";
+import { ApiSamples } from "@/components/ApiSamples";
 import { API_PRODUCTS } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
 
@@ -46,8 +47,8 @@ export function ApiPromo({ signedIn, compact }: { signedIn: boolean; compact?: b
             Build your app on Wealthora APIs
           </h2>
           <p className="m-0 max-w-[760px] text-sm leading-relaxed text-white/85 sm:text-base">
-            AI football predictions and previews, our own odds feed, power rankings, sports data, a bet slip checker, prediction contests for your brand, a ready AI assistant,
-            naira rates and crypto, SMS, OTP and airtime &amp; bills: one key, simple JSON, plans from {formatMoney(FROM / 100)} a month. Try every API free first.
+            AI football predictions and previews, our own odds feed, power rankings, a bet slip checker, prediction contests for your brand, a ready AI assistant, NUBAN account
+            checks, receipts and invoices, betting pictures, Nigeria data, SMS, OTP and airtime &amp; bills: one key, simple JSON, plans from {formatMoney(FROM / 100)} a month. Try every API free first.
           </p>
         </div>
         <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
@@ -60,6 +61,7 @@ export function ApiPromo({ signedIn, compact }: { signedIn: boolean; compact?: b
             </li>
           ))}
         </ul>
+        {!compact && <ApiSamples />}
         <div className="flex flex-wrap items-center gap-3">
           <Link href={signedIn ? "/dashboard/developer" : "/sign-up"} prefetch={false} className="inline-flex h-12 items-center gap-2 rounded-xl bg-cyan-300 px-6 font-extrabold text-black no-underline hover:bg-cyan-200">
             <FaCode aria-hidden /> {signedIn ? "Get a free sandbox key" : "Create free account for a key"}
