@@ -125,14 +125,19 @@ export const ODDS_ONLY_LEAGUES: OddsLeague[] = [
   { odds: "boxing_boxing", name: "Boxing", sport: "Boxing", markets: "h2h", scores: true, offer: false },
 ];
 
-/** Tennis tournaments that are on right now (ATP / WTA), from the free sports list (no credits). Cached for 6 hours. */
+/**
+ * Tennis tournaments (ATP / WTA) from the free sports list (no credits), cached for 6 hours. Up to 4 that are on right now are
+ * offered; every other one stays listed with offer: false, so a tournament that has just ended (or slipped out of the 4) still gets
+ * its results and its 3-day call-off instead of being stuck open for ever.
+ */
 let tennisCache: { at: number; list: OddsLeague[] } | null = null;
 async function tennisLeagues(): Promise<OddsLeague[]> {
   if (tennisCache && Date.now() - tennisCache.at < 6 * HOUR) return tennisCache.list;
   try {
-    const res = await fetch(`${ODDS_API()}/v4/sports?apiKey=${encodeURIComponent(key("ODDS_API_KEY"))}`, { signal: AbortSignal.timeout(20_000) });
-    const all = res.ok ? ((await res.json()) as { key: string; title: string; active: boolean }[]) : [];
-    const list = all.filter((x) => x.active && /^tennis_(atp|wta)_/.test(x.key)).slice(0, 4).map((x) => ({ odds: x.key, name: x.title.slice(0, 60), sport: "Tennis", markets: "h2h", scores: true }));
+    const res = await fetch(`${ODDS_API()}/v4/sports?all=true&apiKey=${encodeURIComponent(key("ODDS_API_KEY"))}`, { signal: AbortSignal.timeout(20_000) });
+    const all = (res.ok ? ((await res.json()) as { key: string; title: string; active: boolean }[]) : []).filter((x) => /^tennis_(atp|wta)_/.test(x.key));
+    const on = all.filter((x) => x.active).slice(0, 4);
+    const list = [...on, ...all.filter((x) => !on.includes(x))].map((x): OddsLeague => ({ odds: x.key, name: x.title.slice(0, 60), sport: "Tennis", markets: "h2h", scores: true, ...(on.includes(x) ? {} : { offer: false as const }) }));
     tennisCache = { at: Date.now(), list };
     return list;
   } catch {
@@ -460,9 +465,12 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
       if (st.scoresAt[lg.odds] && now - Date.parse(st.scoresAt[lg.odds]!) < 3 * HOUR) continue;
       // Results come first: they may use the credits kept back from odds (a results call costs 2).
       if (st.credits !== null && st.credits < 2) break;
-      const { scores, credits: left } = await oddsScores(lg.odds);
-      st.credits = left ?? st.credits;
+      // One league's results failing (an ended tournament the feed no longer serves) mustn't stop the others or the call-offs below.
       st.scoresAt[lg.odds] = new Date(now).toISOString();
+      const got = await oddsScores(lg.odds).catch(() => null);
+      if (!got) continue;
+      const { scores, credits: left } = got;
+      st.credits = left ?? st.credits;
       for (const f of waiting) {
         const sc = scores.find((x) => `${EXT}${x.id}` === f.ext_id);
         if (!sc?.completed || !sc.scores) continue;
