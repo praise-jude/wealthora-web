@@ -10,8 +10,8 @@ import { getPartners } from "@/server/partners";
 import { getSettings } from "@/server/settings";
 
 export const metadata: Metadata = {
-  title: "Developer APIs: predictions, AI chat, NUBAN check, receipts, SMS and bills",
-  description: `${site.name} APIs for Nigerian businesses: AI football tips and predictions, an AI chat assistant, NUBAN account checks, receipts and invoices, betting pictures, Nigeria data, SMS and airtime / bills, paid in naira from your wallet.`,
+  title: "Developer APIs: predictions, NUBAN check, receipts, betting pictures, SMS and bills",
+  description: `${site.name} APIs for Nigerian businesses: AI football tips and predictions, NUBAN account checks, receipts and invoices, betting pictures, Nigeria data, SMS and airtime / bills, paid in naira from your wallet.`,
   alternates: { canonical: `${site.url}/developers` },
   // Its own link preview: without this, Facebook, WhatsApp and X show the home page's betting card.
   openGraph: {
@@ -54,7 +54,7 @@ export default async function DevelopersPage() {
         <div className="flex flex-col gap-2">
           <h1 className="m-0 text-[clamp(26px,4vw,40px)] font-extrabold">Developers</h1>
           <p className="m-0 text-body">
-            APIs for Nigerian apps and businesses, paid in naira from your Wealthora wallet: AI football tips and predictions, football analytics, an AI chat assistant, NUBAN
+            APIs for Nigerian apps and businesses, paid in naira from your Wealthora wallet: AI football tips and predictions, football analytics, NUBAN
             account checks, receipts and invoices, betting pictures, Nigeria data, SMS, and airtime and bills. One key works for every product you subscribe to.
           </p>
           <div className="flex flex-wrap gap-2">

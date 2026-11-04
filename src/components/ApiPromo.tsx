@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FaBolt, FaBuildingColumns, FaCalculator, FaChartLine, FaCode, FaCommentSms, FaDatabase, FaImage, FaListCheck, FaMobileScreen, FaNewspaper, FaRankingStar, FaReceipt, FaRobot, FaScaleBalanced, FaShieldHalved, FaStore, FaTelegram, FaTrophy, FaWandMagicSparkles } from "react-icons/fa6";
+import { FaBolt, FaBuildingColumns, FaCalculator, FaChartLine, FaCode, FaCommentSms, FaDatabase, FaImage, FaListCheck, FaMobileScreen, FaRankingStar, FaReceipt, FaShieldHalved, FaStore, FaTelegram, FaTrophy, FaWandMagicSparkles } from "react-icons/fa6";
 import { ApiSamples } from "@/components/ApiSamples";
 import { API_PRODUCTS } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
@@ -7,15 +7,12 @@ import { formatMoney } from "@/lib/format";
 /** Every API we sell (keep in step with src/lib/api.ts, plus SMS, OTP and bills, which are paid per use). */
 const ITEMS = [
   { icon: <FaWandMagicSparkles />, name: "AI Tips & Predictions" },
-  { icon: <FaNewspaper />, name: "AI Match Previews" },
   { icon: <FaChartLine />, name: "Football Analytics" },
-  { icon: <FaScaleBalanced />, name: "Odds Feed" },
   { icon: <FaRankingStar />, name: "Power Rankings" },
   { icon: <FaListCheck />, name: "Bet Slip Checker" },
   { icon: <FaCalculator />, name: "Bet Maths" },
   { icon: <FaTrophy />, name: "Prediction Contests" },
   { icon: <FaTelegram />, name: "Tipster Telegram Bot" },
-  { icon: <FaRobot />, name: "AI Chat" },
   { icon: <FaMobileScreen />, name: "Phone Network Lookup" },
   { icon: <FaBuildingColumns />, name: "NUBAN Check" },
   { icon: <FaReceipt />, name: "Receipt Maker" },
@@ -47,8 +44,7 @@ export function ApiPromo({ signedIn, compact }: { signedIn: boolean; compact?: b
             Build your app on Wealthora APIs
           </h2>
           <p className="m-0 max-w-[760px] text-sm leading-relaxed text-white/85 sm:text-base">
-            AI football predictions and previews, our own odds feed, power rankings, a bet slip checker, prediction contests for your brand, a ready AI assistant, NUBAN account
-            checks, receipts and invoices, betting pictures, Nigeria data, SMS, OTP and airtime &amp; bills: one key, simple JSON, plans from {formatMoney(FROM / 100)} a month. Try every API free first.
+            AI football predictions, power rankings, a bet slip checker, prediction contests for your brand, NUBAN account checks, receipts and invoices, betting pictures, Nigeria data, SMS, OTP and airtime &amp; bills: one key, simple JSON, plans from {formatMoney(FROM / 100)} a month. Try every API free first.
           </p>
         </div>
         <ul className="m-0 flex list-none flex-wrap gap-2 p-0">

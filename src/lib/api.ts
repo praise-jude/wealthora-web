@@ -93,7 +93,7 @@ export const API_PRODUCTS: ApiProduct[] = [
   },
   {
     key: "odds", name: "Odds Feed", tagline: "Ready-priced odds for every match we cover, at YOUR margin, and a price-any-match endpoint: football from our model, basketball, hockey, NFL and tennis from our ratings.",
-    needs: "Nothing extra: our own model and ratings. Buyers set their own margin and limits; the prices are estimates, not a guarantee.",
+    needs: "Odds data licence that allows redistribution: most matches are priced from bookmakers' odds (each one says its \"source\"); only own-model and ratings prices are ours. Buyers set their own margin and limits; the prices are estimates, not a guarantee.",
     plans: [
       plan("odds_starter", "Starter", 25_000, 5_000, "The full odds feed and match pricing. 5,000 calls a day."),
       plan("odds_pro", "Pro", 75_000, 50_000, "Everything in Starter with 50,000 calls a day, for a live sportsbook."),
