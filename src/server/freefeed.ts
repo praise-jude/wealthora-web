@@ -156,7 +156,9 @@ const KEEP_CREDITS = 20;
 const RESERVE_PER_DAY = 8;
 const daysLeftInMonth = (t: number) => { const d = new Date(t); return Math.max(1, Math.ceil((Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - t) / 86_400_000)); };
 
-type State = { lastRun: string | null; oddsDay: Record<string, string>; credits: number | null; summary: string; error: string | null; scoresAt?: Record<string, string>; marginDay?: string };
+type State = { lastRun: string | null; oddsDay: Record<string, string>; credits: number | null; summary: string; error: string | null; scoresAt?: Record<string, string>; marginDay?: string; noScores?: Record<string, string> };
+/** Is this league marked as one whose results the feed doesn't give (for 7 days, then it's tried again)? */
+const noResultsFeed = (st: State, odds: string, now: number) => Boolean(st.noScores?.[odds] && now - Date.parse(st.noScores[odds]!) < 7 * 86_400_000);
 /** A fresh empty state each time (the sync writes into oddsDay / scoresAt, so a shared object would carry over between runs). */
 const empty = (): State => ({ lastRun: null, oddsDay: {}, credits: null, summary: "", error: null, scoresAt: {} });
 export async function freeFeedState(): Promise<State> {
@@ -479,6 +481,21 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
         const r = await settleFixture(f.$id, h, a, opts.audit, null, true);
         if (r.ok) settled++;
       }
+      // A league whose results list leaves out its own played matches (ATP Paris Masters, Nov 2026: only upcoming events, never a
+      // finished one) can never settle a bet. Two of its matches 6 h past the start and missing from the list mark it for 7 days.
+      st.noScores ??= {};
+      const old = waiting.filter((f) => now - Date.parse(f.starts_at) > 6 * HOUR);
+      if (scores.some((x) => x.completed)) delete st.noScores[lg.odds];
+      else if (old.length >= 2 && !old.some((f) => scores.some((x) => `${EXT}${x.id}` === f.ext_id))) st.noScores[lg.odds] = new Date(now).toISOString();
+    }
+    // A marked league is taken off: every open match of it (played or not) is called off with stakes back, and no new ones are listed.
+    const noScore = extraLeagues.filter((l) => noResultsFeed(st, l.odds, now));
+    if (noScore.length) {
+      const off = await listAll<FixtureRow & { ext_id: string | null }>("fixtures", [Q.equal("league", noScore.map((l) => l.name)), Q.equal("status", ["open", "closed"]), Q.limit(500)]);
+      for (const f of off.filter((x) => x.ext_id?.startsWith(EXT))) {
+        const r = await voidFixture(f.$id, opts.audit);
+        if (r.ok) { voided++; calledOff.push(`${f.home} v ${f.away} (${f.league}, the feed gives no results for it)`); }
+      }
     }
     // No result 3 days after the start (the feed never reported one, or the event was called off): void it, stakes back.
     for (const f of regular.filter((x) => x.ext_id?.startsWith(EXT) && oddsNames.has(x.league) && now - Date.parse(x.starts_at) > 3 * 86_400_000)) {
@@ -517,7 +534,7 @@ export async function syncFreeFeed(opts: { audit?: AuditFn; now?: number; force?
     const oddsOnlySoon = new Set<string>();
     const eventsOf = new Map<string, Awaited<ReturnType<typeof oddsEvents>>>();
     for (const lg of extraLeagues) {
-      if (lg.offer === false || (lg.minCredits && (st.credits ?? 0) < lg.minCredits) || st.oddsDay[lg.odds] === today) continue;
+      if (lg.offer === false || noResultsFeed(st, lg.odds, now) || (lg.minCredits && (st.credits ?? 0) < lg.minCredits) || st.oddsDay[lg.odds] === today) continue;
       const ev = await oddsEvents(lg.odds).catch(() => []);
       eventsOf.set(lg.odds, ev);
       if (ev.some((e) => { const t = Date.parse(e.commence_time); return t > now && t < now + 36 * HOUR; })) oddsOnlySoon.add(lg.odds);
