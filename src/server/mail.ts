@@ -90,21 +90,23 @@ export function resetEmail(name: string, link: string, minutes: number, support:
 }
 
 /** A plain account alert (bet settled, deposit credited, …). Sent only to members who switched email alerts on. */
-export function alertEmail(name: string, title: string, body: string, siteUrl = ""): Omit<Mail, "to"> {
+export function alertEmail(name: string, title: string, body: string, siteUrl = "", opts: { path?: string; button?: string; why?: string } = {}): Omit<Mail, "to"> {
   const first = name.split(" ")[0] || "there";
   const logo = `${siteUrl}/images/logo-mark.png`;
-  const link = `${siteUrl}/dashboard/notifications`;
+  const link = `${siteUrl}${opts.path ?? "/dashboard/notifications"}`;
+  const why = opts.why ?? "You get these because email alerts are switched on in your Settings.";
+  const button = opts.button ?? "Open my account";
   return {
     subject: `${title} · Wealthora Bet`,
-    text: `Hi ${first},\n\n${title}\n${body}\n\nSee it in your account: ${link}\n\nYou get these because email alerts are switched on in your Settings. 18+ only. Please bet responsibly.\n`,
+    text: `Hi ${first},\n\n${title}\n${body}\n\n${button}: ${link}\n\n${why} 18+ only. Please bet responsibly.\n`,
     html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1f2937;line-height:1.6">
   <div style="background:#000;padding:18px 24px;border-radius:8px 8px 0 0"><img src="${esc(logo)}" width="34" height="34" alt="" style="vertical-align:middle;border:0"> <span style="color:#fff;font-weight:800;letter-spacing:.12em;margin-left:8px;vertical-align:middle">WEALTHORA <span style="color:#ff9300">BET</span></span></div>
   <div style="border:1px solid #e5e7eb;border-top:none;border-radius:0 0 8px 8px;padding:24px">
     <p>Hi ${esc(first)},</p>
     <p style="font-size:17px;font-weight:700;margin-bottom:6px">${esc(title)}</p>
     <p style="margin-top:0">${esc(body)}</p>
-    <p style="margin:24px 0"><a href="${esc(link)}" style="background:#ff9300;color:#fff;text-decoration:none;font-weight:700;border-radius:999px;padding:11px 24px;display:inline-block">Open my account</a></p>
-    <p style="font-size:12px;color:#6b7280">You get these because email alerts are switched on in your Settings. 18+ only. Please bet responsibly.</p>
+    <p style="margin:24px 0"><a href="${esc(link)}" style="background:#ff9300;color:#fff;text-decoration:none;font-weight:700;border-radius:999px;padding:11px 24px;display:inline-block">${esc(button)}</a></p>
+    <p style="font-size:12px;color:#6b7280">${esc(why)} 18+ only. Please bet responsibly.</p>
   </div></div>`,
   };
 }

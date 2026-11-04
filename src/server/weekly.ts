@@ -35,6 +35,7 @@ import { get, nowIso, op, transact } from "./appwrite";
 import { payWeeklyCashback } from "./vip";
 import { renewDuePro } from "./tipspro";
 import { sendProReminders, sendProWinBack } from "./proreminders";
+import { sendKycReminders } from "./kycreminder";
 import { archiveRun, settleMinuteMarkets, writeRoundups } from "./scores";
 import { gradeCornerTips, makeCornerTips } from "./corners";
 import { gradeHalfTips, makeHalfTips } from "./halftips";
@@ -131,6 +132,8 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
   await step("footballNews", () => writeRoundups());
   // Pro renewal reminders (2 days before and on the last day) for members without auto-renew.
   await step("proReminders", () => sendProReminders());
+  // KYC reminders to members who still have to send it (switched on and worded in Admin → Notifications; at most hourly).
+  await step("kycReminders", () => sendKycReminders());
   // After a good Pro week (Monday), invite members whose Pro ended back, with the public record.
   await step("proWinBack", () => sendProWinBack());
   // AI Tips Pro auto-renewals (only members who switched it on; never twice per period).
