@@ -80,6 +80,7 @@ export const sectionPermission: Record<string, Permission> = {
   events: "content.manage",
   store: "content.manage",
   notifications: "content.manage",
+  social: "content.manage",
   support: "support.manage",
   fraud: "fraud.review",
   reports: "reports.export",

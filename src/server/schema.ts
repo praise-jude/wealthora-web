@@ -406,6 +406,14 @@ export const tables: Record<string, TableDef> = {
   // "Tips I played" (tipplays.ts): a member's own note of the AI tips they bet elsewhere, for their personal profit and loss.
   // Row id = pl + user id + tip id. stake in naira, odds x100 (the price the member actually got).
   tip_plays: { columns: [s("user_id", 40, true), s("tip_id", 50, true), i("stake", true), i("odds", true), d("created_at", true)], indexes: [k("user_id")] },
+  // Social Media Manager (social.ts): one row per picture post. kind: live | ht | ft | fixtures | custom. status: review (waiting for
+  // approval) | queued | posted | failed | deleted. card = the picture's JSON (drawn at /social/card/<id>); results = each platform's
+  // answer. Automatic posts have id sp + a hash of their source (e.g. goal:<match>:2-1), so one event is never posted twice.
+  social_posts: {
+    columns: [s("kind", 10, true), s("day", 10, true), s("title", 150, true), t("caption", true), t("card", true), s("status", 10, true), d("post_at", true), i("attempts"),
+      t("results"), s("created_by", 40), d("created_at", true), d("posted_at")],
+    indexes: [k("status"), k("day"), k("post_at")],
+  },
   // Adverts booked by businesses (see ads.ts). slot: home | matches | tips. status: pending (paid, waiting for an admin), live (approved;
   // shown until ends_at), rejected (refunded), ended (taken down early; unused days refunded). price = kobo paid.
   ads: {

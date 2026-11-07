@@ -126,6 +126,7 @@ export const adminNav: NavItem[] = [
   { slug: "events", label: "Events", icon: <FaTicketSimple /> },
   { slug: "store", label: "Store", icon: <FaBagShopping /> },
   { slug: "notifications", label: "Notifications", icon: <FaBell /> },
+  { slug: "social", label: "Social Media", icon: <FaBullhorn /> },
   { slug: "support", label: "Support", icon: <FaLifeRing />, badge: 8 },
   { slug: "ai-chats", label: "AI chats", icon: <FaRobot /> },
   { slug: "fraud", label: "Fraud", icon: <FaShieldHalved />, badge: 6 },
