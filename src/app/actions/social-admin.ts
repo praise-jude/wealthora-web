@@ -16,7 +16,9 @@ export async function saveSocialCfgAction(_prev: SocialAdminState, form: FormDat
   const admin = await requireAdmin("content.manage");
   const max = Math.round(Number(form.get("max")));
   if (!(max >= 1 && max <= 30)) return { error: "Posts a day: 1 to 30." };
-  const v = { on: form.get("on") === "on", auto: form.get("auto") === "on", max };
+  const bet = String(form.get("bet") ?? "").trim();
+  if (bet.length > 300) return { error: "Betting line: up to 300 characters." };
+  const v = { on: form.get("on") === "on", auto: form.get("auto") === "on", max, bet, betMeta: form.get("betMeta") === "on" };
   await saveSocialCfg(v, admin.id);
   await audit({ actor: admin, action: `set social posting: automatic ${v.on ? "on" : "off"}, ${v.auto ? "no approval" : "approval needed"}, ${max} a day`, ip: await clientIp() }).catch(() => {});
   done();

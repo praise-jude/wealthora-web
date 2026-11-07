@@ -60,7 +60,7 @@ export default async function AdminSocialPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="flex flex-col gap-3 p-5">
           <CardTitle>Automatic score pictures</CardTitle>
-          <SocialSettings on={cfg.on} auto={cfg.auto} max={cfg.max} />
+          <SocialSettings on={cfg.on} auto={cfg.auto} max={cfg.max} bet={cfg.bet} betMeta={cfg.betMeta} />
         </Card>
         <Card className="flex flex-col gap-3 p-5">
           <CardTitle>New post</CardTitle>

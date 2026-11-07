@@ -99,7 +99,7 @@ export async function socialCardImage(card: SocialCard): Promise<ImageResponse> 
           </div>
           <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
             <div style={{ display: "flex", fontSize: 26, fontWeight: 700, color: "#93c5fd" }}>Live scores · {host}</div>
-            <div style={{ display: "flex", fontSize: 20, color: "#9ca3af" }}>18+ · Please play responsibly</div>
+            <div style={{ display: "flex", fontSize: 20, color: "#9ca3af" }}>18+ · Please bet responsibly</div>
           </div>
         </div>
       </div>

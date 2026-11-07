@@ -27,7 +27,7 @@ function useRefreshOn(state: SocialAdminState) {
   }, [state, router]);
 }
 
-export function SocialSettings({ on, auto, max }: { on: boolean; auto: boolean; max: number }) {
+export function SocialSettings({ on, auto, max, bet, betMeta }: { on: boolean; auto: boolean; max: number; bet: string; betMeta: boolean }) {
   const [state, onSubmit, pending] = useFormAction<SocialAdminState>(saveSocialCfgAction);
   useRefreshOn(state);
   return (
@@ -44,6 +44,14 @@ export function SocialSettings({ on, auto, max }: { on: boolean; auto: boolean; 
       <label className={cn(label, "max-w-55")}>
         Automatic posts a day
         <input name="max" type="number" min={1} max={30} required defaultValue={max} className={`${input} h-10`} />
+      </label>
+      <label className={label}>
+        Betting line (added under every caption; empty = none)
+        <textarea name="bet" maxLength={300} rows={2} defaultValue={bet} className={`${input} py-2`} />
+      </label>
+      <label className="flex items-start gap-2 text-sm font-semibold">
+        <input type="checkbox" name="betMeta" defaultChecked={betMeta} className="mt-1 size-4 accent-orange" />
+        <span>Also on Facebook and Instagram<span className="block text-xs font-normal text-muted">Telegram always gets it. Meta needs its written permission to promote betting in Nigeria: set your Page&apos;s age limit to 18+, and switch this off if Meta warns you.</span></span>
       </label>
       <button type="submit" disabled={pending} className="h-10 w-fit rounded-lg bg-orange px-6 text-sm font-bold text-white hover:bg-blue disabled:opacity-60">{pending ? "Saving…" : "Save"}</button>
     </form>

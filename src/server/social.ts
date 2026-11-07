@@ -25,7 +25,9 @@ export type SocialPost = {
   $id: string; kind: string; day: string; title: string; caption: string; card: string; status: PostStatus; post_at: string;
   attempts: number | null; results: string | null; created_by: string | null; created_at: string; posted_at: string | null;
 };
-export type SocialCfg = { on: boolean; auto: boolean; max: number };
+/** bet = the betting line added under every caption (Telegram always; Facebook and Instagram only while betMeta is on). */
+export type SocialCfg = { on: boolean; auto: boolean; max: number; bet: string; betMeta: boolean };
+export const BET_LINE = "⚽ Bet on football at WealthoraBet: wealthorabet.com\n18+ · Please bet responsibly";
 
 const CFG = "socialCfg", SEEN = "socialSeen";
 const BIG = new Set(["CL", "PL", "PD", "SA", "BL1", "FL1"]);
@@ -55,7 +57,8 @@ export async function getSocialCfg(): Promise<SocialCfg> {
       return {};
     }
   })();
-  return { on: v.on !== false, auto: v.auto !== false, max: Math.min(30, Math.max(1, Number(v.max) || 10)) };
+  const bet = typeof v.bet === "string" ? v.bet.trim().slice(0, 300) : BET_LINE;
+  return { on: v.on !== false, auto: v.auto !== false, max: Math.min(30, Math.max(1, Number(v.max) || 10)), bet, betMeta: v.betMeta !== false };
 }
 export async function saveSocialCfg(v: SocialCfg, adminId: string): Promise<void> {
   const value = JSON.stringify(v);
@@ -96,19 +99,21 @@ export async function connectionStatus(): Promise<Record<Platform | "whatsapp", 
 
 // ---------- publishing ----------
 
-async function sendTo(p: Platform, post: SocialPost): Promise<PlatformResult> {
+async function sendTo(p: Platform, post: SocialPost, cfg: SocialCfg): Promise<PlatformResult> {
   const at = nowIso();
+  // Meta needs written permission for gambling promotion (Nigeria), so its line can be switched off there; Telegram always gets it.
+  const caption = cfg.bet && (p === "telegram" || cfg.betMeta) ? `${post.caption}\n\n${cfg.bet}` : post.caption;
   try {
     if (p === "telegram") {
-      const ok = await sendTelegramPhoto(env("TELEGRAM_TIPS_CHAT"), cardUrl(post.$id), esc(post.caption));
+      const ok = await sendTelegramPhoto(env("TELEGRAM_TIPS_CHAT"), cardUrl(post.$id), esc(caption));
       return ok ? { ok, at } : { ok, at, error: "Telegram refused the picture (is the bot still an admin of the channel?)" };
     }
     if (p === "facebook") {
-      const j = await graph(`${env("FB_PAGE_ID")}/photos`, { url: cardUrl(post.$id), caption: post.caption });
+      const j = await graph(`${env("FB_PAGE_ID")}/photos`, { url: cardUrl(post.$id), caption });
       return { ok: true, at, id: String(j.post_id ?? j.id ?? "") };
     }
     const ig = env("IG_USER_ID");
-    const made = await graph(`${ig}/media`, { image_url: cardUrl(post.$id, true), caption: post.caption.slice(0, 2200) });
+    const made = await graph(`${ig}/media`, { image_url: cardUrl(post.$id, true), caption: caption.slice(0, 2200) });
     const pub = await graph(`${ig}/media_publish`, { creation_id: String(made.id) });
     return { ok: true, at, id: String(pub.id ?? "") };
   } catch (e) {
@@ -120,7 +125,8 @@ async function sendTo(p: Platform, post: SocialPost): Promise<PlatformResult> {
 export async function publishPost(post: SocialPost): Promise<SocialPost> {
   const results = parseResults(post);
   const targets = PLATFORMS.filter((p) => configured(p) && !results[p]?.ok);
-  for (const p of targets) results[p] = await sendTo(p, post);
+  const cfg = await getSocialCfg();
+  for (const p of targets) results[p] = await sendTo(p, post, cfg);
   const reached = PLATFORMS.filter((p) => results[p]?.ok);
   const failed = targets.filter((p) => !results[p]!.ok);
   const status: PostStatus = failed.length ? "failed" : reached.length ? "posted" : "failed";
