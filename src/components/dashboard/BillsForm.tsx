@@ -21,11 +21,17 @@ const TABS: { k: Kind; name: string; icon: React.ReactNode }[] = [
 ];
 
 /** Buy airtime and data, renew TV, or pay for electricity from the wallet. */
-export function BillsForm({ services, balance, phone }: { services: Record<Kind, Svc[]>; balance: number; phone: string }) {
+/** A profile phone saved as +234… or 234… shown the way the providers want it (080…). */
+const localPhone = (p: string) => p.replace(/[\s()-]/g, "").replace(/^\+?234(?=[789][01]\d{8}$)/, "0");
+
+export function BillsForm({ services, balance, phone: savedPhone }: { services: Record<Kind, Svc[]>; balance: number; phone: string }) {
+  const phone = localPhone(savedPhone ?? "");
   const router = useRouter();
   const [kind, setKind] = useState<Kind>("airtime");
   const [service, setService] = useState(services.airtime[0]!.id);
   const [target, setTarget] = useState(phone);
+  // Electricity, TV and JAMB are paid to a meter / card / profile number, so the receipt (and the token, by SMS) needs a phone too.
+  const [receiptPhone, setReceiptPhone] = useState(phone);
   const [amount, setAmount] = useState("500");
   const [vars, setVars] = useState<Variation[]>([]);
   const [variation, setVariation] = useState("");
@@ -151,6 +157,12 @@ export function BillsForm({ services, balance, phone }: { services: Record<Kind,
           )}
         </label>
       )}
+      {!byPhone && (
+        <label className={label}>
+          Phone number for the receipt
+          <input value={receiptPhone} onChange={(e) => setReceiptPhone(e.target.value)} inputMode="tel" placeholder="08031234567" autoComplete="tel" className={input} />
+        </label>
+      )}
       <span className="text-sm text-muted">
         Wallet {naira(balance)}
         {price > 0 && (
@@ -162,11 +174,11 @@ export function BillsForm({ services, balance, phone }: { services: Record<Kind,
       </span>
       <button
         type="button"
-        disabled={pending || !target || (needsCheck && !customer) || ((kind === "data" || kind === "tv" || kind === "education") && !v) || price <= 0}
+        disabled={pending || !target || (!byPhone && !receiptPhone.trim()) || (needsCheck && !customer) || ((kind === "data" || kind === "tv" || kind === "education") && !v) || price <= 0}
         onClick={() =>
           run(async () => {
             setMsg(null);
-            const r = await payBillAction({ service, target, amount: String(price / 100), variation, meterType, phone });
+            const r = await payBillAction({ service, target, amount: String(price / 100), variation, meterType, phone: byPhone ? target : receiptPhone });
             setMsg(r.ok ? { success: r.message } : { error: r.error });
             router.refresh();
           })

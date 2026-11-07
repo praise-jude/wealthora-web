@@ -20,6 +20,8 @@ import { turnoverBlock } from "./turnover.ts";
 import * as pbApi from "./paybeta.ts";
 
 const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+/** A Nigerian number as the providers want it: +234 803… or 234803… becomes 0803…; spaces and dashes go. */
+const localPhone = (p: string) => p.replace(/[\s()-]/g, "").replace(/^\+?234(?=[789][01]\d{8}$)/, "0");
 const vtpassOn = () => Boolean(process.env.VTPASS_API_KEY && process.env.VTPASS_SECRET_KEY && process.env.VTPASS_PUBLIC_KEY);
 /** Paybeta for members' bills: a live key, or a sandbox key anywhere but the live site. */
 const paybetaOn = () => pbApi.paybetaEnabled() && (!pbApi.paybetaIsTest() || process.env.VERCEL_ENV !== "production");
@@ -206,8 +208,8 @@ export async function payBill(
   if (!provider) return { ok: false, error: "Airtime and bills aren't switched on yet." };
   const kind = kindOf(input.service);
   if (!kind || !offered(input.service)) return { ok: false, error: "Pick a network or provider." };
-  const target = input.target.replace(/\s+/g, "");
   const byPhone = kind === "airtime" || kind === "data" || (kind === "education" && input.service !== "jamb");
+  const target = byPhone ? localPhone(input.target) : input.target.replace(/\s+/g, "");
   if (byPhone) {
     if (!/^0[789][01]\d{8}$/.test(target)) return { ok: false, error: "Enter an 11-digit Nigerian phone number, e.g. 08031234567." };
   } else if (!/^\d{6,20}$/.test(target)) return { ok: false, error: kind === "tv" ? "Enter the smartcard / IUC number." : input.service === "jamb" ? "Enter the JAMB Profile ID." : "Enter the meter number." };
@@ -238,8 +240,8 @@ export async function payBill(
     return { ok: false, error: `Amount ${naira(kind === "power" ? 100_000 : BILL_MIN)} to ${naira(maxPay)}.` };
   const notPlayed = await turnoverBlock(userId, turnoverPct);
   if (notPlayed) return { ok: false, error: notPlayed.replace("before they can be withdrawn", "before they can be spent on airtime and bills") };
-  const phone = byPhone ? target : (input.phone ?? "").replace(/\s+/g, "");
-  if (!/^0[789][01]\d{8}$/.test(phone)) return { ok: false, error: "Enter your phone number for the receipt." };
+  const phone = byPhone ? target : localPhone(input.phone ?? "");
+  if (!/^0[789][01]\d{8}$/.test(phone)) return { ok: false, error: "Enter your 11-digit phone number for the receipt, e.g. 08031234567." };
 
   // Resellers pay less than face value for airtime and data (never below 90%).
   const pct = kind === "airtime" || kind === "data" ? Math.min(10, Math.max(0, business?.discountPct ?? 0)) : 0;

@@ -37,7 +37,7 @@ export async function payBillAction(input: { service: string; target: string; am
   }
   const r = await payBill(
     user.id,
-    { service: input.service, target: String(input.target ?? ""), amount, variation: input.variation ?? null, meterType: input.meterType, phone: input.phone ?? user.phone },
+    { service: input.service, target: String(input.target ?? ""), amount, variation: input.variation ?? null, meterType: input.meterType, phone: input.phone || user.phone },
     owner ? 0 : cfg.billsTurnoverPct,
     // Approved resellers (bills businesses) get their own limits and the reseller discount on airtime and data.
     await apiAccount(user.id).then(
