@@ -17,8 +17,9 @@ const WINDOW_DAYS = 60;
 
 export async function turnover(userId: string, now = Date.now()): Promise<{ deposits: number; staked: number }> {
   const since = new Date(now - WINDOW_DAYS * 86_400_000).toISOString();
+  // Money an admin removed (a negative adjustment, e.g. test credits taken back) can't be withdrawn, so it cancels out deposits.
   const r = await sql<{ deposits: number; staked: number }>(
-    `SELECT COALESCE(SUM(amount) FILTER (WHERE kind = ANY($2)), 0)::bigint AS deposits,
+    `SELECT GREATEST(COALESCE(SUM(amount) FILTER (WHERE kind = ANY($2) OR (kind = 'adjustment' AND amount < 0)), 0), 0)::bigint AS deposits,
             COALESCE(-SUM(amount) FILTER (WHERE kind = ANY($3)), 0)::bigint AS staked
      FROM ${tableName("ledger_entries")} WHERE user_id = $1 AND wallet = 'funding' AND status = 'completed' AND created_at > $4`,
     [userId, DEPOSIT_KINDS, STAKE_KINDS, since],
@@ -26,9 +27,11 @@ export async function turnover(userId: string, now = Date.now()): Promise<{ depo
   return { deposits: Number(r.rows[0]?.deposits ?? 0), staked: Number(r.rows[0]?.staked ?? 0) };
 }
 
-/** Why a withdrawal must wait, or null. */
+/** Why a withdrawal must wait, or null. The owner (Super Admin) is never held: it's the site's own money. */
 export async function turnoverBlock(userId: string, pct: number, now = Date.now()): Promise<string | null> {
   if (!pct) return null;
+  const owner = await sql<{ role: string }>(`SELECT role FROM ${tableName("users")} WHERE id = $1`, [userId]);
+  if (owner.rows[0]?.role === "super_admin") return null;
   const { deposits, staked } = await turnover(userId, now);
   const needed = Math.ceil((deposits * pct) / 100);
   if (staked >= needed) return null;
