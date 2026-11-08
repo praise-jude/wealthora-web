@@ -41,16 +41,24 @@ export function BillsForm({ services, balance, phone: savedPhone }: { services: 
   const [pending, run] = useTransition();
   const v = vars.find((x) => x.code === variation);
 
+  // The list is loading until an answer for this service (and this retry) has come back.
+  const [reload, setReload] = useState(0);
+  const [loadedFor, setLoadedFor] = useState("");
+  const loadingVars = loadedFor !== `${service}:${reload}`;
   useEffect(() => {
     if (kind !== "data" && kind !== "tv" && kind !== "education") return;
     let live = true;
-    billVariationsAction(service).then((list) => {
-      if (live) setVars(list);
-    });
+    billVariationsAction(service)
+      .catch(() => [] as Variation[])
+      .then((list) => {
+        if (!live) return;
+        setVars(list);
+        setLoadedFor(`${service}:${reload}`);
+      });
     return () => {
       live = false;
     };
-  }, [kind, service]);
+  }, [kind, service, reload]);
 
   function pickKind(k: Kind) {
     setKind(k);
@@ -133,13 +141,18 @@ export function BillsForm({ services, balance, phone: savedPhone }: { services: 
         <label className={label}>
           {kind === "data" ? "Bundle" : kind === "tv" ? "Package" : "PIN type"}
           <select value={variation} onChange={(e) => { setVariation(e.target.value); if (jamb) setCustomer(null); }} className={input}>
-            <option value="">{vars.length ? "Choose…" : "Loading…"}</option>
+            <option value="">{vars.length ? "Choose…" : loadingVars ? "Loading…" : "None available right now"}</option>
             {vars.map((x) => (
               <option key={x.code} value={x.code}>
                 {x.name} · {naira(x.amount)}
               </option>
             ))}
           </select>
+          {!loadingVars && !vars.length && (
+            <button type="button" onClick={() => setReload((n) => n + 1)} className="w-fit text-xs font-bold text-orange underline">
+              Couldn&apos;t load the list. Try again
+            </button>
+          )}
         </label>
       )}
       {(kind === "airtime" || kind === "power" || (kind === "tv" && v && !v.fixed)) && (

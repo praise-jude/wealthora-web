@@ -97,16 +97,38 @@ async function pbGet(path: string): Promise<Record<string, unknown>> {
 
 /** A data bundle or TV package: code, name and price in naira. */
 export type PbPackage = { code: string; name: string; price: number };
+type RawPackage = Record<string, unknown>;
+/** The package list wherever Paybeta puts it: data.packages, data.bundles/plans/bouquets, or data itself as an array. */
 const packages = (r: Record<string, unknown>): PbPackage[] => {
-  const list = ((r.data ?? {}) as { packages?: { code?: unknown; description?: unknown; price?: unknown }[] }).packages ?? [];
+  const d = r.data as unknown;
+  const o = (d && typeof d === "object" && !Array.isArray(d) ? d : {}) as Record<string, unknown>;
+  const list = (Array.isArray(d) ? d : [o.packages, o.bundles, o.plans, o.bouquets, o.data].find(Array.isArray) ?? []) as RawPackage[];
+  const pick = (x: RawPackage, ...k: string[]) => k.map((n) => x[n]).find((v) => v != null && v !== "");
   return list
-    .map((x) => ({ code: String(x.code ?? ""), name: String(x.description ?? "").slice(0, 120), price: Number(String(x.price ?? "").replace(/,/g, "")) }))
+    .map((x) => ({
+      code: String(pick(x, "code", "packageCode", "variationCode", "variation_code", "planCode", "id") ?? ""),
+      name: String(pick(x, "description", "name", "plan", "title") ?? "").slice(0, 120),
+      price: Number(String(pick(x, "price", "amount", "variation_amount") ?? "").replace(/,/g, "")),
+    }))
     .filter((x) => x.code && x.name && Number.isFinite(x.price) && x.price > 0);
 };
-/** Data bundles for a network (service e.g. mtn_data). GET /v2/data-bundle/list?service=… */
-export const dataBundles = (service: string) => pbGet(`/v2/data-bundle/list?service=${encodeURIComponent(service)}`).then(packages);
-/** TV packages for dstv / gotv / startimes. POST /v2/cable/bouquet */
-export const cableBouquets = (service: string) => pb("/v2/cable/bouquet", { service }).then(packages);
+/** Try each way of asking until one gives packages; log Paybeta's answer when none does, so a change in its API shows in the logs. */
+async function packageList(what: string, tries: (() => Promise<Record<string, unknown>>)[]): Promise<PbPackage[]> {
+  let last: Record<string, unknown> = {};
+  for (const t of tries) {
+    last = await t().catch((e) => ({ error: String(e) }));
+    const p = packages(last);
+    if (p.length) return p;
+  }
+  console.warn(`paybeta ${what}: no packages`, JSON.stringify(last).slice(0, 500));
+  return [];
+}
+/** Data bundles for a network (service e.g. mtn_data): /v2/data-bundle/list. */
+export const dataBundles = (service: string) =>
+  packageList(`data-bundle/list ${service}`, [() => pbGet(`/v2/data-bundle/list?service=${encodeURIComponent(service)}`), () => pb("/v2/data-bundle/list", { service })]);
+/** TV packages for dstv / gotv / startimes: /v2/cable/bouquet. */
+export const cableBouquets = (service: string) =>
+  packageList(`cable/bouquet ${service}`, [() => pb("/v2/cable/bouquet", { service }), () => pbGet(`/v2/cable/bouquet?service=${encodeURIComponent(service)}`)]);
 
 /** Check a meter before paying: the customer's name and address (both needed to pay) and the smallest amount the DisCo takes. */
 export async function validateMeter(service: string, meterNumber: string, meterType: "prepaid" | "postpaid"): Promise<{ ok: true; name: string; address: string; min: number | null } | { ok: false; error: string }> {
