@@ -20,10 +20,11 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { timeZo
 const dayName = (day: string) => new Date(`${day}T12:00:00+01:00`).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" });
 
 function Row({ m }: { m: PublicMatch }) {
+  const waiting = m.played && !m.live && !m.score;
   return (
     <li>
       <Link href={matchPath(m)} prefetch={false} className="grid grid-cols-[52px_1fr_auto] items-center gap-3 px-4 py-2.5 text-sm text-ink no-underline hover:bg-field">
-        <span className={m.live ? "font-bold text-danger" : "text-muted"}>{m.live ? (m.live.note ?? "LIVE") : m.score ? "FT" : time(m.startsAt)}</span>
+        <span className={m.live ? "font-bold text-danger" : "text-muted"}>{m.live ? (m.live.note ?? "LIVE") : m.score ? "FT" : waiting ? "Played" : time(m.startsAt)}</span>
         <span className="flex min-w-0 flex-col">
           {m.hasVideo && <span className="w-fit rounded bg-danger px-1.5 text-[10px] font-extrabold text-white">{m.stream ? "📺 WATCH LIVE" : "📺 LIVE VIDEO"}</span>}
           <span className="truncate">{m.home}</span>
@@ -37,6 +38,8 @@ function Row({ m }: { m: PublicMatch }) {
             </>
           ) : m.score ? (
             m.score.split("–").map((x, i) => <span key={i}>{x}</span>)
+          ) : waiting ? (
+            <span className="text-xs font-semibold text-muted">Result soon</span>
           ) : (
             <span className="text-xs font-semibold text-orange">Prediction →</span>
           )}

@@ -24,6 +24,8 @@ export type PublicMatch = {
   stream: string | null;
   /** The match has live video (shown from 30 minutes before kick-off). */
   hasVideo: boolean;
+  /** 2.5 h past kick-off: played, even if its result (some leagues' free results come days later) isn't in yet. */
+  played: boolean;
 };
 
 const slugify = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/[\s_]+/g, "-").replace(/-+/g, "-").slice(0, 60);
@@ -39,6 +41,7 @@ function view(f: Row<FixtureRow>): PublicMatch {
     score: f.status === "settled" && f.home_score != null ? `${f.home_score}–${f.away_score}` : null,
     stream: f.stream_url && (f.status === "open" || f.status === "closed") && Date.parse(f.starts_at) - 30 * 60_000 <= Date.now() && Date.now() - Date.parse(f.starts_at) < 4 * 3_600_000 ? f.stream_url : null,
     hasVideo: Boolean(f.stream_url) && f.status !== "settled" && f.status !== "void",
+    played: Date.now() - Date.parse(f.starts_at) > 2.5 * 3_600_000,
   };
 }
 
