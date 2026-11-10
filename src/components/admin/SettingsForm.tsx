@@ -252,8 +252,8 @@ export function SettingsForm({ values }: { values: Settings }) {
           <span>
             <strong>Instant payouts.</strong>
             <span className="block text-xs text-muted">
-              Approved bank withdrawals up to the &quot;Instant payouts up to&quot; amount are sent through Paystack straight away, after the bank confirms the account name matches.
-              Needs Paystack connected with transfers enabled and transfer OTP switched off.
+              Approved bank withdrawals up to the &quot;Instant payouts up to&quot; amount are sent through Korapay (or Paystack) straight away, after the bank confirms the account name matches.
+              Needs Korapay connected with a funded balance (or Paystack with transfers on and transfer OTP off).
             </span>
           </span>
         </label>

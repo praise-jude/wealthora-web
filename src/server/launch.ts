@@ -3,7 +3,7 @@ import { tableName } from "./appwrite";
 import { assistantReady } from "./assistant";
 import { billsProvider } from "./bills";
 import { engineModes } from "./engine";
-import { idCheckEnabled } from "./idcheck";
+import { gatewayEnabled } from "./gateways";
 import { mailConfigured } from "./mail";
 import { paybetaEnabled, paybetaIsTest } from "./paybeta";
 import { getSettings } from "./settings";
@@ -34,10 +34,9 @@ export async function launchChecklist(): Promise<Check[]> {
   return [
     // A switch the owner controls, not a fault: shown as On / Off (never red).
     { name: cfg.realBetting ? "Real-money betting: On" : "Real-money betting: Off", ok: cfg.realBetting, must: false, detail: cfg.realBetting ? "Members can bet with real money." : "Switched off. Turn it on in Admin → Settings on launch day (needs your licence confirmation)." },
-    // Waiting on Paystack's approval, not a fault: shown as On / Off (bank transfer and crypto deposits work meanwhile).
-    { name: env("PAYSTACK_SECRET_KEY") ? "Card deposits (Paystack): On" : "Card deposits (Paystack): Off", ok: env("PAYSTACK_SECRET_KEY"), must: false, detail: env("PAYSTACK_SECRET_KEY") ? "Paystack key set." : "Waiting for Paystack's approval; bank-transfer and crypto deposits work meanwhile. Then add PAYSTACK_SECRET_KEY in Vercel and set the webhook to /api/webhooks/paystack." },
+    // Card / bank / USSD deposits and bank payouts run on Korapay.
+    { name: gatewayEnabled("korapay") ? "Card deposits & payouts (Korapay): On" : "Card deposits & payouts (Korapay): Off", ok: gatewayEnabled("korapay"), must: false, detail: gatewayEnabled("korapay") ? "Korapay live key set: deposits and instant bank payouts go through Korapay (its webhook address is sent with every payment)." : "Add the live KORAPAY_SECRET_KEY in Vercel. Bank-transfer and crypto deposits work meanwhile." },
     { name: "Airtime & Bills (Paybeta live)", ok: billsProvider() === "paybeta" && !paybetaIsTest(), must: false, detail: billsProvider() === "paybeta" ? (paybetaIsTest() ? "Sandbox key only." : "Live key in use.") : paybetaEnabled() ? "Sandbox key: put the live key in PAYBETA_API_KEY." : "Not set up." },
-    { name: "Identity checks (Dojah / Smile ID NIN/BVN)", ok: idCheckEnabled(), must: false, detail: idCheckEnabled() ? "Automatic NIN/BVN checks on." : "Add DOJAH_APP_ID and DOJAH_SECRET_KEY (or SMILE_PARTNER_ID and SMILE_API_KEY) in Vercel for automatic KYC; until then every ID is checked by hand." },
     { name: "Site address", ok: site.url === "https://www.wealthorabet.com", must: true, detail: `Links point to ${site.url}.${site.url === "https://www.wealthorabet.com" ? "" : " Set NEXT_PUBLIC_SITE_URL=https://www.wealthorabet.com in Vercel."}` },
     { name: "Encryption key (SECRETS_KEY)", ok: env("SECRETS_KEY"), must: true, detail: env("SECRETS_KEY") ? "Set." : "Add SECRETS_KEY in Vercel so two-step secrets are encrypted." },
     { name: "Daily jobs (CRON_SECRET)", ok: env("CRON_SECRET"), must: false, detail: env("CRON_SECRET") ? "Set: payouts and settling also run from the daily cron." : "Optional: add CRON_SECRET so weekly payouts don't depend on visits." },

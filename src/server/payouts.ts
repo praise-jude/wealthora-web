@@ -1,13 +1,24 @@
 /**
- * Instant withdrawals through Paystack Transfers. An approved bank withdrawal is paid out by Paystack: the account number is first
- * checked against the account name the member gave (a mismatch is refused), then a transfer is sent and the withdrawal shows as
- * processing. Paystack's transfer.success / transfer.failed / transfer.reversed webhooks finish it: paid, or the money goes back
- * to the member's Funding wallet. Transfer references are fixed per withdrawal, so a withdrawal can never be sent twice.
+ * Instant withdrawals through Korapay Payouts (or Paystack Transfers while Korapay isn't connected). An approved bank withdrawal
+ * is paid out by the provider: the account number is first checked against the account name the member gave (a mismatch is
+ * refused), then a transfer is sent and the withdrawal shows as processing. The provider's transfer.success / transfer.failed
+ * (/ transfer.reversed) webhooks finish it: paid, or the money goes back to the member's Funding wallet. Transfer references are
+ * fixed per withdrawal, so a withdrawal can never be sent twice.
  *
- * Needs PAYSTACK_SECRET_KEY, transfers enabled on the Paystack account, and "OTP for transfers" switched off there.
+ * Korapay: KORAPAY_SECRET_KEY, a funded Korapay balance; its webhook comes to /api/webhooks/korapay (sent with each payout).
+ * Paystack: PAYSTACK_SECRET_KEY, transfers enabled on the account, and "OTP for transfers" switched off there.
  */
 import { get, isConflict, newId, nowIso, op, transact, withLock } from "./appwrite.ts";
+import { site } from "../lib/site.ts";
 const paystackEnabled = () => Boolean(process.env.PAYSTACK_SECRET_KEY);
+// The same rule as deposits (gateways.ts): a test key never pays out on the live site.
+const koraKey = () => (process.env.KORAPAY_SECRET_KEY ?? "").trim();
+const korapayEnabled = () => Boolean(koraKey()) && !(process.env.VERCEL_ENV === "production" && /^sk_test_/i.test(koraKey()));
+
+export type PayoutProvider = "korapay" | "paystack";
+export const PAYOUT_NAMES: Record<PayoutProvider, string> = { korapay: "Korapay", paystack: "Paystack" };
+/** Who sends bank payouts: Korapay first (deposits already run on it), else Paystack, else nobody (paid by hand). */
+export const payoutProvider = (): PayoutProvider | null => (korapayEnabled() ? "korapay" : paystackEnabled() ? "paystack" : null);
 
 const API = () => (process.env.PAYSTACK_API_URL || "https://api.paystack.co").replace(/\/$/, "");
 async function ps<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
@@ -22,22 +33,54 @@ async function ps<T>(method: "GET" | "POST", path: string, body?: unknown): Prom
   return json.data as T;
 }
 
-type Bank = { name: string; code: string; slug?: string };
-let banks: { at: number; list: Bank[] } | null = null;
-async function bankList(): Promise<Bank[]> {
-  if (banks && Date.now() - banks.at < 24 * 3_600_000) return banks.list;
-  const list = await ps<Bank[]>("GET", "/bank?country=nigeria&perPage=200");
-  banks = { at: Date.now(), list };
+const KORA = "https://api.korapay.com/merchant/api/v1";
+/** A Korapay call. A 5xx or timeout is "unknown" (the payout may have gone), never "failed": Korapay says to check before retrying. */
+class KoraUnknown extends Error {}
+async function kora<T>(method: "GET" | "POST", path: string, body?: unknown, key = koraKey()): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(KORA + path, {
+      method,
+      headers: { Authorization: `Bearer ${(key ?? "").trim()}`, "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch (e) {
+    throw new KoraUnknown(e instanceof Error ? e.message : "no answer");
+  }
+  if (res.status >= 500) throw new KoraUnknown(`Korapay answered ${res.status}`);
+  const json = (await res.json().catch(() => null)) as { status?: boolean; message?: string; data?: unknown } | null;
+  if (!json?.status) throw new Error(json?.message ?? `Korapay answered ${res.status}`);
+  return json.data as T;
+}
+
+type Bank = { name: string; code: string };
+const banks: Partial<Record<PayoutProvider, { at: number; list: Bank[] }>> = {};
+async function bankList(p: PayoutProvider): Promise<Bank[]> {
+  const hit = banks[p];
+  if (hit && Date.now() - hit.at < 24 * 3_600_000) return hit.list;
+  let list: Bank[];
+  if (p === "paystack") list = await ps<Bank[]>("GET", "/bank?country=nigeria&perPage=200");
+  else {
+    // The bank list may want the public key; the secret key is tried first.
+    const get = (key?: string) => kora<{ name: string; code: string }[]>("GET", "/misc/banks?countryCode=NG", undefined, key);
+    list = (await get().catch(() => (process.env.KORAPAY_PUBLIC_KEY ? get(process.env.KORAPAY_PUBLIC_KEY) : Promise.reject(new Error("Korapay didn't give its bank list")))))
+      .map((b) => ({ name: String(b.name).trim(), code: String(b.code).trim() }));
+  }
+  banks[p] = { at: Date.now(), list };
   return list;
 }
 
-const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length > 1 && !["bank", "plc", "limited", "ltd", "nigeria", "of", "the"].includes(w));
-/** Find the Paystack bank for the name a member typed ("GTBank", "Access", "first bank"…). */
-export async function findBank(typed: string): Promise<Bank | null> {
-  const list = await bankList();
+const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length > 1 && !["bank", "plc", "limited", "ltd", "nigeria", "of", "the", "mfb", "microfinance"].includes(w));
+const ALIAS: Record<string, string> = {
+  gtb: "guaranty trust", gtbank: "guaranty trust", gtco: "guaranty trust", uba: "united bank for africa", fcmb: "first city monumental", fbn: "first bank",
+  monipoint: "moniepoint", moniepoint: "moniepoint", monie: "moniepoint", opay: "opay", palmpay: "palmpay", kuda: "kuda",
+};
+/** Find the provider's bank for the name a member typed ("GTBank", "Access", "first bank", "monipoint"…). */
+export async function findBank(typed: string, p: PayoutProvider = payoutProvider() ?? "paystack"): Promise<Bank | null> {
+  const list = await bankList(p);
   const t = typed.trim().toLowerCase();
-  const alias: Record<string, string> = { gtb: "guaranty trust", gtbank: "guaranty trust", uba: "united bank for africa", fcmb: "first city monumental", fbn: "first bank" };
-  const want = words(alias[t.replace(/\s/g, "")] ?? t);
+  const want = words(ALIAS[t.replace(/\s/g, "")] ?? t);
   return list.find((b) => b.name.toLowerCase() === t) ?? list.find((b) => want.length > 0 && want.every((w) => words(b.name).includes(w))) ?? null;
 }
 
@@ -48,44 +91,79 @@ export function namesAgree(given: string, onAccount: string): boolean {
   return short.length >= 2 && short.every((w) => long.includes(w));
 }
 
+/** The name the bank holds for an account. */
+async function accountName(p: PayoutProvider, bank: string, account: string): Promise<string> {
+  if (p === "paystack") return (await ps<{ account_name: string }>("GET", `/bank/resolve?account_number=${account}&bank_code=${bank}`)).account_name;
+  const ask = (currency: string) => kora<{ account_name: string }>("POST", "/misc/banks/resolve", { bank, account, currency });
+  return (await ask("NGN").catch(() => ask("NG"))).account_name;
+}
+
 type W = { ref: string; user_id: string; amount: number; status: string; destination: string | null; method: string };
 export type PayoutResult = { ok: true; message: string } | { ok: false; error: string };
 const transferRef = (id: string) => `WDR${id}`.slice(0, 50);
 
-/** Send an approved bank withdrawal through Paystack. `by` is the admin (or null for automatic payouts). */
+/** Send an approved bank withdrawal through Korapay (or Paystack). `by` is the admin (or null for automatic payouts). */
 export async function sendPayout(withdrawalId: string, by: string | null, audit?: (action: string, target: string) => ReturnType<typeof op.create> | null): Promise<PayoutResult> {
-  if (!paystackEnabled()) return { ok: false, error: "Paystack isn't connected." };
+  const p = payoutProvider();
+  if (!p) return { ok: false, error: "No payout provider is connected (Korapay or Paystack)." };
+  const name = PAYOUT_NAMES[p];
   return withLock(`wdr:${withdrawalId}`, async (): Promise<PayoutResult> => {
     const w = await get<W>("withdrawals", withdrawalId);
     if (!w) return { ok: false, error: "Withdrawal not found." };
     if (w.status !== "approved") return { ok: false, error: `This withdrawal is ${w.status.replace(/_/g, " ")}, so it can't be sent.` };
-    const [bankName, account, accountName] = (w.destination ?? "").split(" · ");
-    if (!bankName || !/^\d{10}$/.test(account ?? "") || !accountName) return { ok: false, error: "Only bank withdrawals can be sent through Paystack. Pay this one by hand." };
+    const [bankName, account, givenName] = (w.destination ?? "").split(" · ");
+    if (!bankName || !/^\d{10}$/.test(account ?? "") || !givenName) return { ok: false, error: `Only bank withdrawals can be sent through ${name}. Pay this one by hand.` };
+    const naira = `₦${(w.amount / 100).toLocaleString("en-US")}`;
+    const processing = async (code: string, note: string) => {
+      const a = audit?.(`sent withdrawal ${w.ref} · ${naira} through ${name} (${note})`, w.ref);
+      await transact([op.update("withdrawals", withdrawalId, { status: "processing", payout_ref: code, paid_by: by }), ...(a ? [a] : [])]);
+    };
     try {
-      const bank = await findBank(bankName);
-      if (!bank) return { ok: false, error: `Paystack doesn't know the bank "${bankName}". Pay this one by hand.` };
-      const resolved = await ps<{ account_name: string }>("GET", `/bank/resolve?account_number=${account}&bank_code=${bank.code}`);
-      if (!namesAgree(accountName, resolved.account_name)) {
-        return { ok: false, error: `The bank says account ${account} belongs to "${resolved.account_name}", not "${accountName}". Check with the member before paying.` };
+      const bank = await findBank(bankName, p);
+      if (!bank) return { ok: false, error: `${name} doesn't know the bank "${bankName}". Pay this one by hand.` };
+      const onAccount = await accountName(p, bank.code, account!);
+      if (!namesAgree(givenName, onAccount)) {
+        return { ok: false, error: `The bank says account ${account} belongs to "${onAccount}", not "${givenName}". Check with the member before paying.` };
       }
-      const recipient = await ps<{ recipient_code: string }>("POST", "/transferrecipient", { type: "nuban", name: resolved.account_name, account_number: account, bank_code: bank.code, currency: "NGN" });
-      const t = await ps<{ status: string; transfer_code: string }>("POST", "/transfer", {
-        source: "balance", amount: w.amount, recipient: recipient.recipient_code, reference: transferRef(withdrawalId), reason: `Wealthora Bet withdrawal ${w.ref}`,
-      });
-      const a = audit?.(`sent withdrawal ${w.ref} · ₦${(w.amount / 100).toLocaleString("en-US")} through Paystack (${t.status})`, w.ref);
-      await transact([op.update("withdrawals", withdrawalId, { status: "processing", payout_ref: t.transfer_code || transferRef(withdrawalId), paid_by: by }), ...(a ? [a] : [])]);
-      return { ok: true, message: t.status === "success" ? "Sent. Paystack says it's done; it shows as paid once they confirm." : "Sent to Paystack. It shows as paid once they confirm the transfer." };
+      if (p === "paystack") {
+        const recipient = await ps<{ recipient_code: string }>("POST", "/transferrecipient", { type: "nuban", name: onAccount, account_number: account, bank_code: bank.code, currency: "NGN" });
+        const t = await ps<{ status: string; transfer_code: string }>("POST", "/transfer", {
+          source: "balance", amount: w.amount, recipient: recipient.recipient_code, reference: transferRef(withdrawalId), reason: `Wealthora Bet withdrawal ${w.ref}`,
+        });
+        await processing(t.transfer_code || transferRef(withdrawalId), t.status);
+        return { ok: true, message: t.status === "success" ? "Sent. Paystack says it's done; it shows as paid once they confirm." : "Sent to Paystack. It shows as paid once they confirm the transfer." };
+      }
+      const member = await get<{ email: string; name: string }>("users", w.user_id);
+      const body = {
+        reference: transferRef(withdrawalId),
+        destination: {
+          type: "bank_account", amount: Number((w.amount / 100).toFixed(2)), currency: "NGN", narration: `Wealthora Bet withdrawal ${w.ref}`.slice(0, 80),
+          bank_account: { bank: bank.code, account },
+          customer: { name: onAccount, email: member?.email ?? "support@wealthorabet.com" },
+        },
+        notification_url: `${site.url}/api/webhooks/korapay`,
+      };
+      try {
+        const t = await kora<{ status?: string }>("POST", "/transactions/disburse", body);
+        await processing(transferRef(withdrawalId), t.status ?? "processing");
+        return { ok: true, message: "Sent to Korapay. It shows as paid once they confirm the transfer." };
+      } catch (e) {
+        if (!(e instanceof KoraUnknown)) throw e;
+        // No clear answer: the payout may have gone. Kept as processing (never sent again); Korapay's webhook finishes it.
+        await processing(transferRef(withdrawalId), "no clear answer yet");
+        return { ok: true, message: "Sent to Korapay, but they haven't confirmed yet. It finishes by itself when they do: check Korapay's dashboard if it stays processing." };
+      }
     } catch (e) {
-      return { ok: false, error: `Paystack: ${e instanceof Error ? e.message : "couldn't send"}. Nothing was paid; try again or pay by hand.` };
+      return { ok: false, error: `${name}: ${e instanceof Error ? e.message : "couldn't send"}. Nothing was paid; try again or pay by hand.` };
     }
   });
 }
 
 /**
- * Finish a Paystack transfer from its webhook: success marks the withdrawal paid; failed or reversed returns the money to the
+ * Finish a transfer from the provider's webhook: success marks the withdrawal paid; failed or reversed returns the money to the
  * member's Funding wallet. Idempotent (fixed ids), and only for withdrawals that are processing.
  */
-export async function finishPayout(reference: string, event: "transfer.success" | "transfer.failed" | "transfer.reversed", reason?: string): Promise<void> {
+export async function finishPayout(reference: string, event: "transfer.success" | "transfer.failed" | "transfer.reversed", reason?: string, by: PayoutProvider = "paystack"): Promise<void> {
   if (!reference.startsWith("WDR")) return;
   const id = reference.slice(3);
   await withLock(`wdr:${id}`, async () => {
@@ -98,12 +176,12 @@ export async function finishPayout(reference: string, event: "transfer.success" 
         ? [
             op.update("withdrawals", id, { status: "paid", paid_at: now }),
             op.create("notifications", newId(), { user_id: w.user_id, title: "Withdrawal paid", body: `${w.ref} (${naira}) has been sent to your bank account.`, read_at: null, created_at: now }),
-            op.create("audit_log", `wd${id}pp`, { actor_id: null, actor_label: "Paystack", action: `withdrawal ${w.ref} · ${naira} paid (transfer confirmed)`, target: w.ref, reason: null, ip: null, created_at: now }),
+            op.create("audit_log", `wd${id}pp`, { actor_id: null, actor_label: PAYOUT_NAMES[by], action: `withdrawal ${w.ref} · ${naira} paid (transfer confirmed)`, target: w.ref, reason: null, ip: null, created_at: now }),
           ]
         : [
             op.update("withdrawals", id, { status: "returned", paid_at: now, reason: `Returned: the bank transfer ${event === "transfer.reversed" ? "was reversed" : "failed"}${reason ? ` (${reason})` : ""}` }),
             op.create("ledger_entries", `rl${id}`, {
-              user_id: w.user_id, wallet: "funding", amount: w.amount, kind: "withdrawal_release", status: "completed", ref: `RTN-${w.ref.slice(4)}`, description: `Withdrawal returned · ${w.ref}`, provider: "paystack", created_at: now,
+              user_id: w.user_id, wallet: "funding", amount: w.amount, kind: "withdrawal_release", status: "completed", ref: `RTN-${w.ref.slice(4)}`, description: `Withdrawal returned · ${w.ref}`, provider: by, created_at: now,
             }),
             op.create("notifications", newId(), { user_id: w.user_id, title: "Withdrawal returned to your wallet", body: `The bank transfer for ${w.ref} didn't go through, so ${naira} is back in your Funding wallet. Check your bank details and try again.`, read_at: null, created_at: now }),
           ];

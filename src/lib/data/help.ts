@@ -14,7 +14,7 @@ export const help: HelpTopic[] = [
   {
     topic: "Deposits and withdrawals",
     items: [
-      { q: "How do I add money?", a: "Open Wallet and choose Deposit. Depending on what is available you can pay by bank transfer, by card or bank through Paystack, or with crypto. Bank transfers and crypto are credited after our team confirms the payment arrived." },
+      { q: "How do I add money?", a: "Open Wallet and choose Deposit. Depending on what is available you can pay by bank transfer, by card or bank through Korapay, or with crypto. Bank transfers and crypto are credited after our team confirms the payment arrived." },
       { q: "My deposit hasn't shown up. What should I do?", a: "Bank transfers and crypto deposits are checked by a person against the bank statement or the blockchain, usually within a few hours. If yours is taking longer, start a chat and include your reference (a DEP-, PAY- or CRY- code, or your bank's session ID)." },
       { q: "How do I withdraw?", a: "Open Wallet, fill in the Withdraw form and submit it. The amount is held from your Funding wallet while our team reviews the request. If it's approved it is paid to the bank account or wallet you gave; if not, the money goes back to your Funding wallet in full." },
       { q: "Why do I need to verify my identity before withdrawing?", a: "The law requires betting operators to know who they pay and that every member is 18 or over. Verification is done once, from your Profile page. It asks for your date of birth and a government ID number." },

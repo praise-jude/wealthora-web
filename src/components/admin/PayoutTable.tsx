@@ -12,7 +12,7 @@ type Outcome = "paid" | "return";
  * Approved withdrawals waiting for the actual payout. The admin sends the money (bank transfer / USDT), then records the
  * payout reference here. If the payout can’t be made, the held funds go back to the member’s wallet.
  */
-export function PayoutTable({ rows, paystack = false }: { rows: Withdrawal[]; /** Paystack is connected: bank payouts can be sent from here. */ paystack?: boolean }) {
+export function PayoutTable({ rows, provider = null }: { rows: Withdrawal[]; /** The connected payout provider (Korapay / Paystack): bank payouts can be sent from here. */ provider?: string | null }) {
   const [shown] = useState(rows);
   const [done, setDone] = useState<Record<string, string>>({});
   const [dialog, setDialog] = useState<{ row: Withdrawal; outcome: Outcome } | null>(null);
@@ -31,7 +31,7 @@ export function PayoutTable({ rows, paystack = false }: { rows: Withdrawal[]; /*
     setDialog(null);
   }
   async function payNow(row: Withdrawal) {
-    if (!window.confirm(`Send ${formatMoney(row.amount)} to ${row.user} through Paystack now? The bank checks the account name first.`)) return;
+    if (!window.confirm(`Send ${formatMoney(row.amount)} to ${row.user} through ${provider} now? The bank checks the account name first.`)) return;
     setPending(true);
     const res = await sendPayoutAction(row.id);
     setPending(false);
@@ -101,9 +101,9 @@ export function PayoutTable({ rows, paystack = false }: { rows: Withdrawal[]; /*
                   <span className={`text-xs font-semibold ${done[r.id] === "Paid" || done[r.id] === "Sent" ? "text-success" : "text-warning"}`}>{done[r.id]} · logged</span>
                 ) : (
                   <>
-                    {paystack && r.method.startsWith("Bank") && (
+                    {provider && r.method.startsWith("Bank") && (
                       <button type="button" disabled={pending} onClick={() => payNow(r)} className="h-[30px] rounded-md bg-orange px-3 text-xs font-bold text-white hover:bg-blue disabled:opacity-60">
-                        Pay now with Paystack
+                        Pay now with {provider}
                       </button>
                     )}
                     <button type="button" onClick={() => open(r, "paid")} className="h-[30px] rounded-md bg-blue px-3 text-xs font-semibold text-white hover:bg-blue-800">

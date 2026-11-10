@@ -2,7 +2,7 @@
 
 import { turnoverBlock } from "@/server/turnover";
 import { randomBytes } from "node:crypto";
-import { sendPayout } from "@/server/payouts";
+import { PAYOUT_NAMES, payoutProvider, sendPayout } from "@/server/payouts";
 import { revalidatePath } from "next/cache";
 import { formatMoney } from "@/lib/format";
 import type { Risk, WithdrawalStatus } from "@/lib/types";
@@ -94,19 +94,19 @@ export async function decideWithdrawal(form: FormData): Promise<DecisionResult> 
     revalidatePath("/admin", "layout");
     return result;
   });
-  // Instant payouts: a fully approved bank withdrawal up to the limit goes straight out through Paystack.
+  // Instant payouts: a fully approved bank withdrawal up to the limit goes straight out through Korapay (or Paystack).
   if (decided.ok && decided.status === "approved") {
     const cfg = await getSettings();
     const w = await get<{ amount: number }>("withdrawals", id);
     if (cfg.instantPayouts && w && w.amount <= cfg.instantPayoutMax * K) {
       const sent = await sendPayout(id, null, (action, target) => auditOp({ actor: null, action: `instant payout: ${action}`, target }));
-      return { ...decided, message: sent.ok ? "Approved and sent through Paystack" : `Approved. Instant payout didn't go: ${sent.error}` };
+      return { ...decided, message: sent.ok ? `Approved and sent through ${PAYOUT_NAMES[payoutProvider() ?? "korapay"]}` : `Approved. Instant payout didn't go: ${sent.error}` };
     }
   }
   return decided;
 }
 
-/** Send an approved bank withdrawal through Paystack (Pay now). */
+/** Send an approved bank withdrawal through Korapay or Paystack (Pay now). */
 export async function sendPayoutAction(id: string): Promise<SettleResult> {
   const admin = await requireAdmin("withdrawals.review");
   if (!/^[a-zA-Z0-9]{1,36}$/.test(String(id))) return { ok: false, error: "Invalid request." };

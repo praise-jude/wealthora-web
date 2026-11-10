@@ -7,7 +7,7 @@ import { formatMoney } from "@/lib/format";
 import { requireAdmin } from "@/server/auth";
 import { listWithdrawals } from "@/server/queries/admin";
 import { getSettings } from "@/server/settings";
-import { paystackEnabled } from "@/server/paystack";
+import { PAYOUT_NAMES, payoutProvider } from "@/server/payouts";
 
 export const metadata: Metadata = { title: "Withdrawals" };
 
@@ -18,7 +18,7 @@ export default async function AdminWithdrawalsPage() {
   return (
     <>
       <WithdrawalsTable rows={open} threshold={(await getSettings()).withdrawalThreshold} canDecide title={`Awaiting review (${open.length})`} />
-      <PayoutTable rows={approved} paystack={paystackEnabled()} />
+      <PayoutTable rows={approved} provider={(() => { const p = payoutProvider(); return p ? PAYOUT_NAMES[p] : null; })()} />
       <Card className="flex flex-col gap-1.5 p-5">
         <CardTitle className="mb-2">Decision history</CardTitle>
         <ul className="m-0 list-none p-0">

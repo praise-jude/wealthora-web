@@ -5,7 +5,7 @@ import { count, getMany, list, listAll, ping, Q, ttl } from "../appwrite";
 import type { SessionUser } from "../auth";
 import { can } from "../rbac";
 import { mailConfigured } from "../mail";
-import { paystackEnabled } from "../paystack";
+import { gatewayEnabled } from "../gateways";
 import { paybetaEnabled, paybetaIsTest } from "../paybeta";
 import { telegramWebhookInfo } from "../telegram";
 import { assistantStatus } from "@/server/assistant";
@@ -98,23 +98,20 @@ async function probeHealth(): Promise<AdminOverview["health"]> {
     dbState = "down";
   }
   const dbMs = performance.now() - t0;
-  const configured = (key: string) => Boolean(process.env[key]);
-  const provider = (name: string, key: string, recentFailures = 0): { name: string; value: string; state: HealthState } =>
-    !configured(key) ? { name, value: "Not configured", state: "degraded" } : recentFailures > 0 ? { name, value: "Degraded", state: "degraded" } : { name, value: "OK", state: "ok" };
-  // Webhooks are the real ones this site receives: Telegram (registered with Telegram) and Paystack (needs its secret key).
+  // Webhooks are the real ones this site receives: Telegram (registered with Telegram) and Korapay (its address goes with every payment).
   const tg = await telegramWebhookInfo().catch(() => null);
   const tgOk = Boolean(tg?.url) && !tg?.lastError;
-  const psOk = paystackEnabled();
+  const psOk = gatewayEnabled("korapay");
   const webhooks: { name: string; value: string; state: HealthState } = {
     name: "Webhooks",
-    value: `Telegram ${tg?.url ? (tg.lastError ? "error" : "active") : "off"} · Paystack ${psOk ? "ready" : "off"}`,
+    value: `Telegram ${tg?.url ? (tg.lastError ? "error" : "active") : "off"} · Korapay ${psOk ? "ready" : "off"}`,
     state: tgOk || psOk ? (tg?.url && tg.lastError ? "degraded" : "ok") : "degraded",
   };
   return [
     { name: "API", value: "OK", state: "ok" },
     { name: "Database", value: dbState === "down" ? "Unreachable" : `${Math.max(1, Math.round(dbMs))}ms`, state: dbState === "ok" && dbMs > 1500 ? "degraded" : dbState },
-    // Card deposits are switched on once Paystack approves the business: until then "Off", not a fault.
-    configured("PAYSTACK_SECRET_KEY") ? provider("Paystack", "PAYSTACK_SECRET_KEY") : { name: "Paystack", value: "Off (awaiting approval)", state: "ok" as HealthState },
+    // Card / bank / USSD deposits and instant bank payouts.
+    gatewayEnabled("korapay") ? { name: "Korapay (deposits & payouts)", value: "OK", state: "ok" as HealthState } : { name: "Korapay (deposits & payouts)", value: "Not configured: add KORAPAY_SECRET_KEY in Vercel", state: "degraded" as HealthState },
     await cryptoWalletsRow(),
     mailConfigured() ? { name: "Email", value: "OK", state: "ok" } : { name: "Email", value: "Not configured", state: "degraded" },
     // Optional extras: shown so you can see what is switched on, but they never count as a problem.
@@ -129,7 +126,6 @@ async function probeHealth(): Promise<AdminOverview["health"]> {
       value: ({ claude: "Claude", gemini: "Gemini", groq: "Groq" } as Record<string, string>)[assistantStatus().provider ?? ""] ?? "Off (optional)",
       state: "ok",
     },
-    { name: "Automatic ID checks", value: process.env.DOJAH_APP_ID && process.env.DOJAH_SECRET_KEY ? "Connected (Dojah)" : "Off (optional)", state: "ok" },
     { name: "Paybeta (VTU/bills)", value: paybetaEnabled() ? (paybetaIsTest() ? "Sandbox key" : "Connected") : "Off (optional)", state: "ok" },
     { name: "Queue", value: "Inline", state: "ok" },
     await (async () => {

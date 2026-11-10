@@ -99,7 +99,7 @@ export type Settings = Record<NumberKey, number> & {
   marketGH: boolean;
   /** Kenya is open: members there pay in and withdraw in shillings (M-Pesa). Only with the BCLB licence. */
   marketKE: boolean;
-  /** Approved bank withdrawals up to instantPayoutMax are sent through Paystack automatically. */
+  /** Approved bank withdrawals up to instantPayoutMax are sent through Korapay (or Paystack) automatically. */
   instantPayouts: boolean;
   /** Daily missions and streaks are offered (rewards are small free bets, or play money in demo). */
   missions: boolean;
@@ -146,8 +146,8 @@ export const SETTING_DEFS: SettingDef[] = [
   { key: "billsDailyMax", group: "Money rules", label: "Airtime & Bills: most a member can pay in 24 hours", help: "Caps how much one member can spend on airtime, data, TV and electricity in a day (each payment is at most ₦50,000). Keep it low if deposits can pay bills straight away.", unit: "₦", min: 1_000, max: 100_000_000 },
   { key: "minWithdrawal", group: "Money rules", label: "Minimum withdrawal", help: "Members can't request less than this.", unit: "₦", min: 100, max: 1_000_000 },
   { key: "maxOpenDeposits", group: "Money rules", label: "Deposits waiting for review, per member", help: "Stops one member flooding the review queue with claims.", unit: "count", min: 1, max: 50 },
-  { key: "instantPayoutMax", group: "Money rules", label: "Instant payouts up to", help: "With instant payouts on, approved bank withdrawals up to this amount are sent through Paystack automatically. Larger ones wait for an admin to press Pay now.", unit: "₦", min: 0, max: 100_000_000 },
-  { key: "cardMin", group: "Money rules", label: "Online payment minimum", help: "Smallest card / bank / USSD payment (Paystack).", unit: "₦", min: 100, max: 1_000_000 },
+  { key: "instantPayoutMax", group: "Money rules", label: "Instant payouts up to", help: "With instant payouts on, approved bank withdrawals up to this amount are sent through Korapay (or Paystack) automatically. Larger ones wait for an admin to press Pay now.", unit: "₦", min: 0, max: 100_000_000 },
+  { key: "cardMin", group: "Money rules", label: "Online payment minimum", help: "Smallest card / bank / USSD payment (Korapay).", unit: "₦", min: 100, max: 1_000_000 },
   { key: "cardMax", group: "Money rules", label: "Online payment maximum", help: "Largest single online payment.", unit: "₦", min: 1_000, max: 100_000_000 },
   { key: "fxUsd", group: "Money rules", label: "Exchange rate: ₦ per US dollar", help: "Used to show naira amounts in US dollars and to value dollar bank deposits.", unit: "₦", min: 100, max: 100_000 },
   { key: "fxGbp", group: "Money rules", label: "Exchange rate: ₦ per British pound", help: "Same, for British pounds.", unit: "₦", min: 100, max: 100_000 },
