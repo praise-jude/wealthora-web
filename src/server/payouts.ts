@@ -154,6 +154,7 @@ export async function sendPayout(withdrawalId: string, by: string | null, audit?
         return { ok: true, message: "Sent to Korapay, but they haven't confirmed yet. It finishes by itself when they do: check Korapay's dashboard if it stays processing." };
       }
     } catch (e) {
+      console.error(`[payout] ${w.ref} via ${name}:`, e instanceof Error ? e.message : e);
       return { ok: false, error: `${name}: ${e instanceof Error ? e.message : "couldn't send"}. Nothing was paid; try again or pay by hand.` };
     }
   });

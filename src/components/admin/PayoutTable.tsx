@@ -30,13 +30,23 @@ export function PayoutTable({ rows, provider = null }: { rows: Withdrawal[]; /**
     dialogRef.current?.close();
     setDialog(null);
   }
+  // Two presses (Pay now, then Confirm) instead of a browser pop-up, which Chrome can silently block. Errors show on the row.
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [payNote, setPayNote] = useState<Record<string, { ok: boolean; text: string }>>({});
   async function payNow(row: Withdrawal) {
-    if (!window.confirm(`Send ${formatMoney(row.amount)} to ${row.user} through ${provider} now? The bank checks the account name first.`)) return;
+    setConfirming(null);
     setPending(true);
-    const res = await sendPayoutAction(row.id);
-    setPending(false);
-    if (res.ok) setDone((d) => ({ ...d, [row.id]: "Sent" }));
-    else window.alert(res.error);
+    try {
+      const res = await sendPayoutAction(row.id);
+      if (res.ok) {
+        setDone((d) => ({ ...d, [row.id]: "Sent" }));
+        setPayNote((n) => ({ ...n, [row.id]: { ok: true, text: res.message } }));
+      } else setPayNote((n) => ({ ...n, [row.id]: { ok: false, text: res.error } }));
+    } catch {
+      setPayNote((n) => ({ ...n, [row.id]: { ok: false, text: "Couldn't reach the server. Nothing was paid. Please try again." } }));
+    } finally {
+      setPending(false);
+    }
   }
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -95,17 +105,31 @@ export function PayoutTable({ rows, provider = null }: { rows: Withdrawal[]; /**
                 ) : (
                   <span className="text-xs text-warning">Payout details were not recorded for this older request. Contact the member before paying.</span>
                 )}
+                {payNote[r.id] && (
+                  <span role={payNote[r.id]!.ok ? "status" : "alert"} className={`rounded-md px-2.5 py-1.5 text-xs ${payNote[r.id]!.ok ? "bg-success-tint text-success" : "bg-danger-tint text-danger"}`}>
+                    {payNote[r.id]!.text}
+                  </span>
+                )}
               </div>
               <div className="flex flex-none items-center gap-2">
                 {done[r.id] ? (
                   <span className={`text-xs font-semibold ${done[r.id] === "Paid" || done[r.id] === "Sent" ? "text-success" : "text-warning"}`}>{done[r.id]} · logged</span>
                 ) : (
                   <>
-                    {provider && r.method.startsWith("Bank") && (
-                      <button type="button" disabled={pending} onClick={() => payNow(r)} className="h-[30px] rounded-md bg-orange px-3 text-xs font-bold text-white hover:bg-blue disabled:opacity-60">
+                    {provider && r.method.startsWith("Bank") && (confirming === r.id ? (
+                      <>
+                        <button type="button" disabled={pending} onClick={() => payNow(r)} className="h-[30px] rounded-md bg-success px-3 text-xs font-bold text-white disabled:opacity-60">
+                          {pending ? "Sending…" : `Confirm: send ${formatMoney(r.amount)}`}
+                        </button>
+                        <button type="button" disabled={pending} onClick={() => setConfirming(null)} className="h-[30px] rounded-md border border-line px-3 text-xs font-semibold">
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <button type="button" disabled={pending} onClick={() => { setConfirming(r.id); setPayNote((n) => ({ ...n, [r.id]: { ok: true, text: `${provider} checks the account name with the bank first, then sends the money.` } })); }} className="h-[30px] rounded-md bg-orange px-3 text-xs font-bold text-white hover:bg-blue disabled:opacity-60">
                         Pay now with {provider}
                       </button>
-                    )}
+                    ))}
                     <button type="button" onClick={() => open(r, "paid")} className="h-[30px] rounded-md bg-blue px-3 text-xs font-semibold text-white hover:bg-blue-800">
                       Mark as paid
                     </button>
