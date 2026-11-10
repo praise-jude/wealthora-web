@@ -11,6 +11,7 @@
 import { get, isConflict, newId, nowIso, op, transact, withLock } from "./appwrite.ts";
 import { site } from "../lib/site.ts";
 import { BANKS } from "../lib/nigeria.ts";
+import { FixedIpNotSent, fixedIpRequest, viaFixedIp } from "./fixedip.ts";
 const paystackEnabled = () => Boolean(process.env.PAYSTACK_SECRET_KEY);
 // The same rule as deposits (gateways.ts): a test key never pays out on the live site.
 const koraKey = () => (process.env.KORAPAY_SECRET_KEY ?? "").trim();
@@ -38,20 +39,31 @@ const KORA = "https://api.korapay.com/merchant/api/v1";
 /** A Korapay call. A 5xx or timeout is "unknown" (the payout may have gone), never "failed": Korapay says to check before retrying. */
 class KoraUnknown extends Error {}
 async function kora<T>(method: "GET" | "POST", path: string, body?: unknown, key = koraKey()): Promise<T> {
-  let res: Response;
+  const headers = { Authorization: `Bearer ${(key ?? "").trim()}`, "Content-Type": "application/json" };
+  const payload = body ? JSON.stringify(body) : undefined;
+  let status: number;
+  let text: string;
   try {
-    res = await fetch(KORA + path, {
-      method,
-      headers: { Authorization: `Bearer ${(key ?? "").trim()}`, "Content-Type": "application/json" },
-      body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(30_000),
-    });
+    // Through the fixed-IP proxy when FIXED_IP_PROXY_URL is set (Korapay's payout IP whitelist), else directly.
+    if (viaFixedIp()) ({ status, text } = await fixedIpRequest(KORA + path, { method, headers, body: payload, timeoutMs: 30_000 }));
+    else {
+      const res = await fetch(KORA + path, { method, headers, body: payload, signal: AbortSignal.timeout(30_000) });
+      status = res.status;
+      text = await res.text();
+    }
   } catch (e) {
+    // The proxy failed before anything reached Korapay: a plain failure (nothing was paid), safe to try again.
+    if (e instanceof FixedIpNotSent) throw new Error(e.message);
     throw new KoraUnknown(e instanceof Error ? e.message : "no answer");
   }
-  if (res.status >= 500) throw new KoraUnknown(`Korapay answered ${res.status}`);
-  const json = (await res.json().catch(() => null)) as { status?: boolean; message?: string; data?: unknown } | null;
-  if (!json?.status) throw new Error(json?.message ?? `Korapay answered ${res.status}`);
+  if (status >= 500) throw new KoraUnknown(`Korapay answered ${status}`);
+  let json: { status?: boolean; message?: string; data?: unknown } | null = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = null; // not JSON
+  }
+  if (!json?.status) throw new Error(json?.message ?? `Korapay answered ${status}`);
   return json.data as T;
 }
 
