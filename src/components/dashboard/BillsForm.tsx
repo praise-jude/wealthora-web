@@ -37,7 +37,7 @@ export function BillsForm({ services, balance, phone: savedPhone }: { services: 
   const [variation, setVariation] = useState("");
   const [meterType, setMeterType] = useState("prepaid");
   const [customer, setCustomer] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ error?: string; success?: string } | null>(null);
+  const [msg, setMsg] = useState<{ error?: string; success?: string; receipt?: string } | null>(null);
   const [pending, run] = useTransition();
   const v = vars.find((x) => x.code === variation);
 
@@ -192,7 +192,7 @@ export function BillsForm({ services, balance, phone: savedPhone }: { services: 
           run(async () => {
             setMsg(null);
             const r = await payBillAction({ service, target, amount: String(price / 100), variation, meterType, phone: byPhone ? target : receiptPhone });
-            setMsg(r.ok ? { success: r.message } : { error: r.error });
+            setMsg(r.ok ? { success: r.message, receipt: r.status === "delivered" ? r.ref : undefined } : { error: r.error });
             router.refresh();
           })
         }
@@ -201,7 +201,16 @@ export function BillsForm({ services, balance, phone: savedPhone }: { services: 
         {pending ? "Working…" : "Pay now"}
       </button>
       {msg?.error && <p role="alert" className="m-0 rounded-md bg-danger-tint px-3 py-2 text-sm text-danger">{msg.error}</p>}
-      {msg?.success && <p role="status" className="m-0 break-words rounded-md bg-success-tint px-3 py-2 text-sm text-success">{msg.success}</p>}
+      {msg?.success && (
+        <p role="status" className="m-0 flex flex-col gap-1 break-words rounded-md bg-success-tint px-3 py-2 text-sm text-success">
+          {msg.success}
+          {msg.receipt && (
+            <a href={`/dashboard/bills/receipt/${msg.receipt}`} className="w-fit font-bold text-success underline">
+              Print receipt
+            </a>
+          )}
+        </p>
+      )}
     </div>
   );
 }

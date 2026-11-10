@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BillsForm } from "@/components/dashboard/BillsForm";
 import { Card, CardTitle } from "@/components/ui/Card";
@@ -50,6 +51,11 @@ export default async function BillsPage() {
                       {b.target} · {money(b.amount)} · {formatDateTime(b.createdAt)}
                     </span>
                     {b.token && <span className="break-all font-mono text-xs">Token: {b.token}</span>}
+                    {b.status === "delivered" && (
+                      <Link prefetch={false} href={`/dashboard/bills/receipt/${b.id}`} className="w-fit text-xs font-bold text-orange">
+                        Print receipt
+                      </Link>
+                    )}
                   </li>
                 ))}
               </ul>

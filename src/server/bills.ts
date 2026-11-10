@@ -357,6 +357,20 @@ export async function billById(userId: string, id: string): Promise<BillView | n
   return { id: b.$id, kind: b.kind, service: serviceName(b.service), target: b.target, amount: b.amount, status: b.status, token: b.token, note: b.note, createdAt: b.created_at };
 }
 
+/** Everything a printed receipt shows, for the payment's owner only. The bundle/package name is looked up from its code. */
+export type BillReceiptView = BillView & { reference: string; customer: string | null; plan: string | null; paid: number; updatedAt: string };
+export async function billReceipt(userId: string, id: string): Promise<BillReceiptView | null> {
+  const b = await get<BillRow>("bill_payments", id).catch(() => null);
+  if (!b || b.user_id !== userId) return null;
+  let plan: string | null = null;
+  if (b.kind === "power") plan = b.variation === "postpaid" ? "Postpaid" : "Prepaid";
+  else if (b.variation) plan = (await variations(b.service).catch(() => [])).find((v) => v.code === b.variation)?.name ?? b.variation;
+  return {
+    id: b.$id, kind: b.kind, service: serviceName(b.service), target: b.target, amount: b.amount, status: b.status, token: b.token, note: b.note, createdAt: b.created_at,
+    reference: b.request_id, customer: b.customer, plan, paid: b.charged ?? b.amount, updatedAt: b.updated_at,
+  };
+}
+
 export type BillView = { id: string; kind: string; service: string; target: string; amount: number; status: string; token: string | null; note: string | null; createdAt: string };
 export async function myBills(userId: string, limit = 15): Promise<BillView[]> {
   const { rows } = await list<BillRow>("bill_payments", [Q.equal("user_id", userId), Q.desc("created_at"), Q.limit(limit)]);
