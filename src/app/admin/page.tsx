@@ -15,6 +15,9 @@ import { TrafficCard } from "@/components/admin/TrafficCard";
 import { trafficReport } from "@/server/traffic";
 import { DataCostCard } from "@/components/admin/DataCostCard";
 import { proThisMonth } from "@/server/tipspro";
+import { get } from "@/server/appwrite";
+import { paybetaBalance, paybetaEnabled } from "@/server/paybeta";
+import { formatMoney } from "@/lib/format";
 
 const queueStyle: Record<QueueKind, { icon: ReactNode; className: string }> = {
   kyc: { icon: <FaIdCard />, className: "bg-blue-tint text-blue dark:text-series-actual" },
@@ -28,7 +31,14 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
   const admin = await requireAdmin();
   const { days: daysParam } = await searchParams;
   const days = [7, 30, 90].includes(Number(daysParam)) ? Number(daysParam) : 30;
-  const [o, traffic, pro, cfg] = await Promise.all([getAdminOverview(admin, days), trafficReport().catch(() => null), proThisMonth().catch(() => null), getSettings()]);
+  const [o, traffic, pro, cfg, pb, lowRow] = await Promise.all([
+    getAdminOverview(admin, days), trafficReport().catch(() => null), proThisMonth().catch(() => null), getSettings(),
+    // The Paybeta wallet pays for members' airtime, data and bills: shown so it can be topped up before it runs out.
+    paybetaEnabled() && can(admin.role, "payments.read") ? paybetaBalance().catch(() => null) : Promise.resolve(null),
+    get<{ value: string }>("settings", "billsLowBalance").catch(() => null),
+  ]);
+  const lowN = lowRow ? Number(lowRow.value) : 10_000;
+  const low = (Number.isFinite(lowN) && lowN >= 0 ? lowN : 10_000) * 100;
 
   return (
     <>
@@ -40,6 +50,21 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
             <span className={cn("text-xs font-semibold", m.negative ? "text-danger" : "text-success")}>{m.delta}</span>
           </Card>
         ))}
+        {pb && (
+          <Card className="flex flex-col gap-1.5 p-4">
+            <span className="text-xs text-muted">Paybeta wallet (bills)</span>
+            {pb.ok ? (
+              <>
+                <span className="text-[22px] font-extrabold">{formatMoney(pb.balanceKobo / 100, "NGN", 2)}</span>
+                <span className={cn("text-xs font-semibold", low && pb.balanceKobo < low ? "text-danger" : "text-success")}>
+                  {low && pb.balanceKobo < low ? "Low: top up at console.paybeta.ng" : "Enough for members' bills"}
+                </span>
+              </>
+            ) : (
+              <span className="text-xs font-semibold text-danger">Paybeta didn&apos;t answer: {pb.error.slice(0, 60)}</span>
+            )}
+          </Card>
+        )}
       </section>
       {traffic && <TrafficCard t={traffic} />}
       {pro && <DataCostCard income={pro.income / 100} sold={pro.sold} members={pro.members} cost={cfg.dataCost} monthPrice={cfg.proMonthPrice} />}
