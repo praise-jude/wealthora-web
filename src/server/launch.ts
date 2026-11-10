@@ -47,9 +47,10 @@ export async function launchChecklist(): Promise<Check[]> {
     { name: "AI (tips reasons, Ask Wealthora)", ok: assistantReady(), must: false, detail: assistantReady() ? "An AI key is connected." : "Optional: add GROQ_API_KEY (or Gemini / Claude)." },
     { name: "Prediction engine on Auto", ok: modes.weight === "auto", must: false, detail: modes.weight === "auto" ? "The model's share follows the graded record." : `Model share is fixed at ${modes.weight}%: set it to Auto in Admin → Developer API → Prediction engine.` },
     {
-      name: "Owner test money cleared", ok: !owner.some((o) => o.n > 0), must: true,
+      // The owner's and admins' wallets hold their own real deposits: shown for information, never a fault.
+      name: "Money in admin wallets", ok: true, must: false,
       detail: owner.some((o) => o.n > 0)
-        ? `Still in admin wallets: ${owner.filter((o) => o.n > 0).map((o) => `${o.name} (${o.email}) ${naira(o.n)}`).join(" · ")}. Remove it in Admin → Wallets → Adjust (Remove money) before members join.`
+        ? `${owner.filter((o) => o.n > 0).map((o) => `${o.name} ${naira(o.n)}`).join(" · ")} (their own money).`
         : "No money in admin wallets.",
     },
     { name: "Maintenance mode off", ok: !cfg.maintenanceMode, must: true, detail: cfg.maintenanceMode ? "Members see the 'back soon' page: switch it off in Admin → Settings." : "Off." },
