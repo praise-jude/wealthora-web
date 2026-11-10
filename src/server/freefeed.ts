@@ -153,7 +153,8 @@ export const PAID_NAMES: Record<string, string[]> = { CL: ["UEFA Champions Leagu
 /** Stop fetching odds when fewer credits than this are left this month. */
 const KEEP_CREDITS = 20;
 /** Odds spread over the month: this many credits are kept back for every day left, so the allowance can't all go by mid-month. Results may use them. */
-const RESERVE_PER_DAY = 8;
+// 4, not 8 (Nov 2026, owner's choice): live betting needs matches on offer now, so more of the month's credits go to odds.
+const RESERVE_PER_DAY = 4;
 const daysLeftInMonth = (t: number) => { const d = new Date(t); return Math.max(1, Math.ceil((Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - t) / 86_400_000)); };
 
 type State = { lastRun: string | null; oddsDay: Record<string, string>; credits: number | null; summary: string; error: string | null; scoresAt?: Record<string, string>; marginDay?: string; noScores?: Record<string, string> };
