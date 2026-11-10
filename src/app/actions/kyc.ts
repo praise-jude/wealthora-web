@@ -62,7 +62,7 @@ export async function submitKyc(_prev: KycState, form: FormData): Promise<KycSta
       }
     }
 
-    // NIN / BVN (Dojah or Smile ID), the Ghana Card and the Kenyan National ID (Smile ID) are checked against the national records straight away. Only a match on both name and
+    // NIN / BVN (Korapay, Dojah or Smile ID), the Ghana Card and the Kenyan National ID (Smile ID) are checked against the national records straight away. Only a match on both name and
     // date of birth is approved automatically; anything else waits for a KYC admin, with the reason.
     const check = AUTO_ID_TYPES.includes(idType) ? await checkIdentity(idType, idNumber, user.name, dob) : null;
     const auto = check?.result === "match";

@@ -1,7 +1,10 @@
 import { createHmac } from "node:crypto";
 
 /**
- * Automatic identity checks against Nigerian records through Dojah (dojah.io): NIN and BVN lookups. Switched on by
+ * Automatic identity checks against Nigerian records. Korapay Identity comes first (KORAPAY_SECRET_KEY, the same key as deposits;
+ * Identity must be switched on for the account in Korapay's dashboard, and each lookup is paid from the Korapay balance): NIN and
+ * BVN lookups at /identities/ng/nin|bvn. Until Korapay switches it on, its answer is "unavailable" and the next source (or a KYC
+ * admin) takes over. Then Dojah (dojah.io): NIN and BVN lookups. Switched on by
  * DOJAH_APP_ID and DOJAH_SECRET_KEY; DOJAH_BASE_URL can point at Dojah's sandbox (https://sandbox.dojah.io) or a mock.
  * Smile ID (usesmileid.com) is the second source, used when Dojah isn't set up or can't answer. Switched on by SMILE_PARTNER_ID
  * and SMILE_API_KEY; SMILE_BASE_URL can point at its sandbox (https://testapi.smileidentity.com/v1).
@@ -12,8 +15,10 @@ import { createHmac } from "node:crypto";
 const BASE = () => (process.env.DOJAH_BASE_URL || "https://api.dojah.io").replace(/\/$/, "");
 const dojahEnabled = () => Boolean(process.env.DOJAH_APP_ID && process.env.DOJAH_SECRET_KEY);
 const smileEnabled = () => Boolean(process.env.SMILE_PARTNER_ID && process.env.SMILE_API_KEY);
-export const idCheckEnabled = () => dojahEnabled() || smileEnabled();
-/** Checked automatically: Nigeria NIN / BVN (Dojah, then Smile ID), Ghana Card and Kenyan National ID (Smile ID). */
+const koraKey = () => (process.env.KORAPAY_SECRET_KEY ?? "").trim();
+const korapayIdEnabled = () => Boolean(koraKey()) && process.env.KORAPAY_IDENTITY !== "off";
+export const idCheckEnabled = () => korapayIdEnabled() || dojahEnabled() || smileEnabled();
+/** Checked automatically: Nigeria NIN / BVN (Korapay, Dojah, then Smile ID), Ghana Card and Kenyan National ID (Smile ID). */
 export const AUTO_ID_TYPES = ["NIN", "BVN", "Ghana Card", "National ID"];
 /** Smile ID country and id_type for each ID we check. */
 const SMILE_ID: Record<string, [string, string]> = { NIN: ["NG", "NIN_V2"], BVN: ["NG", "BVN"], "Ghana Card": ["GH", "GHANA_CARD"], "National ID": ["KE", "NATIONAL_ID"] };
@@ -52,8 +57,13 @@ export function namesMatch(accountName: string, record: Entity): boolean {
 export async function checkIdentity(idType: string, idNumber: string, accountName: string, dob: string): Promise<IdCheck> {
   if (!idCheckEnabled() || !AUTO_ID_TYPES.includes(idType)) return { result: "unavailable", detail: "No automatic check for this ID type." };
   if ((idType === "NIN" || idType === "BVN") && !/^\d{11}$/.test(idNumber)) return { result: "not_found", detail: `${idType} numbers have 11 digits.` };
-  // Dojah is used for Nigerian IDs only; Ghana and Kenya go to Smile ID.
-  const first = dojahEnabled() && (idType === "NIN" || idType === "BVN") ? await dojahCheck(idType, idNumber, accountName, dob) : null;
+  const ng = idType === "NIN" || idType === "BVN";
+  // Korapay and Dojah are used for Nigerian IDs only; Ghana and Kenya go to Smile ID.
+  const kora = korapayIdEnabled() && ng ? await korapayCheck(idType, idNumber, accountName, dob) : null;
+  if (kora && kora.result !== "unavailable") return kora;
+  const dojah = dojahEnabled() && ng ? await dojahCheck(idType, idNumber, accountName, dob) : null;
+  if (dojah && dojah.result !== "unavailable") return dojah;
+  const first = dojah ?? kora;
   if (first && first.result !== "unavailable") return first;
   if (!smileEnabled()) return first ?? { result: "unavailable", detail: "No automatic check is set up." };
   const second = await smileCheck(idType, idNumber, accountName, dob);
@@ -68,6 +78,25 @@ function compare(idType: string, source: string, accountName: string, dob: strin
   if (nameOk && dobOk) return { result: "match", detail: `${idType} record matches the account name and date of birth (${source}).` };
   const why = [!nameOk && "the name on the record is different", !dobOk && (recordDob ? "the date of birth is different" : "the record has no readable date of birth")].filter(Boolean).join(" and ");
   return { result: "mismatch", detail: `${idType} found (${source}), but ${why}.` };
+}
+
+/** Korapay Identity: the record's names and date of birth come back and are compared here with the same rules as the others. */
+async function korapayCheck(idType: string, idNumber: string, accountName: string, dob: string): Promise<IdCheck> {
+  try {
+    const res = await fetch(`https://api.korapay.com/merchant/api/v1/identities/ng/${idType === "NIN" ? "nin" : "bvn"}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${koraKey()}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ id: idNumber, verification_consent: true }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const b = (await res.json().catch(() => null)) as { status?: boolean; message?: string; data?: Entity | null } | null;
+    if (res.ok && b?.status && b.data && typeof b.data === "object") return compare(idType, "Korapay", accountName, dob, b.data);
+    const msg = String(b?.message ?? "");
+    if (res.status === 404 || /not\s*found|no record|invalid (nin|bvn|id)/i.test(msg)) return { result: "not_found", detail: `No ${idType} record was found for that number (Korapay).` };
+    return { result: "unavailable", detail: `Korapay Identity: ${(msg || `answered ${res.status}`).slice(0, 120)}.` };
+  } catch (err) {
+    return { result: "unavailable", detail: `Korapay Identity unavailable (${err instanceof Error ? err.name : "error"}).` };
+  }
 }
 
 async function dojahCheck(idType: string, idNumber: string, accountName: string, dob: string): Promise<IdCheck> {
