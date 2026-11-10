@@ -67,6 +67,20 @@ async function kora<T>(method: "GET" | "POST", path: string, body?: unknown, key
   return json.data as T;
 }
 
+/** The Korapay naira balance (kobo): available pays out withdrawals; pending is deposits not yet settled. GET /balances. */
+export async function korapayBalance(): Promise<{ ok: true; availableKobo: number; pendingKobo: number } | { ok: false; error: string }> {
+  if (!korapayEnabled()) return { ok: false, error: "Korapay isn't connected." };
+  try {
+    const d = await kora<Record<string, { available_balance?: unknown; pending_balance?: unknown }>>("GET", "/balances");
+    const ngn = d?.NGN ?? d?.ngn;
+    if (!ngn) return { ok: false, error: "no naira balance in Korapay's answer" };
+    const kobo = (v: unknown) => Math.round(Number(String(v ?? 0).replace(/,/g, "")) * 100) || 0;
+    return { ok: true, availableKobo: kobo(ngn.available_balance), pendingKobo: kobo(ngn.pending_balance) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "no answer" };
+  }
+}
+
 type Bank = { name: string; code: string };
 const FINTECHS: Bank[] = [
   { name: "Moniepoint Microfinance Bank", code: "50515" }, { name: "OPay", code: "100004" }, { name: "PalmPay", code: "100033" }, { name: "Kuda Microfinance Bank", code: "090267" },

@@ -17,6 +17,7 @@ import { DataCostCard } from "@/components/admin/DataCostCard";
 import { proThisMonth } from "@/server/tipspro";
 import { get } from "@/server/appwrite";
 import { paybetaBalance, paybetaEnabled } from "@/server/paybeta";
+import { korapayBalance, payoutProvider } from "@/server/payouts";
 import { formatMoney } from "@/lib/format";
 
 const queueStyle: Record<QueueKind, { icon: ReactNode; className: string }> = {
@@ -31,11 +32,14 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
   const admin = await requireAdmin();
   const { days: daysParam } = await searchParams;
   const days = [7, 30, 90].includes(Number(daysParam)) ? Number(daysParam) : 30;
-  const [o, traffic, pro, cfg, pb, lowRow] = await Promise.all([
+  const money = can(admin.role, "payments.read");
+  const [o, traffic, pro, cfg, pb, lowRow, kb] = await Promise.all([
     getAdminOverview(admin, days), trafficReport().catch(() => null), proThisMonth().catch(() => null), getSettings(),
     // The Paybeta wallet pays for members' airtime, data and bills: shown so it can be topped up before it runs out.
-    paybetaEnabled() && can(admin.role, "payments.read") ? paybetaBalance().catch(() => null) : Promise.resolve(null),
+    paybetaEnabled() && money ? paybetaBalance().catch(() => null) : Promise.resolve(null),
     get<{ value: string }>("settings", "billsLowBalance").catch(() => null),
+    // The Korapay balance pays out withdrawals (and Identity checks).
+    money && payoutProvider() === "korapay" ? korapayBalance().catch(() => null) : Promise.resolve(null),
   ]);
   const lowN = lowRow ? Number(lowRow.value) : 10_000;
   const low = (Number.isFinite(lowN) && lowN >= 0 ? lowN : 10_000) * 100;
@@ -62,6 +66,19 @@ export default async function AdminOverviewPage({ searchParams }: PageProps<"/ad
               </>
             ) : (
               <span className="text-xs font-semibold text-danger">Paybeta didn&apos;t answer: {pb.error.slice(0, 60)}</span>
+            )}
+          </Card>
+        )}
+        {kb && (
+          <Card className="flex flex-col gap-1.5 p-4">
+            <span className="text-xs text-muted">Korapay balance (payouts)</span>
+            {kb.ok ? (
+              <>
+                <span className="text-[22px] font-extrabold">{formatMoney(kb.availableKobo / 100, "NGN", 2)}</span>
+                <span className="text-xs font-semibold text-muted">{kb.pendingKobo ? `${formatMoney(kb.pendingKobo / 100, "NGN", 2)} pending settlement` : "Available to pay out"}</span>
+              </>
+            ) : (
+              <span className="text-xs font-semibold text-danger">Korapay didn&apos;t answer: {kb.error.slice(0, 60)}</span>
             )}
           </Card>
         )}
