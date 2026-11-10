@@ -10,6 +10,7 @@
  */
 import { get, isConflict, newId, nowIso, op, transact, withLock } from "./appwrite.ts";
 import { site } from "../lib/site.ts";
+import { BANKS } from "../lib/nigeria.ts";
 const paystackEnabled = () => Boolean(process.env.PAYSTACK_SECRET_KEY);
 // The same rule as deposits (gateways.ts): a test key never pays out on the live site.
 const koraKey = () => (process.env.KORAPAY_SECRET_KEY ?? "").trim();
@@ -55,6 +56,10 @@ async function kora<T>(method: "GET" | "POST", path: string, body?: unknown, key
 }
 
 type Bank = { name: string; code: string };
+const FINTECHS: Bank[] = [
+  { name: "Moniepoint Microfinance Bank", code: "50515" }, { name: "OPay", code: "100004" }, { name: "PalmPay", code: "100033" }, { name: "Kuda Microfinance Bank", code: "090267" },
+  { name: "Paga", code: "100002" }, { name: "VFD Microfinance Bank", code: "090110" }, { name: "FairMoney Microfinance Bank", code: "090551" },
+];
 const banks: Partial<Record<PayoutProvider, { at: number; list: Bank[] }>> = {};
 async function bankList(p: PayoutProvider): Promise<Bank[]> {
   const hit = banks[p];
@@ -62,10 +67,12 @@ async function bankList(p: PayoutProvider): Promise<Bank[]> {
   let list: Bank[];
   if (p === "paystack") list = await ps<Bank[]>("GET", "/bank?country=nigeria&perPage=200");
   else {
-    // The bank list may want the public key; the secret key is tried first.
-    const get = (key?: string) => kora<{ name: string; code: string }[]>("GET", "/misc/banks?countryCode=NG", undefined, key);
-    list = (await get().catch(() => (process.env.KORAPAY_PUBLIC_KEY ? get(process.env.KORAPAY_PUBLIC_KEY) : Promise.reject(new Error("Korapay didn't give its bank list")))))
-      .map((b) => ({ name: String(b.name).trim(), code: String(b.code).trim() }));
+    // Korapay's bank list wants its public key. Without it: the CBN banks plus the fintechs whose codes Korapay's account
+    // check accepts (each tested against /misc/banks/resolve, Nov 2026).
+    const get = (key: string) => kora<{ name: string; code: string }[]>("GET", "/misc/banks?countryCode=NG", undefined, key);
+    const pk = (process.env.KORAPAY_PUBLIC_KEY ?? "").trim();
+    list = pk ? (await get(pk).catch(() => [])).map((b) => ({ name: String(b.name).trim(), code: String(b.code).trim() })) : [];
+    if (!list.length) list = [...BANKS, ...FINTECHS];
   }
   banks[p] = { at: Date.now(), list };
   return list;
@@ -88,14 +95,27 @@ export async function findBank(typed: string, p: PayoutProvider = payoutProvider
 export function namesAgree(given: string, onAccount: string): boolean {
   const a = words(given), b = words(onAccount);
   const [short, long] = a.length <= b.length ? [a, b] : [b, a];
-  return short.length >= 2 && short.every((w) => long.includes(w));
+  return short.length >= 2 && short.every((w) => long.some((x) => sameWord(w, x)));
+}
+/** The same word, allowing a plural or one letter's typo in longer words ("concept" / "concepts", "jude" / "jude"). */
+function sameWord(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++edits > 1) return false;
+    if (a.length > b.length) i++;
+    else if (b.length > a.length) j++;
+    else { i++; j++; }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1;
 }
 
 /** The name the bank holds for an account. */
 async function accountName(p: PayoutProvider, bank: string, account: string): Promise<string> {
   if (p === "paystack") return (await ps<{ account_name: string }>("GET", `/bank/resolve?account_number=${account}&bank_code=${bank}`)).account_name;
-  const ask = (currency: string) => kora<{ account_name: string }>("POST", "/misc/banks/resolve", { bank, account, currency });
-  return (await ask("NGN").catch(() => ask("NG"))).account_name;
+  return (await kora<{ account_name: string }>("POST", "/misc/banks/resolve", { bank, account, currency: "NGN" })).account_name;
 }
 
 type W = { ref: string; user_id: string; amount: number; status: string; destination: string | null; method: string };
