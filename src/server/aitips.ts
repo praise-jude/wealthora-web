@@ -238,8 +238,7 @@ async function writeReasons(items: { match: string; tip: string; chance: number;
 
 /** Grade tips whose match has a result (void match = void; no result 3 days after kick-off = void). */
 export async function gradeTips(now = Date.now()): Promise<number> {
-  // Paused totally: nothing runs (grading catches up by itself when switched back on).
-  if (await aiOff("tips")) return 0;
+  // Grading runs even while AI tips are switched off: it only marks tips already given (no AI is used), so none stay "waiting".
   const open = await listAll<TipRow>("ai_tips", [Q.equal("result", "pending"), Q.lt("starts_at", new Date(now).toISOString()), Q.limit(500)]);
   if (!open.length) return 0;
   const fx = await getMany<FixtureRow>("fixtures", open.map((t) => t.fixture_id));
