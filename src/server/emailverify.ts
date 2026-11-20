@@ -4,7 +4,9 @@
  * else's address can't hold real money. Only accounts that started unconfirmed (users.email_verified = false) are held back,
  * and only while email sending is set up (with no mail service there is no way to confirm, so nothing is held back).
  *
- * The link token is never stored: only its SHA-256 (the row id), like password-reset links.
+ * The link token is never stored: only its SHA-256 (the row id), like password-reset links. Every link sent works for its full 24
+ * hours and can be opened more than once: an older email still works after "Send the link again", and a mail app or link scanner
+ * opening it first doesn't use it up.
  * Plain TypeScript with explicit .ts imports so it also runs from Node scripts and tests.
  */
 import { createHash, randomBytes } from "node:crypto";
@@ -34,9 +36,9 @@ export async function sendEmailCheck(userId: string, siteUrl: string): Promise<{
   if (rows[0] && Date.now() - Date.parse(rows[0].created_at) < RESEND_GAP_MS) return { ok: false, error: "We just sent one. Give it a couple of minutes and check your spam folder." };
   const token = randomBytes(32).toString("base64url");
   const at = nowIso();
-  // Only the newest link works: older ones are removed.
+  // Earlier links keep working until they expire; only expired ones are cleared.
   await transact([
-    ...rows.map((r) => op.delete("email_checks", r.$id)),
+    ...rows.filter((r) => Date.parse(r.expires_at) <= Date.now()).map((r) => op.delete("email_checks", r.$id)),
     op.create("email_checks", hashToken(token), { user_id: userId, expires_at: new Date(Date.now() + HOURS * 3_600_000).toISOString(), created_at: at }),
   ]);
   const link = `${siteUrl}/verify-email?t=${token}`;
@@ -62,8 +64,11 @@ export async function confirmEmail(token: string): Promise<string | null> {
   const id = hashToken(token);
   const row = await get<Row>("email_checks", id);
   if (!row) return null;
-  await remove("email_checks", id).catch(() => {});
-  if (Date.parse(row.expires_at) <= Date.now()) return null;
+  if (Date.parse(row.expires_at) <= Date.now()) {
+    await remove("email_checks", id).catch(() => {});
+    return null;
+  }
+  // Kept until it expires, so opening it again (or a scanner opening it first) still says "confirmed".
   await update("users", row.user_id, { email_verified: true });
   return row.user_id;
 }
