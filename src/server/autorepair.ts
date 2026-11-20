@@ -394,10 +394,10 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
     if (!freeFeedEnabled()) return { state: "ok", detail: "Not in use (FOOTBALL_DATA_KEY not set)." };
     const st = await freeFeedState();
     if (st.error) return { state: "warn", detail: `Last sync failed: ${st.error.slice(0, 160)}` };
-    // Few credits is normal at the very end of a month, and the big European leagues are priced from a free file anyway.
+    // Few credits is normal on the free plan (500 a month), and football is priced from a free file anyway: information, not a warning.
     const monthEnd = new Date(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth() + 1, 1).getTime();
     const daysLeft = Math.max(1, Math.ceil((monthEnd - now) / DAY));
-    if (st.credits !== null && daysLeft > 3 && st.credits < 3 * daysLeft) return { state: "warn", detail: `Only ${st.credits} free odds credits left with ${daysLeft} days to go: Europa League, Conference League, Brazil and other sports may lack odds or results until they reset. The Premier League and other big leagues keep working.` };
+    if (st.credits !== null && daysLeft > 3 && st.credits < 3 * daysLeft) return { state: "ok", detail: `Free plan: ${st.credits} odds credits left with ${daysLeft} days to go (normal; they reset on the 1st): Europa League, Conference League, Brazil and other sports may lack odds or results until they reset. The Premier League and other big leagues keep working.` };
     return { state: "ok", detail: `${st.summary}${st.credits !== null ? ` · ${st.credits} odds credits left this month` : ""}${st.lastRun ? ` · last sync ${new Date(st.lastRun).toLocaleString("en-GB", { timeZone: "Africa/Lagos" })}` : ""}` };
   });
   await step("Sports data feed", async () => {
