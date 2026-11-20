@@ -15,7 +15,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!post || post.status === "deleted") return new Response("Not found", { status: 404 });
   const card = JSON.parse(post.card) as SocialCard;
   const headers = { "Cache-Control": "public, max-age=3600" };
-  if (new URL(request.url).searchParams.get("f") === "jpg") return new Response(new Uint8Array(await socialCardJpeg(card)), { headers: { ...headers, "Content-Type": "image/jpeg" } });
+  if (new URL(request.url).searchParams.get("f") === "jpg") {
+    const jpg = await socialCardJpeg(card);
+    if (jpg) return new Response(new Uint8Array(jpg), { headers: { ...headers, "Content-Type": "image/jpeg" } });
+  }
   const img = await socialCardImage(card);
   return new Response(img.body, { headers: { ...headers, "Content-Type": "image/png" } });
 }

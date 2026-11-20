@@ -1,7 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
-import sharp from "sharp";
 import { initials, teamColours, type SocialCard } from "@/lib/socialcard";
 import { site } from "@/lib/site";
 
@@ -108,8 +107,16 @@ export async function socialCardImage(card: SocialCard): Promise<ImageResponse> 
   );
 }
 
-/** JPEG of the same picture: Instagram's API takes only JPEG. */
-export async function socialCardJpeg(card: SocialCard): Promise<Buffer> {
+/**
+ * JPEG of the same picture: Instagram's API takes only JPEG. sharp is loaded only here, and only when asked: on a server whose CPU
+ * its ready-made builds don't support (an older virtual CPU) it can't load, and then null is returned (the PNG is served instead).
+ */
+export async function socialCardJpeg(card: SocialCard): Promise<Buffer | null> {
   const png = Buffer.from(await (await socialCardImage(card)).arrayBuffer());
-  return sharp(png).jpeg({ quality: 88 }).toBuffer();
+  try {
+    const { default: sharp } = await import("sharp");
+    return await sharp(png).jpeg({ quality: 88 }).toBuffer();
+  } catch {
+    return null;
+  }
 }
