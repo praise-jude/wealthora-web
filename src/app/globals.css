@@ -174,5 +174,7 @@
 @media print {
   body:has([data-receipt]) * { visibility: hidden; }
   [data-receipt], [data-receipt] * { visibility: visible; }
+  /* The dashboard's scrolling panels would clip it (a blank page): every box around the receipt prints flat and unclipped. */
+  body:has([data-receipt]) *:has([data-receipt]) { position: static !important; overflow: visible !important; height: auto !important; max-height: none !important; transform: none !important; }
   [data-receipt] { position: absolute; left: 0; top: 0; }
 }
