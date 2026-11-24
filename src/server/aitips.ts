@@ -312,7 +312,7 @@ export async function tipsRecord(days = 30, now = Date.now()) {
  * Once a day, before the tips are made, the AI checks its own record and adjusts:
  *  - Weak pick types: a kind of pick (market + side, e.g. "ou25:under") with 30+ graded tips in 60 days that wins at least 10 points
  *    less than it claimed, and too far below to be chance (one-sided z ≤ −1.65), is paused for free and Pro tips; so is one with only
- *    8+ tips that is 20+ points below with z ≤ −2.33 (a clear failure doesn't wait for 30). It comes back when
+ *    8+ tips that is 20+ points below with z ≤ −1.65 (a clear failure doesn't wait for 30). It comes back when
  *    its record is no longer clearly below.
  *  - The Pro line: 85% to start. With 20+ graded Pro tips under the current rule, a win rate under 85% raises it 2.5 points (at most 87.5%); 93%+ eases it back;
  *    82% or better lowers it 5 points (never under 70%). In between it stays.
@@ -320,8 +320,8 @@ export async function tipsRecord(days = 30, now = Date.now()) {
  */
 export type TipGuard = { v?: number; proLine: number; blocked: string[]; note: string; at: string | null; pro30: { n: number; won: number } | null; calAuto?: boolean; calTest?: { n: number; cal: number; book: number } | null };
 const GUARD = "tipGuard";
-/** Bumped when the rules change, so the day's check runs again at once under the new rules (3: the 85% Pro rule). */
-const GUARD_V = 3;
+/** Bumped when the rules change, so the day's check runs again at once under the new rules (3: the 85% Pro rule; 4: faster pause of a failing pick type). */
+const GUARD_V = 4;
 const NO_GUARD: TipGuard = { proLine: PRO_MIN_CHANCE, blocked: [], note: "No checks yet.", at: null, pro30: null };
 
 export async function tipGuard(): Promise<TipGuard> {
@@ -353,8 +353,10 @@ export async function updateTipGuard(now = Date.now()): Promise<TipGuard> {
     if (s.n < 8) continue;
     const said = s.said / s.n, rate = s.won / s.n;
     const z = (rate - said) / Math.sqrt((said * (1 - said)) / s.n);
-    // 30+ tips and clearly below; or, sooner, 8+ tips and far below (20 points, z ≤ −2.33: about 1 in 100 by chance).
-    if ((s.n >= 30 && rate <= said - 0.1 && z <= -1.65) || (rate <= said - 0.2 && z <= -2.33)) {
+    // 30+ tips and clearly below; or, sooner, 8+ tips and far below (20 points, z ≤ −1.65: about 1 in 20 by chance).
+    // (2026-11-24, owner asked for faster self-correction: Under 3.5 won 4 of 9 against 70% claimed, z −1.68, and kept being tipped.
+    // A pause is undone by itself once the record recovers, so a false alarm costs little.)
+    if ((s.n >= 30 && rate <= said - 0.1 && z <= -1.65) || (rate <= said - 0.2 && z <= -1.65)) {
       blocked.push(k);
       notes.push(`${k} paused: won ${Math.round(rate * 100)}% of ${s.n} against ${Math.round(said * 100)}% claimed`);
     }
