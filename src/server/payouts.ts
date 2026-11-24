@@ -9,7 +9,6 @@
  * Paystack: PAYSTACK_SECRET_KEY, transfers enabled on the account, and "OTP for transfers" switched off there.
  */
 import { get, isConflict, newId, nowIso, op, transact, withLock } from "./appwrite.ts";
-import { site } from "../lib/site.ts";
 import { BANKS } from "../lib/nigeria.ts";
 import { FixedIpNotSent, fixedIpRequest, viaFixedIp } from "./fixedip.ts";
 const paystackEnabled = () => Boolean(process.env.PAYSTACK_SECRET_KEY);
@@ -63,7 +62,11 @@ async function kora<T>(method: "GET" | "POST", path: string, body?: unknown, key
   } catch {
     json = null; // not JSON
   }
-  if (!json?.status) throw new Error(json?.message ?? `Korapay answered ${status}`);
+  if (!json?.status) {
+    // A validation error names the fields in data: { field: { message } }. Shown so the admin sees what Korapay wants.
+    const fields = json?.data && typeof json.data === "object" ? Object.values(json.data as Record<string, { message?: string }>).map((f) => f?.message).filter(Boolean) : [];
+    throw new Error([json?.message ?? `Korapay answered ${status}`, ...fields].join(" "));
+  }
   return json.data as T;
 }
 
@@ -187,7 +190,7 @@ export async function sendPayout(withdrawalId: string, by: string | null, audit?
           bank_account: { bank: bank.code, account },
           customer: { name: onAccount, email: member?.email ?? "support@wealthorabet.com" },
         },
-        notification_url: `${site.url}/api/webhooks/korapay`,
+        // No notification_url here: Korapay refuses it ("not allowed"); the webhook address is set in Korapay's dashboard.
       };
       try {
         const t = await kora<{ status?: string }>("POST", "/transactions/disburse", body);
