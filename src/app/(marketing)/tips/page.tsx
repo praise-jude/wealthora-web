@@ -32,7 +32,9 @@ export const dynamic = "force-dynamic";
 
 const pct = (perMille: number) => `${Math.round(perMille / 10)}%`;
 const time = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit" });
-const longDay = (day: string) => new Date(`${day}T12:00:00+01:00`).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" });
+/** A result's kick-off, Nigerian time: "Tue 24 Nov · 20:00". */
+const kickoff = (iso: string) => `${new Date(iso).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "short", day: "numeric", month: "short" })} · ${time(iso)}`;
+const longDay =(day: string) => new Date(`${day}T12:00:00+01:00`).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" });
 
 export async function generateMetadata(): Promise<Metadata> {
   const day = tipsDay();
@@ -370,6 +372,7 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
                   <span className="min-w-0">
                     <span className="mr-2 rounded bg-field px-1.5 py-0.5 text-xs font-bold text-muted">{t.kind}</span>
                     <strong>{t.label}</strong> <span className="text-muted">· {t.match}</span>
+                    <span className="mt-0.5 block text-xs text-muted">{kickoff(t.startsAt)}</span>
                   </span>
                   <span className={`inline-flex items-center gap-1 font-bold ${t.result === "won" ? "text-success" : "text-danger"}`}>
                     {t.result === "won" ? <FaCheck aria-hidden /> : <FaXmark aria-hidden />} {t.score}
