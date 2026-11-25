@@ -50,6 +50,7 @@ import { clockNow } from "@/lib/virtual";
 import { liveStreams, matchPath } from "@/server/matchpages";
 import { approvedReviews } from "@/server/proof";
 import { RoyalInventraAd } from "@/components/RoyalInventraAd";
+import { RoyalmanCloudAd } from "@/components/RoyalmanCloudAd";
 import { BillsPromo } from "@/components/BillsPromo";
 import { ApiPromo } from "@/components/ApiPromo";
 import { billServices, billsEnabled } from "@/server/bills";
@@ -273,6 +274,8 @@ export default async function LandingPage() {
       {round?.editable && <PredictPromo round={round} signedIn={Boolean(viewer)} />}
       {!(await gameOff("bills")) && <BillsPromo live={billsEnabled()} pins={billServices().education.length > 0} signedIn={Boolean(viewer)} />}
       {!(await gameOff("apipromo")) && !(await gameOff("api")) && <ApiPromo signedIn={Boolean(viewer)} />}
+      {/* Our sister product: domains, hosting and websites (royalmancloud.com). */}
+      <RoyalmanCloudAd />
       <div className="px-[clamp(16px,4vw,80px)] pt-[clamp(32px,5vw,56px)]">
         <div className="mx-auto flex max-w-[1200px] flex-col gap-3">
           <TelegramJoin />
