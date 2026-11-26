@@ -259,7 +259,7 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
     }
     const test = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("users")} WHERE email LIKE '%@wealthora.test'`);
     const parts: string[] = [];
-    if (!secretsKeySet()) parts.push(`SECRETS_KEY isn't set in Vercel, so two-step login secrets are stored unencrypted${plain.rows.length ? ` (${plain.rows.length} account${plain.rows.length === 1 ? "" : "s"})` : ""}. Add a long random SECRETS_KEY and redeploy; they're encrypted automatically.`);
+    if (!secretsKeySet()) parts.push(`SECRETS_KEY isn't set in the server settings, so two-step login secrets are stored unencrypted${plain.rows.length ? ` (${plain.rows.length} account${plain.rows.length === 1 ? "" : "s"})` : ""}. Add a long random SECRETS_KEY and redeploy; they're encrypted automatically.`);
     if (n(test) && process.env.NODE_ENV === "production" && !process.env.TABLE_PREFIX) parts.push(`${n(test)} demo/test account${n(test) === 1 ? "" : "s"} (@wealthora.test) exist. They can't sign in on the live site, but you can disable them in Admin → Users.`);
     if (parts.length) return { state: "warn", detail: parts.join(" ") };
     return { state: sealed ? "fixed" : "ok", detail: sealed ? `Encrypted ${sealed} two-step secret${sealed === 1 ? "" : "s"}.` : "Two-step secrets are encrypted; no test accounts." };
@@ -267,7 +267,7 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
   await step("Prediction engine", async () => {
     const c = await historyCoverage();
     const total = c.leagues.reduce((s, l) => s + l.matches, 0);
-    if (c.error) return { state: "warn", detail: `Couldn't load results history: ${c.error.slice(0, 160)}. It retries every 10 minutes; check FOOTBALL_DATA_KEY in Vercel if it keeps failing.` };
+    if (c.error) return { state: "warn", detail: `Couldn't load results history: ${c.error.slice(0, 160)}. It retries every 10 minutes; check FOOTBALL_DATA_KEY in the server settings if it keeps failing.` };
     const stale = c.leagues.filter((l) => !l.last || now - Date.parse(l.last) > 21 * DAY);
     if (!total) return { state: "ok", detail: "Loading results history (a few leagues every 10 minutes)." };
     return { state: "ok", detail: `${total.toLocaleString("en-US")} past results across ${c.leagues.filter((l) => l.matches).length} leagues.${stale.length ? ` Not updated in 3 weeks (break or off-season?): ${stale.map((l) => l.name).join(", ")}.` : ""}` };
@@ -282,17 +282,17 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
     if (billsProvider() === "paybeta") {
       const b = await paybetaBalance();
       const stuck = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("bill_payments")} WHERE status = 'pending' AND created_at < $1`, [new Date(now - 3_600_000).toISOString()]);
-      if (!b.ok) return { state: "warn", detail: `Paybeta didn't answer (${b.error.slice(0, 80)}). Members' payments will fail and be refunded: check PAYBETA_API_KEY in Vercel, or switch "Airtime and bills" off.` };
+      if (!b.ok) return { state: "warn", detail: `Paybeta didn't answer (${b.error.slice(0, 80)}). Members' payments will fail and be refunded: check PAYBETA_API_KEY in the server settings, or switch "Airtime and bills" off.` };
       const parts: string[] = [];
       if (low && b.balanceKobo < low) parts.push(`Paybeta wallet is low: ₦${(b.balanceKobo / 100).toLocaleString("en-US")}. Fund it at console.paybeta.ng or payments will fail.`);
       if (n(stuck)) parts.push(`${n(stuck)} payment${n(stuck) === 1 ? " has" : "s have"} waited over an hour for Paybeta. They finish or refund by themselves; check them on console.paybeta.ng if they stay.`);
       return parts.length ? { state: "warn", detail: parts.join(" ") } : { state: "ok", detail: `Paybeta connected${paybetaIsTest() ? " (sandbox)" : ""} · wallet ₦${(b.balanceKobo / 100).toLocaleString("en-US")}.` };
     }
-    if (paybetaEnabled() && paybetaIsTest() && !billsProvider()) return { state: "warn", detail: "Only a Paybeta sandbox key (PB_TEST_) is set, so Airtime & Bills stays off on the live site. Put the live key (pb_live_…) in PAYBETA_API_KEY in Vercel." };
+    if (paybetaEnabled() && paybetaIsTest() && !billsProvider()) return { state: "warn", detail: "Only a Paybeta sandbox key (PB_TEST_) is set, so Airtime & Bills stays off on the live site. Put the live key (pb_live_…) in PAYBETA_API_KEY in the server settings." };
     const h = await vtpassHealth();
     if (!h) return { state: "ok", detail: "Not in use (VTpass keys not set)." };
     const stuck = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("bill_payments")} WHERE status = 'pending' AND created_at < $1`, [new Date(now - 3_600_000).toISOString()]);
-    if (!h.ok) return { state: "warn", detail: `VTpass refused the keys (${h.error.slice(0, 80)}). Members' payments will fail and be refunded: check the keys in Vercel, or switch "Airtime and bills" off.` };
+    if (!h.ok) return { state: "warn", detail: `VTpass refused the keys (${h.error.slice(0, 80)}). Members' payments will fail and be refunded: check the keys in the server settings, or switch "Airtime and bills" off.` };
     const parts: string[] = [];
     if (low && h.balance < low) parts.push(`VTpass wallet is low: ₦${(h.balance / 100).toLocaleString("en-US")}. Fund it at vtpass.com or payments will fail.`);
     if (n(stuck)) parts.push(`${n(stuck)} payment${n(stuck) === 1 ? " has" : "s have"} waited over an hour for VTpass. They finish or refund by themselves; check them on vtpass.com if they stay.`);

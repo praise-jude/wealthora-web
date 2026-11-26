@@ -138,7 +138,7 @@ export default async function AdminSportsbookPage() {
           <>
             <p className="m-0 text-sm leading-relaxed text-body">
               No football feed is connected on this deployment, so fixtures must be added by hand below. For the free feed, put <code className="mx-1 rounded bg-field px-1.5 py-0.5 text-xs">ODDS_API_KEY</code>
-              and <code className="mx-1 rounded bg-field px-1.5 py-0.5 text-xs">FOOTBALL_DATA_KEY</code> in Vercel → Settings → Environment Variables (tick Production) and redeploy. For the
+              and <code className="mx-1 rounded bg-field px-1.5 py-0.5 text-xs">FOOTBALL_DATA_KEY</code> in the server settings → Settings → Environment Variables (tick Production) and redeploy. For the
               paid feed, put your API-Football key in <code className="mx-1 rounded bg-field px-1.5 py-0.5 text-xs">SPORTS_FEED_KEY</code>.
             </p>
             <p className="m-0 rounded-md bg-field px-3 py-2 text-xs text-muted">

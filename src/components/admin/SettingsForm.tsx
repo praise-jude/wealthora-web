@@ -189,7 +189,7 @@ export function SettingsForm({ values }: { values: Settings }) {
           AI Tips Pro: private Telegram channel invite link
           <input name="proTelegramLink" defaultValue={values.proTelegramLink} maxLength={140} className={input} placeholder="https://t.me/+AbCdEf123" autoComplete="off" />
           <span className="text-xs font-normal text-muted">
-            Shown only to Pro members. Make a private channel, add your bot as an admin, put its id in TELEGRAM_PRO_CHAT in Vercel (the bot posts the Pro tips there each
+            Shown only to Pro members. Make a private channel, add your bot as an admin, put its id in TELEGRAM_PRO_CHAT in the server settings (the bot posts the Pro tips there each
             morning) and paste the channel&apos;s invite link here.
           </span>
         </label>

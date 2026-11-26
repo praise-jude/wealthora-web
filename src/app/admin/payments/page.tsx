@@ -13,10 +13,10 @@ import { listCardPayments } from "@/server/queries/cards";
 export const metadata: Metadata = { title: "Payments" };
 
 const SETUP: Record<Gateway, string> = {
-  paystack: "Add PAYSTACK_SECRET_KEY in Vercel. Webhook: /api/webhooks/paystack on your site.",
-  flutterwave: "Add FLW_SECRET_KEY and FLW_SECRET_HASH in Vercel. In Flutterwave → Settings → Webhooks set /api/webhooks/flutterwave on your site and the same secret hash.",
-  korapay: "Add KORAPAY_SECRET_KEY in Vercel. The webhook address is sent with each payment automatically.",
-  monnify: "Add MONNIFY_API_KEY, MONNIFY_SECRET_KEY and MONNIFY_CONTRACT in Vercel. In Monnify → Developer → Webhook URLs set /api/webhooks/monnify on your site.",
+  paystack: "Add PAYSTACK_SECRET_KEY in the server settings. Webhook: /api/webhooks/paystack on your site.",
+  flutterwave: "Add FLW_SECRET_KEY and FLW_SECRET_HASH in the server settings. In Flutterwave → Settings → Webhooks set /api/webhooks/flutterwave on your site and the same secret hash.",
+  korapay: "Add KORAPAY_SECRET_KEY in the server settings. The webhook address is sent with each payment automatically.",
+  monnify: "Add MONNIFY_API_KEY, MONNIFY_SECRET_KEY and MONNIFY_CONTRACT in the server settings. In Monnify → Developer → Webhook URLs set /api/webhooks/monnify on your site.",
 };
 
 export default async function AdminPaymentsPage() {

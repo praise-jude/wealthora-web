@@ -27,7 +27,7 @@ export function AssistantTestCard({ status }: { status: Status }) {
             Connected to <strong>{status.provider === "gemini" ? "Google Gemini" : status.provider === "groq" ? "Groq" : "Claude"}</strong> · model {status.model}
           </>
         ) : (
-          <span className="text-danger">No AI key found on the server. Add GEMINI_API_KEY in Vercel and redeploy.</span>
+          <span className="text-danger">No AI key found on the server. Add GEMINI_API_KEY in the server settings and redeploy.</span>
         )}
       </span>
       <span className="flex flex-wrap gap-4 text-xs">

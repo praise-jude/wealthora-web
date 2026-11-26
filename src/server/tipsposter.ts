@@ -84,7 +84,7 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
         // ...and which tips went out, so Pro tips added later in the day are posted as an update (below).
         await update("settings", key, { value: JSON.stringify({ at: new Date(now).toISOString(), acca: acca?.legs.map((t) => t.id) ?? [], ids: all.map((t) => t.id) }), updated_at: new Date().toISOString() }).catch(() => {});
         done.push("pro tips");
-        if (sent !== proChats[0]) alertAdmins("AI Tips Pro: TELEGRAM_PRO_CHAT is wrong", `Telegram refused ${proChats[0]} (TELEGRAM_PRO_CHAT in Vercel), so today's Pro tips went to the channel connected with /pro instead. Remove or fix TELEGRAM_PRO_CHAT in Vercel.`);
+        if (sent !== proChats[0]) alertAdmins("AI Tips Pro: TELEGRAM_PRO_CHAT is wrong", `Telegram refused ${proChats[0]} (TELEGRAM_PRO_CHAT in the server settings), so today's Pro tips went to the channel connected with /pro instead. Remove or fix TELEGRAM_PRO_CHAT in the server settings.`);
       } else {
         await remove("settings", key).catch(() => {});
         done.push(`Telegram refused the Pro post to ${proChats.join(" and ")} (check TELEGRAM_PRO_CHAT and the bot's admin rights there)`);

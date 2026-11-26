@@ -28,7 +28,7 @@ export function ProChannelCard({ state, botReady, protect }: { state: State; bot
         </p>
       )}
       {!botReady ? (
-        <p className="m-0 text-sm text-muted">Set TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET in Vercel first.</p>
+        <p className="m-0 text-sm text-muted">Set TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET in the server settings first.</p>
       ) : (
         <>
           <ol className="m-0 flex list-decimal flex-col gap-1 pl-5 text-sm text-body">

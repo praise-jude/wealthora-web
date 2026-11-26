@@ -111,14 +111,14 @@ async function probeHealth(): Promise<AdminOverview["health"]> {
     { name: "API", value: "OK", state: "ok" },
     { name: "Database", value: dbState === "down" ? "Unreachable" : `${Math.max(1, Math.round(dbMs))}ms`, state: dbState === "ok" && dbMs > 1500 ? "degraded" : dbState },
     // Card / bank / USSD deposits and instant bank payouts.
-    gatewayEnabled("korapay") ? { name: "Korapay (deposits & payouts)", value: "OK", state: "ok" as HealthState } : { name: "Korapay (deposits & payouts)", value: "Not configured: add KORAPAY_SECRET_KEY in Vercel", state: "degraded" as HealthState },
+    gatewayEnabled("korapay") ? { name: "Korapay (deposits & payouts)", value: "OK", state: "ok" as HealthState } : { name: "Korapay (deposits & payouts)", value: "Not configured: add KORAPAY_SECRET_KEY in the server settings", state: "degraded" as HealthState },
     await cryptoWalletsRow(),
     mailConfigured() ? { name: "Email", value: "OK", state: "ok" } : { name: "Email", value: "Not configured", state: "degraded" },
     // Optional extras: shown so you can see what is switched on, but they never count as a problem.
     { name: "SMS alerts (Termii)", value: process.env.TERMII_API_KEY ? (process.env.TERMII_SENDER_ID ? `OK · sender ${process.env.TERMII_SENDER_ID} (falls back to Termii numbers until approved)` : "OK · from Termii numbers (no sender ID)") : "Off (optional)", state: "ok" },
     { name: "WhatsApp alerts to members (Termii)", value: process.env.TERMII_API_KEY && process.env.TERMII_WHATSAPP_ID ? "OK" : "Off (optional)", state: "ok" },
     { name: "WhatsApp admin alerts (Meta)", value: process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_ID ? (process.env.WHATSAPP_ALERT_TEMPLATE ? "OK · template" : "OK · needs a message from you every 24 h (or an alert template)") : "Off (optional)", state: "ok" },
-    { name: "Secrets key", value: process.env.SECRETS_KEY ? "Set: two-step secrets are encrypted" : "NOT SET: add SECRETS_KEY in Vercel so two-step secrets are encrypted", state: process.env.SECRETS_KEY ? "ok" : "degraded" },
+    { name: "Secrets key", value: process.env.SECRETS_KEY ? "Set: two-step secrets are encrypted" : "NOT SET: add SECRETS_KEY in the server settings so two-step secrets are encrypted", state: process.env.SECRETS_KEY ? "ok" : "degraded" },
     { name: "Sports data feed", value: process.env.SPORTS_FEED_KEY ? "Connected" : "Off (optional)", state: "ok" },
     { name: "USSD betting", value: process.env.USSD_SECRET ? "On" : "Off (optional)", state: "ok" },
     {

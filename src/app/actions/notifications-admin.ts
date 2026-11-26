@@ -51,7 +51,7 @@ export async function sendNotification(_prev: BroadcastState, form: FormData): P
   const byEmail = form.get("byEmail") === "on";
   if (title.length < 3 || title.length > 150) return { error: "Give the message a title (3–150 characters)." };
   if (body.length < 5 || body.length > 900) return { error: "Write the message (5–900 characters)." };
-  if (byEmail && !mailConfigured()) return { error: "Email isn't set up (SMTP settings in Vercel), so untick “Also send by email” or set it up first." };
+  if (byEmail && !mailConfigured()) return { error: "Email isn't set up (SMTP settings in the server settings), so untick “Also send by email” or set it up first." };
   const now = nowIso();
   const ip = await clientIp();
 

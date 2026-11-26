@@ -30,7 +30,7 @@ export const API_PRODUCTS: ApiProduct[] = [
   },
   {
     key: "ai", name: "AI Chat", tagline: "A ready AI assistant for your app: football, betting maths, money and bills questions, in English and Pidgin.",
-    needs: "An AI key in Vercel (ANTHROPIC_API_KEY, GEMINI_API_KEY or GROQ_API_KEY) on a paid plan.",
+    needs: "An AI key in the server settings (ANTHROPIC_API_KEY, GEMINI_API_KEY or GROQ_API_KEY) on a paid plan.",
     plans: [
       plan("ai_starter", "Starter", 10_000, 300, "300 AI answers a day."),
       plan("ai_pro", "Pro", 30_000, 2_000, "2,000 AI answers a day."),
@@ -78,7 +78,7 @@ export const API_PRODUCTS: ApiProduct[] = [
   },
   {
     key: "previews", name: "AI Match Previews", tagline: "Ready match previews for your blog or app: chances, expected goals, likely scores, and a 150 to 600-word article written from our model.",
-    needs: "An AI key in Vercel on a paid plan (for the articles); the football data licence question as for AI Tips.",
+    needs: "An AI key in the server settings on a paid plan (for the articles); the football data licence question as for AI Tips.",
     plans: [
       plan("previews_starter", "Starter", 7_500, 300, "300 previews a day."),
       plan("previews_pro", "Pro", 20_000, 3_000, "3,000 previews a day."),

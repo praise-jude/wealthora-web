@@ -37,7 +37,7 @@ export type Mail = { to: string; subject: string; text: string; html: string };
 
 /** For Admin → System Health: send one email and return exactly what the mail server said (sent, or why not). */
 export async function sendMailDetailed(mail: Mail): Promise<{ ok: boolean; detail: string }> {
-  if (!mailConfigured()) return { ok: false, detail: "Email isn't set up: SMTP_HOST, SMTP_USER and SMTP_PASS are needed in Vercel." };
+  if (!mailConfigured()) return { ok: false, detail: "Email isn't set up: SMTP_HOST, SMTP_USER and SMTP_PASS are needed in the server settings." };
   try {
     const r = await getTransporter().sendMail({ from: process.env.MAIL_FROM || `Wealthora Bet <${process.env.SMTP_USER}>`, ...mail });
     return { ok: true, detail: String(r.response ?? "accepted").slice(0, 200) };
@@ -45,9 +45,9 @@ export async function sendMailDetailed(mail: Mail): Promise<{ ok: boolean; detai
     const msg = e instanceof Error ? e.message : String(e);
     const host = (process.env.SMTP_HOST ?? "").toLowerCase();
     const loginHint = host.includes("resend")
-      ? " → Resend refused the login: SMTP_USER must be exactly resend and SMTP_PASS your Resend API key (starts re_), with no spaces. Fix them in Vercel, then redeploy."
+      ? " → Resend refused the login: SMTP_USER must be exactly resend and SMTP_PASS your Resend API key (starts re_), with no spaces. Fix them in the server settings, then restart the site."
       : host.includes("zoho")
-        ? " → Zoho refused the login: SMTP_USER must be your full Zoho address and SMTP_PASS a Zoho app password. Fix them in Vercel, then redeploy."
+        ? " → Zoho refused the login: SMTP_USER must be your full Zoho address and SMTP_PASS a Zoho app password. Fix them in the server settings, then restart the site."
         : " → Gmail refused the login: SMTP_USER must be the full Gmail address and SMTP_PASS a 16-letter App Password with no spaces (not your normal password). Make a new App Password if unsure, then redeploy.";
     const hint = /535|Username and Password not accepted|BadCredentials|Authentication credentials invalid/i.test(msg)
       ? loginHint

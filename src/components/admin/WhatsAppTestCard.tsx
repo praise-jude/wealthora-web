@@ -17,9 +17,9 @@ export function WhatsAppTestCard({ ready, template, numbers, canSend }: { ready:
         The admin alerts (deposits and withdrawals to approve, payment and health warnings) also go to the numbers in Admin → Settings → Admin WhatsApp numbers.{" "}
         {template
           ? `They use your approved template "${template}", so they always arrive.`
-          : "Meta only delivers them while the number has messaged your WhatsApp business number in the last 24 hours. For alerts that always arrive, create a Utility template whose body is just {{1}} in Meta Business Manager and put its name in WHATSAPP_ALERT_TEMPLATE in Vercel."}
+          : "Meta only delivers them while the number has messaged your WhatsApp business number in the last 24 hours. For alerts that always arrive, create a Utility template whose body is just {{1}} in Meta Business Manager and put its name in WHATSAPP_ALERT_TEMPLATE in the server settings."}
       </p>
-      {!ready && <p className="m-0 text-sm text-muted">Set WHATSAPP_TOKEN and WHATSAPP_PHONE_ID in Vercel first.</p>}
+      {!ready && <p className="m-0 text-sm text-muted">Set WHATSAPP_TOKEN and WHATSAPP_PHONE_ID in the server settings first.</p>}
       {state?.error && (
         <p role="alert" className="m-0 rounded-md bg-danger-tint px-3 py-2 text-sm text-danger">
           {state.error}

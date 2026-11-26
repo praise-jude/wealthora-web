@@ -11,7 +11,7 @@ import { notifyAdmins, sendTelegram, telegramApi } from "./telegram";
  *  3. The bot (webhook, channel_post) checks the code, saves the channel's id, makes an invite link and saves it as the Pro
  *     channel link members see, deletes the /pro message and says it's connected.
  * The code is what stops anyone else adding the bot to their own channel and taking over the Pro posts.
- * TELEGRAM_PRO_CHAT in Vercel, if set, still wins over the connected channel.
+ * TELEGRAM_PRO_CHAT in the server settings, if set, still wins over the connected channel.
  */
 const CODE_KEY = "proConnectCode";
 const hash = (code: string) => createHash("sha256").update(`pro:${code}`).digest("hex");

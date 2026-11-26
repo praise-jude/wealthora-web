@@ -41,7 +41,7 @@ export async function composeSocialAction(_prev: SocialAdminState, form: FormDat
     if (t < Date.now() - 60_000) return { error: "That time has passed. Leave it empty to post now." };
     postAt = new Date(t).toISOString();
   }
-  if (!PLATFORMS.some(configured)) return { error: "No platform is connected yet: add the keys in Vercel first (see Setup on this page)." };
+  if (!PLATFORMS.some(configured)) return { error: "No platform is connected yet: add the keys in the server settings first (see Setup on this page)." };
   const id = await addPost({
     kind: "custom", title, caption: caption || `${title}\n\n${body}\n\n${site.url}\n#WealthoraBet`, card: { kind: "custom", title, body }, status: "queued", postAt, by: admin.id,
   });

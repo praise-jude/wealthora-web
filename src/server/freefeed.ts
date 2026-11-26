@@ -234,7 +234,7 @@ export async function fdMatches(from: string, to: string): Promise<FdMatch[]> {
   });
   if (!res.ok) {
     const k = key("FOOTBALL_DATA_KEY");
-    // Show just enough of the key to compare it with the one in Vercel (never the whole key).
+    // Show just enough of the key to compare it with the one in the server settings (never the whole key).
     throw new Error(`football-data.org: ${res.status} ${(await res.text()).slice(0, 100)} (key in use: ${k.length} characters, starts "${k.slice(0, 4)}", ends "${k.slice(-2)}")`);
   }
   return ((await res.json()) as { matches?: FdMatch[] }).matches ?? [];

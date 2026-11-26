@@ -139,7 +139,7 @@ export const assistantStatus = () => {
 /** Send one short test question to the connected AI. */
 export async function testAssistant(): Promise<{ ok: true; provider: string; ms: number; reply: string } | { ok: false; error: string }> {
   const p = provider();
-  if (!p) return { ok: false, error: "No AI key is set. Add GEMINI_API_KEY (or GROQ_API_KEY / ANTHROPIC_API_KEY) in Vercel, then redeploy." };
+  if (!p) return { ok: false, error: "No AI key is set. Add GEMINI_API_KEY (or GROQ_API_KEY / ANTHROPIC_API_KEY) in the server settings, then restart the site." };
   const t0 = Date.now();
   const errors: string[] = [];
   for (const each of providers()) {

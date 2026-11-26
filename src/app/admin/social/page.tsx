@@ -75,7 +75,7 @@ export default async function AdminSocialPage() {
 
       <Card className="flex flex-col gap-2 p-5 text-sm text-body">
         <CardTitle>Setup</CardTitle>
-        <p className="m-0">Keys go in Vercel → wealthora-web → Settings → Environment Variables (Production, Sensitive), then redeploy:</p>
+        <p className="m-0">Keys go in the server settings → wealthora-web → Settings → Environment Variables (Production, Sensitive), then redeploy:</p>
         <ul className="m-0 flex flex-col gap-1 pl-5">
           <li><strong>Telegram</strong>: already set (TELEGRAM_BOT_TOKEN, TELEGRAM_TIPS_CHAT). Posts go to your free tips channel.</li>
           <li><strong>Facebook Page</strong>: FB_PAGE_ID and FB_PAGE_TOKEN (a long-lived Page access token with pages_manage_posts and pages_read_engagement).</li>

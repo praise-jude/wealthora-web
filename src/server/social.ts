@@ -84,7 +84,7 @@ async function graph(path: string, body?: Record<string, string>): Promise<Recor
 export async function connectionStatus(): Promise<Record<Platform | "whatsapp", { ok: boolean; detail: string }>> {
   const check = async (p: Platform): Promise<{ ok: boolean; detail: string }> => {
     if (!configured(p))
-      return { ok: false, detail: p === "telegram" ? "Set TELEGRAM_BOT_TOKEN and TELEGRAM_TIPS_CHAT in Vercel." : p === "facebook" ? "Set FB_PAGE_ID and FB_PAGE_TOKEN in Vercel." : "Set IG_USER_ID (and FB_PAGE_TOKEN) in Vercel." };
+      return { ok: false, detail: p === "telegram" ? "Set TELEGRAM_BOT_TOKEN and TELEGRAM_TIPS_CHAT in the server settings." : p === "facebook" ? "Set FB_PAGE_ID and FB_PAGE_TOKEN in the server settings." : "Set IG_USER_ID (and FB_PAGE_TOKEN) in the server settings." };
     try {
       if (p === "telegram") return { ok: true, detail: `Channel ${env("TELEGRAM_TIPS_CHAT")}` };
       if (p === "facebook") return { ok: true, detail: `Page: ${String((await graph(`${env("FB_PAGE_ID")}?fields=name`)).name ?? "connected")}` };

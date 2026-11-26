@@ -30,7 +30,7 @@ export const metadata: Metadata = {
   },
   twitter: { card: "summary_large_image", title: site.name, description: site.description, site: `@${site.xHandle}`, creator: `@${site.xHandle}` },
   formatDetection: { telephone: false },
-  // Search Console / Bing Webmaster ownership codes (the "HTML tag" method): set GOOGLE_SITE_VERIFICATION and BING_SITE_VERIFICATION in Vercel.
+  // Search Console / Bing Webmaster ownership codes (the "HTML tag" method): set GOOGLE_SITE_VERIFICATION and BING_SITE_VERIFICATION in the server settings.
   verification: {
     ...(process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION.trim() } : {}),
     ...(process.env.BING_SITE_VERIFICATION ? { other: { "msvalidate.01": process.env.BING_SITE_VERIFICATION.trim() } } : {}),

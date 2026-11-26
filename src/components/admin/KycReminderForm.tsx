@@ -48,7 +48,7 @@ export function KycReminderForm({ value, waiting, emailReady }: { value: KycRemi
         <input type="checkbox" name="email" defaultChecked={value.email && emailReady} disabled={!emailReady} className="mt-1 size-4 accent-orange" />
         <span>
           Also send by email
-          <span className="block text-xs text-muted">{emailReady ? "With a “Finish my KYC” button to their Profile. Members also get it in Notifications and as a push alert." : "Email isn't set up yet (SMTP settings in Vercel)."}</span>
+          <span className="block text-xs text-muted">{emailReady ? "With a “Finish my KYC” button to their Profile. Members also get it in Notifications and as a push alert." : "Email isn't set up yet (SMTP settings in the server settings)."}</span>
         </span>
       </label>
       <button type="submit" disabled={pending} className="h-10 w-fit rounded-lg bg-orange px-6 text-sm font-bold text-white hover:bg-blue disabled:opacity-60">
