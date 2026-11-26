@@ -1,10 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { count, get, newId, nowIso, op, Q, transact } from "@/server/appwrite";
+import { count, get, newId, nowIso, op, Q, transact, withLock } from "@/server/appwrite";
 import { auditOp } from "@/server/audit";
 import { MAX_AGENT_BPS, MAX_SALES_BPS, payAgent, PERIOD_RE } from "@/server/agents";
 import { clientIp, findUserByEmail, requireAdmin, requireUser } from "@/server/auth";
+import { AGENT_CHECK_FEES, CAC_TYPES, type CacType, checkAgentBusiness, checkAgentPhone } from "@/server/idcheck";
+import { realBalance } from "@/server/betting";
+import { notifyAdmins } from "@/server/telegram";
 
 export type AgentState = { error?: string; success?: string } | undefined;
 
@@ -63,6 +66,7 @@ export async function payAgentAction(agentId: string, period: string): Promise<A
 }
 
 const APPLICATION_SUBJECT = "Agent application";
+const naira = (k: number) => `₦${(k / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 
 /** A member asks to become an agent. It lands in Admin → Support as a request; an admin decides in Admin → Agents. */
 export async function applyToBeAgent(_prev: AgentState, form: FormData): Promise<AgentState> {
@@ -73,14 +77,42 @@ export async function applyToBeAgent(_prev: AgentState, form: FormData): Promise
   if (me?.agent) return { error: "You are already an agent." };
   const open = await count("support_tickets", [Q.equal("user_id", user.id), Q.equal("subject", APPLICATION_SUBJECT), Q.notEqual("status", "closed")]);
   if (open > 0) return { error: "We already have your application. We'll reply under Support." };
+  // Optional registered business (CAC). The phone on the account is always checked; both need the applicant's consent (NDPA).
+  const regType = String(form.get("regType") ?? "");
+  const regNumber = String(form.get("regNumber") ?? "").trim();
+  if (regNumber && !(regType in CAC_TYPES)) return { error: "Choose the registration type (RC, BN or IT) for your business number." };
+  if (regNumber && !/^(RC|BN|IT)?\s*\d{1,10}$/i.test(regNumber)) return { error: "Enter the CAC number as digits, for example 1234567." };
+  if (form.get("consent") !== "on") return { error: "Please agree to the phone and business checks so we can review your application." };
+  // The checks are paid by the applicant (owner's choice, 26 Nov 2026), at what Korapay charges us: ₦100 phone, ₦400 CAC.
+  const maxFee = AGENT_CHECK_FEES.phone + (regNumber ? AGENT_CHECK_FEES.cac : 0);
+  const balance = await realBalance(user.id);
+  if (balance < maxFee) return { error: `The verification checks cost ${naira(maxFee)}, paid from your wallet, which has ${naira(balance)}. Add money and apply again.` };
+  // Korapay Identity checks (agents are our own business customers). They never block the application: the results go to the
+  // admins only (audit log + admin alert), not into the member's ticket.
+  const phoneCheck = await checkAgentPhone(user.phone, user.name);
+  const bizCheck = regNumber ? await checkAgentBusiness(regType as CacType, regNumber) : null;
+  const checks = [phoneCheck.note, ...(bizCheck ? [bizCheck.note] : [])];
+  // Only checks Korapay answered are charged (a skipped or unanswered one costs us nothing, so it costs the member nothing).
+  const fee = (phoneCheck.billed ? AGENT_CHECK_FEES.phone : 0) + (bizCheck?.billed ? AGENT_CHECK_FEES.cac : 0);
   const id = newId();
   const now = nowIso();
+  const charged = fee > 0
+    ? await withLock(`funding:${user.id}`, async () => {
+        // The balance can't go below zero: if it dropped while the checks ran, the house covers the fee.
+        if ((await realBalance(user.id)) < fee) return 0;
+        await transact([
+          op.create("ledger_entries", `ag${id}`, { user_id: user.id, wallet: "funding", amount: -fee, kind: "id_check_fee", status: "completed", ref: `AGCHK-${id}`, description: `Agent application checks: ${[phoneCheck.billed && "phone", bizCheck?.billed && "CAC business"].filter(Boolean).join(" + ")}`, provider: "korapay", created_at: now }),
+        ]);
+        return fee;
+      })
+    : 0;
   await transact([
     op.create("support_tickets", id, { user_id: user.id, subject: APPLICATION_SUBJECT, status: "open", category: "My account", last_from: "member", updated_at: now, created_at: now }),
-    op.create("ticket_messages", newId(), { ticket_id: id, author_id: user.id, author_role: "member", body: `I would like to become an agent.\n\n${about}`, created_at: now }),
-    auditOp({ actor: user, action: "applied to become an agent", target: id, ip: await clientIp() }),
+    op.create("ticket_messages", newId(), { ticket_id: id, author_id: user.id, author_role: "member", body: `I would like to become an agent.\n\n${about}${regNumber ? `\n\nRegistered business: ${regType} ${regNumber}` : ""}`, created_at: now }),
+    auditOp({ actor: user, action: "applied to become an agent", target: id, reason: `${charged ? `fee ${naira(charged)} · ` : ""}${checks.join(" | ")}`.slice(0, 500), ip: await clientIp() }),
   ]);
+  await notifyAdmins("New agent application", `${user.name} (${user.email})\n${checks.join("\n")}`).catch(() => {});
   revalidatePath("/admin/support");
   revalidatePath("/dashboard/agent");
-  return { success: "Application sent. We'll reply under Support, usually within a few days." };
+  return { success: `Application sent${charged ? ` (verification checks: ${naira(charged)} from your wallet)` : ""}. We'll reply under Support, usually within a few days.` };
 }

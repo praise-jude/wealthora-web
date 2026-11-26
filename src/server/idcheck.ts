@@ -151,3 +151,81 @@ async function smileCheck(idType: string, idNumber: string, accountName: string,
     return { result: "unavailable", detail: `Smile ID unavailable (${err instanceof Error ? err.name : "error"}).` };
   }
 }
+
+// ---------- Agent application checks (Korapay Identity, owner's choice 26 Nov 2026) ----------
+// Agents are business customers of ours, so checking them is within the Korapay Identity Agreement (own customers' KYC/KYB).
+// Each lookup is paid from the Korapay balance: phone ₦100, CAC ₦400 (Schedule 1). Never throws; the result is a note for the admin.
+
+/** CAC registration types Korapay accepts: RC (company), BN (business name), IT (incorporated trustees). */
+export const CAC_TYPES = { RC: "Company (RC)", BN: "Business name (BN)", IT: "Incorporated trustees (IT)" } as const;
+export type CacType = keyof typeof CAC_TYPES;
+
+async function koraIdentity(path: string, body: Record<string, unknown>): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; status: number; message: string }> {
+  try {
+    const res = await fetch(`https://api.korapay.com/merchant/api/v1/identities/ng/${path}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${koraKey()}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, verification_consent: true }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const b = (await res.json().catch(() => null)) as { status?: boolean; message?: string; data?: unknown } | null;
+    if (res.ok && b?.status && b.data && typeof b.data === "object") return { ok: true, data: b.data as Record<string, unknown> };
+    // Validation errors name the fields in data: { field: { message } }.
+    const fields = b?.data && typeof b.data === "object" ? Object.values(b.data as Record<string, { message?: string }>).map((f) => f?.message).filter(Boolean) : [];
+    return { ok: false, status: res.status, message: [b?.message ?? `answered ${res.status}`, ...fields].join(" ").slice(0, 200) };
+  } catch (err) {
+    return { ok: false, status: 0, message: `no answer (${err instanceof Error ? err.name : "error"})` };
+  }
+}
+
+const text = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v).trim() : "");
+const pick = (d: Record<string, unknown>, keys: string[]) => keys.map((k) => text(d[k])).find(Boolean) ?? "";
+
+/** A check's note for the admin, and whether Korapay answered it (an answered lookup is billed to us, so it's charged on). */
+export type AgentCheck = { note: string; billed: boolean };
+/** What each check costs us (Korapay Identity Agreement, Schedule 1), in kobo. Charged to the applicant only when billed. */
+export const AGENT_CHECK_FEES = { phone: 10_000, cac: 40_000 } as const;
+
+/** Is the member's phone registered in their own name? `phone` as stored (+234…). */
+export async function checkAgentPhone(phone: string | null, accountName: string): Promise<AgentCheck> {
+  if (!korapayIdEnabled()) return { note: "Phone check: not available (Korapay Identity is off).", billed: false };
+  const digits = (phone ?? "").replace(/\D/g, "");
+  const local = digits.startsWith("234") && digits.length === 13 ? `0${digits.slice(3)}` : digits.length === 11 && digits.startsWith("0") ? digits : null;
+  if (!local) return { note: "Phone check: skipped (no Nigerian phone number on the account).", billed: false };
+  const r = await koraIdentity("phone", { id: local });
+  if (!r.ok) {
+    return r.status === 404 || /not\s*found|no record/i.test(r.message)
+      ? { note: `Phone check: no record found for ${local}.`, billed: true }
+      : { note: `Phone check: Korapay couldn't answer (${r.message}).`, billed: false };
+  }
+  const d = r.data;
+  const record: Entity = {
+    first_name: pick(d, ["first_name", "firstname"]), middle_name: pick(d, ["middle_name", "middlename"]), last_name: pick(d, ["last_name", "lastname", "surname"]),
+  };
+  const onRecord = [record.first_name, record.middle_name, record.last_name].filter(Boolean).join(" ") || "no name returned";
+  return {
+    billed: true,
+    note: namesMatch(accountName, record)
+      ? `Phone check ✅ ${local} is registered to ${onRecord}, matching the account name.`
+      : `Phone check ⚠ ${local} is registered to "${onRecord}", not the account name "${accountName}". Ask before approving.`,
+  };
+}
+
+/** The business registration (CAC) the applicant gave: does it exist, and what does CAC say about it? */
+export async function checkAgentBusiness(type: CacType, number: string): Promise<AgentCheck> {
+  if (!korapayIdEnabled()) return { note: "Business check: not available (Korapay Identity is off).", billed: false };
+  const id = number.replace(/^(RC|BN|IT)\s*/i, "").replace(/\s/g, "");
+  if (!/^\d{1,10}$/.test(id)) return { note: `Business check: skipped ("${number}" isn't a CAC number).`, billed: false };
+  const r = await koraIdentity("cac", { id, registration_type: type });
+  if (!r.ok) {
+    return r.status === 404 || /not\s*found|no record/i.test(r.message)
+      ? { note: `Business check ⚠ no CAC record found for ${type} ${id}.`, billed: true }
+      : { note: `Business check: Korapay couldn't answer (${r.message}).`, billed: false };
+  }
+  const d = r.data;
+  const name = pick(d, ["company_name", "business_name", "name", "approved_name"]);
+  const status = pick(d, ["status", "company_status"]);
+  const date = pick(d, ["registration_date", "date_of_registration", "date_registered"]);
+  const address = pick(d, ["address", "registered_address", "branch_address"]);
+  return { billed: true, note: `Business check ✅ CAC ${type} ${id}: ${name || "name not returned"}${status ? ` · status ${status}` : ""}${date ? ` · registered ${date}` : ""}${address ? ` · ${address}` : ""}.`.slice(0, 400) };
+}
