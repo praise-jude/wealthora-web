@@ -9,6 +9,7 @@ import { requireUser } from "@/server/auth";
 import { realBalance } from "@/server/betting";
 import { billServices, billsEnabled, myBills, sweepBills } from "@/server/bills";
 import { gameOff } from "@/server/gamecontrols";
+import { idPrices } from "@/server/idservice";
 
 export const metadata: Metadata = { title: "Airtime & Bills" };
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ export default async function BillsPage() {
   const user = await requireUser();
   if (await gameOff("bills")) redirect("/dashboard/wallet");
   await sweepBills().catch(() => 0);
-  const [balance, bills] = await Promise.all([realBalance(user.id), myBills(user.id)]);
+  const [balance, bills, idOn] = await Promise.all([realBalance(user.id), myBills(user.id), idPrices().then((p) => Object.keys(p).length > 0)]);
 
   return (
     <>
@@ -28,6 +29,14 @@ export default async function BillsPage() {
           Top up airtime and data, renew DStv, GOtv or StarTimes, and buy electricity straight from your Wealthora wallet. If a payment fails, the money comes straight back.
         </p>
       </div>
+      {idOn && (
+        <Link prefetch={false} href="/dashboard/verify-id" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-orange/40 bg-orange-tint px-4 py-3 text-sm text-ink no-underline hover:border-orange">
+          <span>
+            <strong>New: ID Verification.</strong> Verify a NIN, BVN, phone number or CAC business and print the report.
+          </span>
+          <span className="font-bold text-orange">Verify an ID →</span>
+        </Link>
+      )}
       {!billsEnabled() ? (
         <Card className="p-5 text-sm text-muted">Airtime and bills are coming soon. Check back shortly.</Card>
       ) : (

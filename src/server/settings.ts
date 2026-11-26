@@ -85,6 +85,11 @@ export function defaultSettings(): Settings {
     autoJackpotGuarantee: 0,
     tipMarketCutPct: 30,
     resellerDiscountPct: 2,
+    // ID Verification (idservice.ts): off (0) until the owner sets prices, after Prembly's written OK to serve the public.
+    idPriceNin: 0,
+    idPriceBvn: 0,
+    idPricePhone: 0,
+    idPriceCac: 0,
     signupsOpen: true,
     realBetting: false,
     marketGH: false,

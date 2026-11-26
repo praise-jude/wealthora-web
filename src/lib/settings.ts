@@ -73,6 +73,10 @@ export type NumberKey =
   | "autoJackpotGuarantee"
   | "tipMarketCutPct"
   | "resellerDiscountPct"
+  | "idPriceNin"
+  | "idPriceBvn"
+  | "idPricePhone"
+  | "idPriceCac"
   | "transferDaily";
 
 export type Settings = Record<NumberKey, number> & {
@@ -203,6 +207,10 @@ export const SETTING_DEFS: SettingDef[] = [
   { key: "billsLowBalance", group: "Business", label: "Bills provider wallet: warn below", help: "Auto-repair warns (\"needs you\") when your Paybeta / VTpass wallet falls below this. Members' airtime and bills are paid from that wallet, so keep it above what they buy in a day. 0 = never warn.", unit: "₦", min: 0, max: 100_000_000 },
   { key: "tipMarketCutPct", group: "Business", label: "Tip marketplace: our share", help: "The share of each tipster slip sale the site keeps; the rest goes to the tipster's wallet at once.", unit: "%", min: 0, max: 90 },
   { key: "resellerDiscountPct", group: "Business", label: "Reseller discount on airtime and data", help: "Approved resellers (Dashboard → Reseller) pay this much less than face value for airtime and data. Keep it below your provider commission (Paybeta pays about 2–4%), or you lose money on every sale. 0 switches the discount off.", unit: "%", min: 0, max: 10 },
+  { key: "idPriceNin", group: "Business", label: "ID Verification: price of a NIN check", help: "What a customer pays from their wallet to verify a NIN and get a printable report (Bills → ID Verification, checked through Prembly). Keep it above Prembly's price. 0 = not sold. Switch on only after Prembly has confirmed in writing that you may offer checks to the public.", unit: "₦", min: 0, max: 100_000 },
+  { key: "idPriceBvn", group: "Business", label: "ID Verification: price of a BVN check", help: "The same for a BVN. 0 = not sold.", unit: "₦", min: 0, max: 100_000 },
+  { key: "idPricePhone", group: "Business", label: "ID Verification: price of a phone number check", help: "Who a phone number is registered to. 0 = not sold.", unit: "₦", min: 0, max: 100_000 },
+  { key: "idPriceCac", group: "Business", label: "ID Verification: price of a CAC business check", help: "A registered business (RC, BN or IT number): name, status, address. 0 = not sold.", unit: "₦", min: 0, max: 100_000 },
   { key: "apiSmsPrice", group: "Business", label: "Messaging API: price per SMS page", help: "What an approved business pays from its wallet for each 160-character SMS page sent through the Messaging API. Keep it above your Termii cost per SMS.", unit: "₦", min: 1, max: 100 },
   { key: "agentMaxTransfer", group: "Agents", label: "Most an agent can send or pay out at once", help: "The limit on one transfer from an agent to a customer, and on one cash collection by a customer.", unit: "₦", min: 100, max: 100_000_000 },
   { key: "agentDailyTransfer", group: "Agents", label: "Most an agent can send to customers in 24 hours", help: "Caps how much one agent can move to customers' wallets in a day.", unit: "₦", min: 100, max: 1_000_000_000 },

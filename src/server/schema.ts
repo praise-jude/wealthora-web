@@ -369,6 +369,12 @@ export const tables: Record<string, TableDef> = {
       s("token", 200), s("customer", 100), s("note", 200), d("created_at", true), d("updated_at", true), i("charged")],
     indexes: [k("user_id"), u("request_id"), k("status"), k("created_at")],
   },
+  // Paid ID Verification (idservice.ts, through Prembly). kind: nin, bvn, phone, cac. status: pending, verified, not_found, failed
+  // (failed = refunded). number = the number checked, masked except the last 4. result = JSON [[label, value], ...] + photo.
+  id_checks: {
+    columns: [s("user_id", 40, true), s("kind", 10, true), s("number", 30, true), s("status", 12, true), i("price", true), t("result"), s("reference", 80), d("created_at", true)],
+    indexes: [k("user_id"), k("created_at")],
+  },
   // Event tickets (eventtickets.ts). types = JSON [{ key, name, price (kobo), qty, sold }]. status: on_sale, closed, cancelled.
   events: { columns: [s("title", 120, true), s("venue", 120, true), s("city", 60, true), d("starts_at", true), t("description"), s("image", 320), s("status", 12, true), t("types"), d("created_at", true)], indexes: [k("status"), k("starts_at")] },
   // One row per ticket. code = 8 characters shown at the door. status: valid, used, refunded.
