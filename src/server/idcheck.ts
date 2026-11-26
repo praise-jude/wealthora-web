@@ -17,7 +17,10 @@ const dojahEnabled = () => Boolean(process.env.DOJAH_APP_ID && process.env.DOJAH
 const smileEnabled = () => Boolean(process.env.SMILE_PARTNER_ID && process.env.SMILE_API_KEY);
 const koraKey = () => (process.env.KORAPAY_SECRET_KEY ?? "").trim();
 const korapayIdEnabled = () => Boolean(koraKey()) && process.env.KORAPAY_IDENTITY !== "off";
-export const idCheckEnabled = () => korapayIdEnabled() || dojahEnabled() || smileEnabled();
+/** Prembly (prembly.com): PREMBLY_API_KEY (live_sk_… or test_sk_…), one header, same host for live and sandbox. Backup after Korapay. */
+const premblyKey = () => (process.env.PREMBLY_API_KEY ?? "").trim();
+const premblyEnabled = () => Boolean(premblyKey());
+export const idCheckEnabled = () => korapayIdEnabled() || premblyEnabled() || dojahEnabled() || smileEnabled();
 /** Checked automatically: Nigeria NIN / BVN (Korapay, Dojah, then Smile ID), Ghana Card and Kenyan National ID (Smile ID). */
 export const AUTO_ID_TYPES = ["NIN", "BVN", "Ghana Card", "National ID"];
 /** Smile ID country and id_type for each ID we check. */
@@ -61,9 +64,11 @@ export async function checkIdentity(idType: string, idNumber: string, accountNam
   // Korapay and Dojah are used for Nigerian IDs only; Ghana and Kenya go to Smile ID.
   const kora = korapayIdEnabled() && ng ? await korapayCheck(idType, idNumber, accountName, dob) : null;
   if (kora && kora.result !== "unavailable") return kora;
+  const prem = premblyEnabled() && ng ? await premblyCheck(idType, idNumber, accountName, dob) : null;
+  if (prem && prem.result !== "unavailable") return prem;
   const dojah = dojahEnabled() && ng ? await dojahCheck(idType, idNumber, accountName, dob) : null;
   if (dojah && dojah.result !== "unavailable") return dojah;
-  const first = dojah ?? kora;
+  const first = dojah ?? prem ?? kora;
   if (first && first.result !== "unavailable") return first;
   if (!smileEnabled()) return first ?? { result: "unavailable", detail: "No automatic check is set up." };
   const second = await smileCheck(idType, idNumber, accountName, dob);
@@ -96,6 +101,37 @@ async function korapayCheck(idType: string, idNumber: string, accountName: strin
     return { result: "unavailable", detail: `Korapay Identity: ${(msg || `answered ${res.status}`).slice(0, 120)}.` };
   } catch (err) {
     return { result: "unavailable", detail: `Korapay Identity unavailable (${err instanceof Error ? err.name : "error"}).` };
+  }
+}
+
+/**
+ * Prembly basic NIN / BVN lookup (POST /api/v1/verification/api/nin_basic/ or bvn_basic/, body { number }). Prembly answers HTTP 200
+ * even when nothing is found: response_code "00" = found, "01" = not found / invalid; anything else (02 source down, 03/04 wallet,
+ * 403 account not verified yet) is "unavailable" so the next source or a KYC admin takes over. Field names vary by endpoint
+ * (firstName / first_name / firstname …), so all the usual spellings are read.
+ */
+async function premblyCheck(idType: string, idNumber: string, accountName: string, dob: string): Promise<IdCheck> {
+  try {
+    const res = await fetch(`https://api.prembly.com/api/v1/verification/api/${idType === "NIN" ? "nin_basic" : "bvn_basic"}/`, {
+      method: "POST",
+      headers: { "X-API-Key": premblyKey(), "Content-Type": "application/json" },
+      body: JSON.stringify({ number: idNumber }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const b = (await res.json().catch(() => null)) as { response_code?: string; message?: string; detail?: string; data?: Record<string, unknown> | null } | null;
+    const code = String(b?.response_code ?? "");
+    if (code === "01") return { result: "not_found", detail: `No ${idType} record was found for that number (Prembly).` };
+    if (code !== "00" || !b?.data || typeof b.data !== "object") return { result: "unavailable", detail: `Prembly: ${String(b?.message ?? b?.detail ?? `answered ${res.status}`).slice(0, 120)}.` };
+    const d = b.data;
+    const t = (...keys: string[]) => keys.map((k) => d[k]).find((v) => typeof v === "string" && v.trim()) as string | undefined;
+    return compare(idType, "Prembly", accountName, dob, {
+      first_name: t("firstName", "first_name", "firstname"),
+      middle_name: t("middleName", "middle_name", "middlename"),
+      last_name: t("lastName", "last_name", "lastname", "surname"),
+      date_of_birth: t("dateOfBirth", "date_of_birth", "birthdate", "dob"),
+    });
+  } catch (err) {
+    return { result: "unavailable", detail: `Prembly unavailable (${err instanceof Error ? err.name : "error"}).` };
   }
 }
 
