@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PrintButton } from "@/components/agent/PrintButton";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { requireUser } from "@/server/auth";
 import { billReceipt } from "@/server/bills";
@@ -37,7 +36,14 @@ export default async function BillReceiptPage({ params }: { params: Promise<{ id
         <Link prefetch={false} href="/dashboard/bills" className="text-sm font-semibold">
           ← Airtime & Bills
         </Link>
-        <PrintButton label="Print receipt" />
+        <span className="flex flex-wrap gap-2">
+          <a href={`/dashboard/bills/receipt/${id}/pdf`} target="_blank" rel="noopener" className="inline-flex h-10 items-center rounded-lg bg-orange px-4 text-sm font-bold text-white no-underline hover:bg-blue">
+            Print / Save as PDF
+          </a>
+          <a href={`/dashboard/bills/receipt/${id}/pdf?download=1`} className="inline-flex h-10 items-center rounded-lg border border-line px-4 text-sm font-bold text-ink no-underline hover:border-orange">
+            Download PDF
+          </a>
+        </span>
       </div>
       <article data-receipt className="mx-auto flex w-full max-w-95 flex-col gap-3 rounded-lg border border-line bg-white p-5 font-mono text-[13px] text-black print:max-w-[72mm] print:border-0 print:p-0">
         <header className="flex flex-col items-center gap-0.5 border-b border-dashed border-gray-400 pb-3 text-center">

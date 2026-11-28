@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PrintButton } from "@/components/agent/PrintButton";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { requireUser } from "@/server/auth";
 import { idCheckFor } from "@/server/idservice";
@@ -22,7 +21,14 @@ export default async function IdReportPage({ params }: { params: Promise<{ id: s
         <Link prefetch={false} href="/dashboard/verify-id" className="text-sm font-semibold">
           ← ID Verification
         </Link>
-        <PrintButton label="Print report" />
+        <span className="flex flex-wrap gap-2">
+          <a href={`/dashboard/verify-id/${id}/pdf`} target="_blank" rel="noopener" className="inline-flex h-10 items-center rounded-lg bg-orange px-4 text-sm font-bold text-white no-underline hover:bg-blue">
+            Print / Save as PDF
+          </a>
+          <a href={`/dashboard/verify-id/${id}/pdf?download=1`} className="inline-flex h-10 items-center rounded-lg border border-line px-4 text-sm font-bold text-ink no-underline hover:border-orange">
+            Download PDF
+          </a>
+        </span>
       </div>
       <article data-receipt className="mx-auto flex w-full max-w-[720px] flex-col gap-4 rounded-lg border border-line bg-white p-6 text-[13px] text-black print:max-w-none print:border-0 print:p-0">
         <header className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-black pb-3">
