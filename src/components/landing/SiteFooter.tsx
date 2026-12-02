@@ -3,6 +3,7 @@ import { FaAndroid, FaArrowRight, FaCloud, FaEnvelope, FaPhone, FaTelegram, FaWh
 import { DataSaverToggle } from "@/components/DataSaver";
 import { callUrl, formatPhone, site, whatsappUrl } from "@/lib/site";
 import { isLite } from "@/server/lite";
+import { EmailLink, EmailText } from "@/components/ui/EmailLink";
 
 /** Our sister product (Royalman Digital Concepts): domains, hosting and cloud. Tagged so its visits from this site can be counted. */
 const ROYALMAN_CLOUD = "https://www.royalmancloud.com/?utm_source=wealthorabet&utm_medium=footer";
@@ -28,10 +29,10 @@ export async function SiteFooter() {
       <div className="mx-auto flex max-w-[1200px] flex-col gap-5">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2" aria-label="Contact support">
           <span className="font-semibold text-gray-200">Need help?</span>
-          <a href={`mailto:${site.supportEmail}`} className="inline-flex min-h-8 items-center gap-2">
+          <EmailLink email={site.supportEmail} className="inline-flex min-h-8 items-center gap-2">
             <FaEnvelope className="text-orange" aria-hidden />
-            {site.supportEmail}
-          </a>
+            <EmailText email={site.supportEmail} />
+          </EmailLink>
           <a href={whatsappUrl("Hello Wealthora Bet, I need help with")} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center gap-2">
             <FaWhatsapp className="text-orange" aria-hidden />
             WhatsApp {formatPhone(site.supportWhatsapp)}

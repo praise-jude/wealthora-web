@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { legalDocs } from "@/lib/data/legal";
 import { formatPhone, site, whatsappUrl } from "@/lib/site";
+import { EmailLink, EmailText } from "@/components/ui/EmailLink";
 
 export const dynamicParams = false;
 
@@ -39,9 +40,9 @@ export default async function LegalPage({ params }: PageProps<"/legal/[slug]">) 
         ))}
         <div className="mt-4 rounded-lg border border-line bg-page p-5 text-sm leading-relaxed text-body">
           Questions about this document? Contact{" "}
-          <a href={`mailto:${site.supportEmail}`} className="font-semibold">
-            {site.supportEmail}
-          </a>
+          <EmailLink email={site.supportEmail} className="font-semibold">
+            <EmailText email={site.supportEmail} />
+          </EmailLink>
           {" "}or WhatsApp{" "}
           <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" className="font-semibold">
             {formatPhone(site.supportWhatsapp)}

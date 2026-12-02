@@ -1,6 +1,7 @@
 import { FaEnvelope, FaFutbol, FaShieldHalved, FaWallet, FaWhatsapp } from "react-icons/fa6";
 import { photos } from "@/lib/data/photos";
 import { formatPhone, site, whatsappUrl } from "@/lib/site";
+import { EmailLink, EmailText } from "@/components/ui/EmailLink";
 
 const section = "px-[clamp(20px,4vw,80px)] py-[clamp(56px,8vw,96px)]";
 
@@ -26,16 +27,16 @@ export function SupportBanner() {
             <FaWhatsapp aria-hidden />
             Chat on WhatsApp
           </a>
-          <a
-            href={`mailto:${site.supportEmail}`}
+          <EmailLink
+            email={site.supportEmail}
             className="inline-flex h-12 items-center gap-2.5 rounded-full border-2 border-line bg-card px-7 font-bold text-ink transition duration-300 hover:border-orange hover:text-orange"
           >
             <FaEnvelope aria-hidden />
             Email us
-          </a>
+          </EmailLink>
         </div>
         <p className="m-0 text-sm text-muted">
-          {formatPhone(site.supportWhatsapp)} · {site.supportEmail}
+          {formatPhone(site.supportWhatsapp)} · <EmailText email={site.supportEmail} />
         </p>
       </div>
     </section>

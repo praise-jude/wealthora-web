@@ -5,6 +5,7 @@ import { HelpSearch } from "@/components/landing/HelpSearch";
 import { buttonClasses } from "@/components/ui/Button";
 import { help } from "@/lib/data/help";
 import { site, whatsappUrl } from "@/lib/site";
+import { EmailLink, EmailText } from "@/components/ui/EmailLink";
 
 export const metadata: Metadata = {
   title: "Help centre",
@@ -29,9 +30,9 @@ export default function HelpPage() {
             <a href={whatsappUrl("Hello Wealthora Bet, I need help with")} target="_blank" rel="noopener noreferrer" className={buttonClasses({ size: "sm", className: "hover:text-white" })}>
               <FaWhatsapp aria-hidden /> WhatsApp
             </a>
-            <a href={`mailto:${site.supportEmail}`} className={buttonClasses({ size: "sm", variant: "outline" })}>
-              <FaEnvelope aria-hidden /> {site.supportEmail}
-            </a>
+            <EmailLink email={site.supportEmail} className={buttonClasses({ size: "sm", variant: "outline" })}>
+              <FaEnvelope aria-hidden /> <EmailText email={site.supportEmail} />
+            </EmailLink>
           </div>
         </div>
       </div>

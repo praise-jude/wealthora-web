@@ -8,6 +8,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { requireUser } from "@/server/auth";
 import { myTickets } from "@/server/queries/support";
 import { callUrl, formatPhone, site, whatsappUrl } from "@/lib/site";
+import { EmailLink, EmailText } from "@/components/ui/EmailLink";
 
 export const metadata: Metadata = { title: "Support" };
 
@@ -45,13 +46,14 @@ export default async function SupportPage() {
             <FaEnvelope className="text-orange" aria-hidden />
             Email
           </CardTitle>
-          <p className="m-0 break-all text-lg font-bold">{site.supportEmail}</p>
-          <a
-            href={`mailto:${site.supportEmail}?subject=${encodeURIComponent("Wealthora Bet support request")}&body=${encodeURIComponent(`Account: ${user.email}\n\n`)}`}
+          <p className="m-0 break-all text-lg font-bold"><EmailText email={site.supportEmail} /></p>
+          <EmailLink
+            email={site.supportEmail}
+            query={`?subject=${encodeURIComponent("Wealthora Bet support request")}&body=${encodeURIComponent(`Account: ${user.email}\n\n`)}`}
             className={buttonClasses({ size: "sm", variant: "outline", className: "w-fit" })}
           >
             Send an email
-          </a>
+          </EmailLink>
         </Card>
       </div>
 

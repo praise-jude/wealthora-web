@@ -1,6 +1,7 @@
 import { FaEnvelope, FaHandshake, FaWhatsapp } from "react-icons/fa6";
 import { site } from "@/lib/site";
 import type { Sponsor } from "@/server/sponsors";
+import { EmailLink } from "@/components/ui/EmailLink";
 
 const PITCH = "Hello Wealthora Bet, I'd like to talk about sponsoring or advertising with you.";
 
@@ -58,12 +59,13 @@ export function SponsorsBanner({ sponsors }: { sponsors: Sponsor[] }) {
                   <FaWhatsapp aria-hidden /> Become a sponsor
                 </a>
               )}
-              <a
-                href={`mailto:${site.supportEmail}?subject=${encodeURIComponent("Sponsorship enquiry")}&body=${encodeURIComponent(PITCH)}`}
+              <EmailLink
+                email={site.supportEmail}
+                query={`?subject=${encodeURIComponent("Sponsorship enquiry")}&body=${encodeURIComponent(PITCH)}`}
                 className="inline-flex h-11 items-center gap-2 rounded-full border border-white/30 px-5 text-sm font-bold text-white no-underline hover:border-orange hover:text-orange"
               >
                 <FaEnvelope aria-hidden /> Email us
-              </a>
+              </EmailLink>
             </div>
           </div>
         </div>
