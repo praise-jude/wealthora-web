@@ -24,9 +24,16 @@ export const RULES = {
   gameWins: { minProfit: 500_000 * 100, ratio: 2 },
 };
 
+/** Staff accounts (owner and admins) are never scanned: the owner funds and tests the site from their own account (owner's request, 5 Dec 2026). */
+export async function staffIds(): Promise<Set<string>> {
+  const r = await sql<{ id: string }>(`SELECT id FROM ${tableName("users")} WHERE role IS NOT NULL AND role <> 'user'`, []);
+  return new Set(r.rows.map((x) => x.id));
+}
+
 export async function bettingSignals(now: number = Date.now()): Promise<Signal[]> {
   const since = new Date(now - 30 * DAY).toISOString();
-  const out: Signal[] = [];
+  const all: Signal[] = [];
+  const out = { push: (x: Signal) => all.push(x) };
 
   const wins = await sql<{ user_id: string; bets: number; wins: number; staked: number; paid: number }>(
     `SELECT user_id, COUNT(*)::bigint AS bets, COUNT(*) FILTER (WHERE status = 'won')::bigint AS wins, COALESCE(SUM(stake), 0)::bigint AS staked, COALESCE(SUM(COALESCE(payout, 0)), 0)::bigint AS paid
@@ -82,5 +89,6 @@ export async function bettingSignals(now: number = Date.now()): Promise<Signal[]
       out.push({ userId: g.user_id, kind: "game_wins", detail: `Games and virtual sports: won ${naira(won)} from ${naira(staked)} staked in 30 days (${(won / Math.max(1, staked)).toFixed(1)}x). Usually luck; check the plays look normal` });
     }
   }
-  return out;
+  const staff = await staffIds();
+  return all.filter((x) => !staff.has(x.userId));
 }

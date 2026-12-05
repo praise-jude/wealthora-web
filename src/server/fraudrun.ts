@@ -1,6 +1,6 @@
 import "server-only";
 import { bulkCreate, get, listAll, newId, nowIso, op, Q, transact } from "./appwrite";
-import { bettingSignals } from "./fraudchecks";
+import { bettingSignals, staffIds } from "./fraudchecks";
 
 /**
  * Look for accounts that share an address, referrers who share an address with the person they referred, and betting and money
@@ -9,8 +9,9 @@ import { bettingSignals } from "./fraudchecks";
  */
 export async function scanFraud(): Promise<number> {
   const sessions = await listAll<{ user_id: string; ip: string | null }>("sessions", [Q.select(["user_id", "ip"])]);
+  const staff = await staffIds();
   const byIp = new Map<string, Set<string>>();
-  for (const s of sessions) if (s.ip && s.ip !== "unknown") (byIp.get(s.ip) ?? byIp.set(s.ip, new Set()).get(s.ip)!).add(s.user_id);
+  for (const s of sessions) if (s.ip && s.ip !== "unknown" && !staff.has(s.user_id)) (byIp.get(s.ip) ?? byIp.set(s.ip, new Set()).get(s.ip)!).add(s.user_id);
 
   const existing = new Set((await listAll<{ detail: string }>("fraud_flags", [Q.select(["detail"])])).map((f) => f.detail));
   const now = nowIso();
