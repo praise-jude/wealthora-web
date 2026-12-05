@@ -10,7 +10,7 @@ import { getPartners } from "@/server/partners";
 import { getSettings } from "@/server/settings";
 
 export const metadata: Metadata = {
-  title: "Developer APIs: predictions, NUBAN check, receipts, betting pictures, SMS and bills",
+  title: "Developer APIs: predictions, NUBAN check, SMS and bills",
   description: `${site.name} APIs for Nigerian businesses: AI football tips and predictions, NUBAN account checks, receipts and invoices, betting pictures, Nigeria data, SMS and airtime / bills, paid in naira from your wallet.`,
   alternates: { canonical: `${site.url}/developers` },
   // Its own link preview: without this, Facebook, WhatsApp and X show the home page's betting card.

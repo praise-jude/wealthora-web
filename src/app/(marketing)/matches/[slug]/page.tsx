@@ -92,6 +92,8 @@ export default async function MatchPage({ params }: PageProps<"/matches/[slug]">
           ← All matches
         </Link>
         {/* The scores-app header (countdown, badges, form, positions, chances) when the scores data has this match; the plain one otherwise. */}
+        {/* The scores-app header shows the teams in its own design; the page still needs one main heading for Google. */}
+        {header && <h1 className="sr-only">{m.home} vs {m.away} prediction and odds</h1>}
         {header ? <MatchHeader h={header} chances={c ? { home: c.home, draw: c.draw, away: c.away } : null} /> : (
         <div className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-6 text-center">
           <span className="text-xs font-bold uppercase tracking-wide text-muted">

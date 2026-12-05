@@ -21,8 +21,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: "/partners", priority: 0.5, changeFrequency: "monthly" as const },
     { path: "/sign-up", priority: 0.8, changeFrequency: "monthly" as const },
     { path: "/help", priority: 0.6, changeFrequency: "monthly" as const },
-    { path: "/sign-in", priority: 0.5, changeFrequency: "monthly" as const },
-    { path: "/forgot-password", priority: 0.2, changeFrequency: "yearly" as const },
     ...["terms", "privacy", "responsible-gambling", "risk-disclosure", "kyc-policy"].map((s) => ({ path: `/legal/${s}`, priority: 0.3, changeFrequency: "yearly" as const })),
   ];
   // Every match page from yesterday to three days ahead, so search engines find "Team A vs Team B prediction" pages.
