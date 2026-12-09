@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { site } from "@/lib/site";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -58,6 +59,9 @@ import { gameOff } from "@/server/gamecontrols";
 import { listSponsors } from "@/server/sponsors";
 
 export const dynamic = "force-dynamic";
+
+// The site opens at www and without it; this tells search engines which one is the main address.
+export const metadata: Metadata = { alternates: { canonical: `${site.url}/` } };
 
 const featureIcons: Record<(typeof features)[number]["key"], ReactNode> = {
   odds: <FaScaleBalanced />,
