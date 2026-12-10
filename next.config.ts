@@ -68,6 +68,12 @@ const nextConfig: NextConfig = {
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       },
+      // Built-in pictures and icons only change with a deploy: let Cloudflare keep them near visitors (the server is in the US)
+      // instead of re-asking the server every 4 hours, which cost Nigerian visitors over a second per picture.
+      {
+        source: "/:dir(images|icons)/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, s-maxage=2592000, stale-while-revalidate=604800" }],
+      },
     ];
   },
 
