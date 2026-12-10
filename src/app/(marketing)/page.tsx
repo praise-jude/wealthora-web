@@ -48,7 +48,7 @@ import { Stars } from "@/components/Reviews";
 import { TelegramJoin } from "@/components/TelegramJoin";
 import { AdSlot } from "@/components/AdSlot";
 import { clockNow } from "@/lib/virtual";
-import { liveStreams, matchPath } from "@/server/matchpages";
+import { liveStreams, matchPath, matchSlug } from "@/server/matchpages";
 import { approvedReviews } from "@/server/proof";
 import { RoyalInventraAd } from "@/components/RoyalInventraAd";
 import { RoyalmanCloudAd } from "@/components/RoyalmanCloudAd";
@@ -340,7 +340,16 @@ export default async function LandingPage() {
                       {f.sport} · {f.league}
                     </span>
                     <h3 className="m-0 text-lg font-bold">
-                      {f.home} <span className="font-normal text-muted">v</span> {f.away}
+                      {/* Football matches link to their public prediction page (internal links for Google). */}
+                      {f.sport.toLowerCase() === "football" && !f.league.startsWith("Demo ") ? (
+                        <Link href={matchPath({ id: f.id, slug: matchSlug(f) })} prefetch={false} className="text-ink no-underline hover:text-orange">
+                          {f.home} <span className="font-normal text-muted">v</span> {f.away}
+                        </Link>
+                      ) : (
+                        <>
+                          {f.home} <span className="font-normal text-muted">v</span> {f.away}
+                        </>
+                      )}
                     </h3>
                     <span className="text-xs text-muted">{formatDateTime(f.startsAt)}</span>
                   </div>

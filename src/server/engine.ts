@@ -315,7 +315,7 @@ export const leagueCode = (league: string) => MODEL_LEAGUES.find((l) => l.name =
 const codeOf = leagueCode;
 
 /** Our name for a team in the model: the one clear best match by name (the feeds spell teams differently). */
-function teamIn(model: LeagueModel, name: string): string | null {
+export function teamIn(model: LeagueModel, name: string): string | null {
   const c = [...model.teams.keys()].map((t) => ({ t, s: sameTeam(name, t) })).filter((x) => x.s >= 0.5).sort((a, b) => b.s - a.s);
   return c.length && (c.length === 1 || c[0]!.s > c[1]!.s) ? c[0]!.t : null;
 }

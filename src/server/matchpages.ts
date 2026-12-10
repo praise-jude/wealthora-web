@@ -7,9 +7,10 @@
  */
 import { get, listAll, Q, type Row } from "./appwrite.ts";
 import { isDemoFixture, type FixtureRow, type SelectionRow } from "./betting.ts";
-import { engineTuning, leagueCode, leagueModel, modelGoals, predict, type EnginePrediction } from "./engine.ts";
+import { engineTuning, leagueCode, leagueModel, modelGoals, predict, teamIn, type EnginePrediction } from "./engine.ts";
 import type { LeagueModel } from "../lib/ratings.ts";
 import { previewFacts, writePreview, type PreviewFacts } from "./preview.ts";
+import { livePrices } from "../lib/liveodds.ts";
 
 /** The fitted ratings for a league name (or null where we don't cover it), for the confidence badge and rest days. */
 const leagueModelOf = (league: string): Promise<LeagueModel | null> => {
@@ -26,6 +27,8 @@ export type PublicMatch = {
   hasVideo: boolean;
   /** 2.5 h past kick-off: played, even if its result (some leagues' free results come days later) isn't in yet. */
   played: boolean;
+  /** When the match last changed (score, status, odds): the sitemap's lastModified. */
+  updatedAt: string;
 };
 
 const slugify = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/[\s_]+/g, "-").replace(/-+/g, "-").slice(0, 60);
@@ -42,6 +45,7 @@ function view(f: Row<FixtureRow>): PublicMatch {
     stream: f.stream_url && (f.status === "open" || f.status === "closed") && Date.parse(f.starts_at) - 30 * 60_000 <= Date.now() && Date.now() - Date.parse(f.starts_at) < 4 * 3_600_000 ? f.stream_url : null,
     hasVideo: Boolean(f.stream_url) && f.status !== "settled" && f.status !== "void",
     played: Date.now() - Date.parse(f.starts_at) > 2.5 * 3_600_000,
+    updatedAt: f.$updatedAt ?? f.starts_at,
   };
 }
 
@@ -66,6 +70,24 @@ export async function publicMatches(now = Date.now(), daysBack = 1, daysAhead = 
 export type MatchChances = { home: number; draw: number; away: number; over25: number; btts: number; xgHome: number; xgAway: number; likely: string[] };
 export type MatchEngine = { market: { home: number; draw: number; away: number; over25: number } | null; model: { home: number; draw: number; away: number; over25: number; xgHome: number; xgAway: number } | null; value: EnginePrediction["value"] };
 
+type PreFixture = FixtureRow & { pre_lh?: number | null; pre_la?: number | null };
+/**
+ * The match's prices as they were before kick-off. Live betting re-prices a match during play, so once it has gone live its
+ * prices are rebuilt from the expected goals saved at kick-off (live.ts pre_lh/pre_la). Without that, a finished match's page
+ * would show a "prediction" made from the final-minute live odds (e.g. 88% for the side already 3–1 up).
+ */
+function preMatchOdds(f: PreFixture, sels: SelectionRow[]): Record<string, number> {
+  const odds: Record<string, number> = {};
+  for (const s of sels) if (s.odds > 100) odds[`${s.market}:${s.outcome}`] = s.odds;
+  if (f.in_play && f.pre_lh && f.pre_la) {
+    for (const [k, v] of Object.entries(livePrices({ lh: f.pre_lh / 1000, la: f.pre_la / 1000 }, 0, { home: 0, away: 0 }, 0.05))) {
+      if (v) odds[k] = v;
+      else delete odds[k];
+    }
+  }
+  return odds;
+}
+
 /** The written preview and confidence for a match, for the match page and the API. */
 export type MatchPreview = { facts: PreviewFacts; paragraphs: string[] };
 
@@ -74,14 +96,15 @@ export async function matchPreview(id: string): Promise<MatchPreview | null> {
   const f = await get<FixtureRow>("fixtures", id);
   if (!f || !shown(f)) return null;
   const sels = await listAll<SelectionRow>("selections", [Q.equal("fixture_id", id), Q.limit(500)]);
-  const odds: Record<string, number> = {};
-  for (const s of sels) if (s.odds > 100) odds[`${s.market}:${s.outcome}`] = s.odds;
+  const odds = preMatchOdds(f as PreFixture, sels);
   const p = predict(odds, null, { weight: 0, value: false });
   if (!p) return null;
   // The model's ratings (where it covers the league) only add the confidence badge and rest days; the chances come from the prices.
   const league = await leagueModelOf(f.league).catch(() => null);
   const kickoff = Date.parse(f.starts_at);
-  const facts = previewFacts({ lh: p.goals.lh, la: p.goals.la }, league, f.home, f.away, kickoff);
+  // The ratings use the results feed's spelling ("Chelsea FC"), so look the teams up by name likeness, as the model does.
+  // (Looking them up exactly found nobody, and every match showed "Thin data".)
+  const facts = previewFacts({ lh: p.goals.lh, la: p.goals.la }, league, league ? (teamIn(league, f.home) ?? f.home) : f.home, league ? (teamIn(league, f.away) ?? f.away) : f.away, kickoff);
   return { facts, paragraphs: writePreview(facts, f.home, f.away) };
 }
 
@@ -90,8 +113,7 @@ export async function publicMatch(id: string): Promise<{ match: PublicMatch; cha
   const f = await get<FixtureRow>("fixtures", id);
   if (!f || !shown(f)) return null;
   const sels = await listAll<SelectionRow>("selections", [Q.equal("fixture_id", id), Q.limit(500)]);
-  const odds: Record<string, number> = {};
-  for (const s of sels) if (s.odds > 100) odds[`${s.market}:${s.outcome}`] = s.odds;
+  const odds = preMatchOdds(f as PreFixture, sels);
   // The prediction engine: the bookmakers' view blended with our own team-strength model (where it covers the league).
   const mg = await modelGoals(f.league, f.home, f.away, Date.parse(f.starts_at)).catch(() => null);
   const p = predict(odds, mg, await engineTuning().catch(() => undefined));
@@ -109,3 +131,34 @@ export async function publicMatch(id: string): Promise<{ match: PublicMatch; cha
   }
   return { match: view(f), chances, odds, engine };
 }
+
+/** Other matches to link from a match page: the same league in the days around it, then anything else on the same day. */
+export async function relatedMatches(m: PublicMatch, limit = 10): Promise<PublicMatch[]> {
+  const t = Date.parse(m.startsAt);
+  const rows = await listAll<FixtureRow>("fixtures", [Q.gt("starts_at", new Date(t - 4 * 86_400_000).toISOString()), Q.lt("starts_at", new Date(t + 4 * 86_400_000).toISOString()), Q.limit(1500)]);
+  const pool = rows.filter(shown).filter((f) => f.status !== "void" && f.$id !== m.id);
+  const day = lagosDay(t);
+  const near = (f: FixtureRow) => Math.abs(Date.parse(f.starts_at) - t);
+  const league = pool.filter((f) => f.league === m.league).sort((a, b) => near(a) - near(b));
+  const sameDay = pool.filter((f) => f.league !== m.league && lagosDay(Date.parse(f.starts_at)) === day).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  return [...league, ...sameDay].slice(0, limit).map(view);
+}
+
+/** The Lagos calendar day (YYYY-MM-DD) of a time. */
+export const lagosDay = (t: number) => new Date(t + 3_600_000).toISOString().slice(0, 10);
+
+/** Every football match on one Lagos day (finished, live and still to play), by kick-off, for the results pages. */
+export async function matchesOnDay(day: string): Promise<PublicMatch[]> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return [];
+  const start = Date.parse(`${day}T00:00:00+01:00`);
+  if (!Number.isFinite(start)) return [];
+  const rows = await listAll<FixtureRow>("fixtures", [Q.gt("starts_at", new Date(start - 1).toISOString()), Q.lt("starts_at", new Date(start + 86_400_000).toISOString()), Q.asc("starts_at"), Q.limit(1500)]);
+  return rows.filter(shown).filter((f) => f.status !== "void").map(view);
+}
+
+/** Whether a match page should be indexed: it needs a prediction. (The "thin data" label was meant to count too, but it marks
+ * almost every match low while the league ratings are missing, so it is left out until that is fixed.) */
+export const worthIndexing = (chances: unknown) => Boolean(chances);
+
+/** How many past days the results pages and the sitemap list. */
+export const RESULT_DAYS = 14;

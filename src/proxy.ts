@@ -1,4 +1,28 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { tableName } from "@/server/appwrite";
+import { sql } from "@/server/sql";
+
+/**
+ * A match page whose match isn't in our data answers 410 Gone here, before the page starts streaming. Inside the page,
+ * notFound() comes too late to change the status (public pages stream behind a loading screen), so Google saw "200 + noindex"
+ * soft 404s for the match pages lost in the move to the VPS. 410 tells Google to drop them. If the database can't be read the
+ * request goes through as normal.
+ */
+async function missingMatch(pathname: string): Promise<Response | null> {
+  const id = /^\/matches\/([A-Za-z0-9_]{1,40})(?:-|\/?$)/.exec(pathname)?.[1];
+  if (!id) return null;
+  try {
+    const r = await sql<{ sport: string; league: string }>(`SELECT sport, league FROM ${tableName("fixtures")} WHERE id = $1`, [id]);
+    const f = r.rows[0];
+    if (f && f.sport.toLowerCase() === "football" && !f.league.startsWith("Demo ") && f.league !== "Engine Check") return null;
+  } catch {
+    return null;
+  }
+  const html = `<!doctype html><html lang="en-NG"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Match no longer available · Wealthora Bet</title>
+<style>body{margin:0;font-family:system-ui,sans-serif;background:#0a0a0f;color:#fff;display:grid;place-items:center;min-height:100vh;padding:16px;text-align:center}a{color:#ff9300;font-weight:700}</style></head>
+<body><main><h1>This match page is no longer available</h1><p>See today's games and live scores on <a href="/matches">Matches</a>, or past scores on <a href="/results">Results</a>.</p></main></body></html>`;
+  return new Response(html, { status: 410, headers: { "Content-Type": "text/html; charset=utf-8", "X-Robots-Tag": "noindex", "Cache-Control": "public, max-age=3600" } });
+}
 
 /** The agents' own address, e.g. agents.wealthorabet.com. Any host starting with "agents." counts, or set AGENT_HOST exactly. */
 function isAgentHost(request: NextRequest): boolean {
@@ -32,10 +56,21 @@ function canonicalRedirect(request: NextRequest): NextResponse | null {
   return NextResponse.redirect(`https://${apex ? "www.wealthorabet.com" : host}${pathname}${search}`, 308);
 }
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const moved = canonicalRedirect(request);
   if (moved) return moved;
   const { pathname, search } = request.nextUrl;
+  // Old public /football links: a real redirect here (a redirect inside the page arrives after it has started streaming).
+  // Visitors and search engines go to the public Matches page, members to the football hub in the dashboard.
+  if (pathname === "/football" || pathname.startsWith("/football/")) {
+    return request.cookies.has("wh_session")
+      ? NextResponse.redirect(new URL(`/dashboard${pathname}${search}`, request.url))
+      : NextResponse.redirect(new URL("/matches", request.url), 308);
+  }
+  if (pathname.startsWith("/matches/") && (request.method === "GET" || request.method === "HEAD")) {
+    const gone = await missingMatch(pathname);
+    if (gone) return gone;
+  }
   const gated = ["/dashboard", "/admin", "/agent"].some((p) => pathname === p || pathname.startsWith(`${p}/`));
   if (pathname !== "/" && !gated) return NextResponse.next();
   if (pathname === "/") {

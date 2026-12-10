@@ -38,6 +38,9 @@ export type PreviewFacts = {
   likelyScores: { score: string; chance: number }[];
   confidence: number;
   confidenceLabel: ConfidenceLabel;
+  /** False for leagues we don't rate ourselves: the chances then come from the bookmakers' prices alone, and the confidence
+   *  label says nothing about the teams' history. */
+  rated: boolean;
   rest: { home: number | null; away: number | null };
   /** True when either side is on a short turnaround (see RESTED_DAYS in lib/ratings.ts). */
   congested: boolean;
@@ -69,6 +72,7 @@ export function previewFacts(
     likelyScores: m.correctScore.slice(0, 3),
     confidence,
     confidenceLabel: confidenceLabel(confidence),
+    rated: Boolean(model),
     rest,
     congested: (rest.home != null && rest.home < 6) || (rest.away != null && rest.away < 6),
   };
@@ -82,18 +86,56 @@ export function writePreview(f: PreviewFacts, home: string, away: string): strin
   const win = side(f.result);
   const who = win === "home" ? home : win === "away" ? away : "a draw";
   const out: string[] = [];
-  out.push(`Our model has ${who} as the most likely result: ${pc(f.result.home)} a ${home} win, ${pc(f.result.draw)} a draw, ${pc(f.result.away)} ${away}.`);
+  // The same facts in one of a few wordings, chosen by the team names: every match page reads differently (search engines skip
+  // pages that look like copies of each other), and a page always keeps its own wording.
+  const seed = [...`${home}|${away}`].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const pick = <T,>(xs: T[], salt: number) => xs[(seed + salt) % xs.length]!;
+  const split = `${pc(f.result.home)} a ${home} win, ${pc(f.result.draw)} a draw, ${pc(f.result.away)} ${away}`;
+  const gap = Math.abs(f.result.home - f.result.away);
+  const shape = win === "draw" ? "a match that is hard to split" : gap > 0.35 ? `a clear edge for ${who === home ? home : away}` : gap > 0.15 ? `a moderate edge for ${who === home ? home : away}` : "a close contest";
+  out.push(
+    pick(
+      [
+        `Our model has ${who} as the most likely result: ${split}.`,
+        `The numbers point to ${shape}. Our model gives ${split}.`,
+        `On our model, ${who} is the likeliest outcome. The full split is ${split}, which reads as ${shape}.`,
+      ],
+      0,
+    ),
+  );
   // Double chance is the honest way to say "not X" without over-claiming a side.
   const dc = win === "home" ? f.doubleChance["1x"] : win === "away" ? f.doubleChance["x2"] : null;
   if (dc) out.push(`A double chance (${win === "home" ? "home or draw" : "draw or away"}) covers it at ${pc(dc)}.`);
-  out.push(`Expected goals: ${f.xgHome.toFixed(2)}–${f.xgAway.toFixed(2)}, so over 2.5 goals is ${pc(f.totals.over25)} and under 2.5 is ${pc(1 - f.totals.over25)}.`);
-  out.push(`Both teams to score: ${pc(f.btts.yes)}. The likeliest scorelines are ${f.likelyScores.map((s) => `${score(s.score)} (${pc(s.chance)})`).join(", ")}.`);
+  const goals = f.xgHome + f.xgAway;
+  const tempo = goals >= 3.1 ? "an open, high-scoring game" : goals >= 2.5 ? "a fairly open game" : goals >= 2.1 ? "an average number of goals" : "a tight, low-scoring game";
+  out.push(
+    pick(
+      [
+        `Expected goals: ${f.xgHome.toFixed(2)}–${f.xgAway.toFixed(2)}, so over 2.5 goals is ${pc(f.totals.over25)} and under 2.5 is ${pc(1 - f.totals.over25)}.`,
+        `We expect ${tempo}: about ${f.xgHome.toFixed(1)} goals for ${home} and ${f.xgAway.toFixed(1)} for ${away}, putting over 2.5 goals at ${pc(f.totals.over25)}.`,
+        `With ${f.xgHome.toFixed(2)} expected goals for ${home} and ${f.xgAway.toFixed(2)} for ${away}, the model sees ${tempo}; under 2.5 goals is ${pc(1 - f.totals.over25)}.`,
+      ],
+      1,
+    ),
+  );
+  const scores = f.likelyScores.map((s) => `${score(s.score)} (${pc(s.chance)})`).join(", ");
+  out.push(
+    pick(
+      [
+        `Both teams to score: ${pc(f.btts.yes)}. The likeliest scorelines are ${scores}.`,
+        `The most likely final scores are ${scores}, and the model gives both sides a goal ${pc(f.btts.yes)} of the time.`,
+        `${f.btts.yes >= 0.5 ? "Goals at both ends are more likely than not" : "At least one clean sheet is more likely than not"} (both teams to score ${pc(f.btts.yes)}). Top scorelines: ${scores}.`,
+      ],
+      2,
+    ),
+  );
   if (f.rest.home != null && f.rest.away != null) {
     if (f.congested)
       out.push(`${home} have had ${f.rest.home} day${f.rest.home === 1 ? "" : "s"} rest and ${away} ${f.rest.away}, which the model allows for as a short turnaround.`);
     else out.push(`Rest looks even: ${home} ${f.rest.home} day${f.rest.home === 1 ? "" : "s"}, ${away} ${f.rest.away}.`);
   }
-  out.push(`${confidenceNote(f.confidenceLabel)} This is a prediction, not a promise — it will be wrong often.`);
+  const basis = f.rated ? confidenceNote(f.confidenceLabel) : "These chances come from the bookmakers' prices for this match: we don't rate this league's teams ourselves.";
+  out.push(`${basis} This is a prediction, not a promise — it will be wrong often.`);
   return out;
 }
 

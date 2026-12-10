@@ -53,7 +53,7 @@ const refresh = () => ttl("aitips:refresh", 10 * 60_000, async () => {
   return true;
 });
 
-function TipCard({ t, big, canBet, video }: { t: Tip; big?: boolean; canBet?: boolean; video?: string | null }) {
+function TipCard({ t, big, canBet, video, href }: { t: Tip; big?: boolean; canBet?: boolean; video?: string | null; href?: string }) {
   const done = t.result !== "pending";
   return (
     <li className={`flex flex-col gap-2 rounded-xl border bg-card p-4 shadow-card ${big ? "border-orange" : "border-line"}`}>
@@ -71,7 +71,15 @@ function TipCard({ t, big, canBet, video }: { t: Tip; big?: boolean; canBet?: bo
           <span className="rounded-full bg-orange-tint px-2 py-0.5 font-bold text-orange">{pct(t.chance)} chance</span>
         )}
       </div>
-      <strong className={big ? "text-xl" : "text-base"}>{t.match}</strong>
+      <strong className={big ? "text-xl" : "text-base"}>
+        {href ? (
+          <Link href={href} prefetch={false} className="text-ink">
+            {t.match}
+          </Link>
+        ) : (
+          t.match
+        )}
+      </strong>
       {video && t.result === "pending" && (
         <a href={video} className="w-fit rounded bg-danger px-2 py-0.5 text-xs font-extrabold text-white no-underline">
           📺 Watch this match live
@@ -134,6 +142,9 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
   const fx = allTips.length ? await getMany<{ home: string; away: string; stream_url: string | null; status: string }>("fixtures", allTips.map((t) => t.fixtureId)).catch(() => new Map()) : new Map();
   const videos = new Map<string, string>();
   for (const [id, f] of fx) if (f.stream_url && f.status !== "settled" && f.status !== "void") videos.set(id, matchPath({ id, slug: matchSlug(f) }));
+  // Each tip links to its match page (prediction, odds, live score): internal links Google follows to the match pages.
+  const pages = new Map<string, string>();
+  for (const [id, f] of fx) if (f.status !== "void") pages.set(id, matchPath({ id, slug: matchSlug(f) }));
   const [top, ...rest] = tips;
   // Tips-only leagues have betting closed: no bet button, and they stay out of the treble.
   const bettable = (t: Tip) => fx.get(t.fixtureId)?.status === "open";
@@ -234,7 +245,7 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
               <div className="flex flex-col gap-2">
                 <h2 className="m-0 text-xl font-extrabold">Top pick of the day</h2>
                 <ul className="m-0 list-none p-0">
-                  <TipCard t={top} big canBet={canBet && bettable(top)} video={videos.get(top.fixtureId)} />
+                  <TipCard t={top} big canBet={canBet && bettable(top)} video={videos.get(top.fixtureId)} href={pages.get(top.fixtureId)} />
                 </ul>
               </div>
             )}
@@ -277,7 +288,7 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
                 ) : (
                   <ul className="m-0 grid list-none gap-3 p-0 md:grid-cols-2">
                     {proTips.map((t) => (
-                      <TipCard key={t.id} t={t} canBet={canBet && bettable(t)} video={videos.get(t.fixtureId)} />
+                      <TipCard key={t.id} t={t} canBet={canBet && bettable(t)} video={videos.get(t.fixtureId)} href={pages.get(t.fixtureId)} />
                     ))}
                   </ul>
                 )}
@@ -348,7 +359,7 @@ export default async function TipsPage({ searchParams }: PageProps<"/tips">) {
                 <h2 className="m-0 text-xl font-extrabold">More tips today</h2>
                 <ul className="m-0 grid list-none gap-3 p-0 md:grid-cols-2">
                   {rest.map((t) => (
-                    <TipCard key={t.id} t={t} canBet={canBet && bettable(t)} video={videos.get(t.fixtureId)} />
+                    <TipCard key={t.id} t={t} canBet={canBet && bettable(t)} video={videos.get(t.fixtureId)} href={pages.get(t.fixtureId)} />
                   ))}
                 </ul>
               </div>
