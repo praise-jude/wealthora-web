@@ -92,6 +92,12 @@ export default async function FootballPage({ searchParams }: PageProps<"/dashboa
   ]);
   const live = (matches ?? []).filter((m) => m.status === "live" || m.status === "ht");
   const groups = COMPETITIONS.map((c) => ({ c, list: (matches ?? []).filter((m) => m.code === c.code) })).filter((g) => g.list.length);
+  // Our own sportsbook's matches that day in leagues the scores feed doesn't carry (Europa and Conference League, Serie B,
+  // League One…): their live score comes from our live-odds feed, and each opens its betting page with live odds.
+  const lagos = (iso: string) => new Date(Date.parse(iso) + 3_600_000).toISOString().slice(0, 10);
+  const shownHere = (p: PublicMatch) => (matches ?? []).some((m) => ours(m, [p]));
+  const extra = locked ? [] : mine.filter((p) => lagos(p.startsAt) === day && !shownHere(p));
+  const extraLeagues = [...new Set(extra.map((p) => p.league))].map((league) => ({ league, list: extra.filter((p) => p.league === league) }));
   const label = new Date(`${day}T12:00:00+01:00`).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long" });
 
   return (
@@ -118,7 +124,7 @@ export default async function FootballPage({ searchParams }: PageProps<"/dashboa
           </nav>
           {locked && <ProLock what={`${key === "yesterday" ? "Yesterday's results" : "Tomorrow's fixtures"}`} />}
           {matches === null && <p className="m-0 rounded-xl border border-line bg-card p-5 text-sm text-body">Scores can&apos;t be loaded right now. Try again in a minute.</p>}
-          {!locked && matches !== null && groups.length === 0 && <p className="m-0 rounded-xl border border-line bg-card p-5 text-sm text-body">No matches in our competitions on this day.</p>}
+          {!locked && matches !== null && groups.length === 0 && extra.length === 0 && <p className="m-0 rounded-xl border border-line bg-card p-5 text-sm text-body">No matches in our competitions on this day.</p>}
           {groups.map(({ c, list }) => (
             <div key={c.code} className="overflow-hidden rounded-xl border border-line bg-card">
               <Link href={`/dashboard/football/${c.code.toLowerCase()}`} className="flex items-center gap-2 border-b border-line bg-field px-4 py-2 no-underline hover:text-orange">
@@ -131,6 +137,43 @@ export default async function FootballPage({ searchParams }: PageProps<"/dashboa
                 {list.map((m) => (
                   <MatchRow key={m.id} m={m} mine={ours(m, mine)} />
                 ))}
+              </ul>
+            </div>
+          ))}
+          {extraLeagues.map(({ league, list }) => (
+            <div key={league} className="overflow-hidden rounded-xl border border-line bg-card">
+              <div className="flex items-center gap-2 border-b border-line bg-field px-4 py-2">
+                <span className="text-xs font-bold uppercase tracking-wide text-ink">{league}</span>
+              </div>
+              <ul className="m-0 list-none divide-y divide-line p-0">
+                {list.map((p) => {
+                  const live = Boolean(p.live) && !p.score;
+                  return (
+                    <li key={p.id}>
+                      <Link href={`/dashboard/match/${p.id}`} prefetch={false} className="grid grid-cols-[48px_1fr_auto] items-center gap-3 px-4 py-2.5 text-sm text-ink no-underline hover:bg-field">
+                        <span className="text-center text-[13px] tabular-nums">
+                          {p.score ? <span className="font-semibold text-muted">FT</span> : live ? <span className="font-extrabold text-danger">{p.live!.note ?? "LIVE"}</span> : <span className="text-muted">{time(p.startsAt)}</span>}
+                        </span>
+                        <span className="flex min-w-0 flex-col gap-1">
+                          <span className="truncate">{p.home}</span>
+                          <span className="truncate">{p.away}</span>
+                        </span>
+                        <span className={`flex flex-col items-end gap-1 font-extrabold tabular-nums ${live ? "text-danger" : ""}`}>
+                          {p.score ? (
+                            p.score.split("–").map((x, i) => <span key={i}>{x}</span>)
+                          ) : p.live ? (
+                            <>
+                              <span>{p.live.home}</span>
+                              <span>{p.live.away}</span>
+                            </>
+                          ) : (
+                            <span className="text-xs font-semibold text-orange">Odds →</span>
+                          )}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ))}

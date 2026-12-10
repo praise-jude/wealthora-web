@@ -8,7 +8,7 @@ export const site = {
   /** Optional, shown in the support banner, e.g. "24/5" or "Mon–Fri, 8am–8pm". Leave empty to hide. Only state hours you can honour. */
   supportHours: process.env.NEXT_PUBLIC_SUPPORT_HOURS ?? "",
   /** Support phone number for calls and WhatsApp (the same line), digits only with country code (used for wa.me and tel: links). */
-  supportWhatsapp: "2348053774667",
+  supportWhatsapp: "2348036305562",
   /** Public Telegram channel with the daily AI tips (the bot posts there by itself). */
   telegramChannel: "https://t.me/wealthorabet",
   /** X (Twitter) account. */
