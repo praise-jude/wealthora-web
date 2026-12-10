@@ -17,10 +17,11 @@ const poppins = Poppins({
 export const metadata: Metadata = {
   ...(isStaging ? { robots: { index: false, follow: false } } : {}),
   metadataBase: new URL(site.url),
-  title: { default: `${site.name} — ${site.tagline}`, template: `%s · ${site.name}` },
+  title: { default: `${site.name}: Sports Betting in Nigeria, Live Odds & Free Tips`, template: `%s · ${site.name}` },
   description: site.description,
   applicationName: site.name,
-  keywords: ["sports betting", "football betting", "odds", "accumulator", "Nigeria", "NGN"],
+  keywords: ["sports betting Nigeria", "football betting", "live betting", "live odds", "football predictions", "free betting tips", "accumulator", "Nigeria", "naira"],
+  alternates: { languages: { "en-NG": "/" } },
   openGraph: {
     type: "website",
     siteName: site.name,
@@ -49,7 +50,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={poppins.variable}>
+    <html lang="en-NG" className={poppins.variable}>
       <body className="min-h-dvh">
         {isStaging && (
           <div role="status" className="sticky top-0 z-50 bg-danger px-4 py-1.5 text-center text-xs font-extrabold tracking-wide text-white">
