@@ -28,6 +28,7 @@ import { aiOff, gameOff } from "./gamecontrols.ts";
 import { tipsDay } from "./aitips.ts";
 import { settleFantasy } from "./fantasy.ts";
 import { ensureTips, gradeTips } from "./aitips.ts";
+import { ensureDailyArticles } from "./autoarticles.ts";
 import { settleRaces } from "./vracing.ts";
 import { settleCup } from "./cup.ts";
 import { settleLotto } from "./lotto.ts";
@@ -43,6 +44,7 @@ import { historyCoverage } from "./engine.ts";
 import { feedEnabled, getFeedState } from "./feed.ts";
 import { freeFeedEnabled, freeFeedState } from "./freefeed.ts";
 import { settlesAt } from "../lib/virtual.ts";
+import { LIVE_SYNC_MS, syncLive } from "./live.ts";
 import type { BetLimits } from "../lib/betting.ts";
 
 export type RepairItem = { check: string; state: "ok" | "fixed" | "warn" | "error"; detail: string };
@@ -85,7 +87,7 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
     if (!Number.isFinite(at)) return { state: "ok", detail: "First run." };
     const gap = (now - at) / 3_600_000;
     return gap > 2
-      ? { state: "warn", detail: `Auto-repair hadn't run for ${gap.toFixed(1)} hours before this run. It runs every 10 minutes while people use the site, and the GitHub "Heartbeat" job starts it when nobody does: check GitHub → Actions → Heartbeat.` }
+      ? { state: "warn", detail: `Auto-repair hadn't run for ${gap.toFixed(1)} hours before this run. It runs every 10 minutes from the server's 5-minute pulse (/etc/cron.d/wealthora on the VPS): check that the site and the server's cron are running.` }
       : { state: "ok", detail: `Running on time (previous run ${Math.round(gap * 60)} minutes ago).` };
   });
   const beforeFailed = await jobs(rules.before);
@@ -129,7 +131,7 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
     const counts: [string, number][] = [];
     for (const [name, fn] of [
       ["Lucky 6", () => settleLotto(now, rules.limits)], ["Keno 80", () => keno80.settle(now, rules.limits)], ["Lotto 5/90", () => lotto90.settle(now, rules.limits)],
-      ["Live Wheel", () => settleLw(now)], ["Basketball", () => settleBasket(now)], ["Tennis", () => settleTennis(now)], ["Boxing", () => settleBoxing(now)], ["Ayo", () => settleAyo(now)], ["Specials", () => finishSpecials()], ["Duels", () => sweepDuels(now)], ["Airtime and bills", () => sweepBills(now)], ["Fantasy 5", () => settleFantasy(now)], ["AI tips graded", () => gradeTips(now)], ["AI tips made", () => ensureTips(now)],
+      ["Live Wheel", () => settleLw(now)], ["Basketball", () => settleBasket(now)], ["Tennis", () => settleTennis(now)], ["Boxing", () => settleBoxing(now)], ["Ayo", () => settleAyo(now)], ["Specials", () => finishSpecials()], ["Duels", () => sweepDuels(now)], ["Airtime and bills", () => sweepBills(now)], ["Fantasy 5", () => settleFantasy(now)], ["AI tips graded", () => gradeTips(now)], ["AI tips made", () => ensureTips(now)], ["Read & Earn articles", () => ensureDailyArticles(new Date(now))],
       ["Racing", () => settleRaces(now)], ["Nations Cup", () => settleCup(now)], ["Rocket", () => settleEnded(now, rules.limits)], ["Jet", () => jet.settleEnded(now, rules.limits)], ["Danfo Rush", () => danfo.settleEnded(now, rules.limits)],
     ] as [string, () => Promise<number>][]) {
       const c = await fn();
@@ -405,6 +407,46 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
     const st = await getFeedState();
     if (st.error) return { state: "warn", detail: `Last sync failed: ${st.error.slice(0, 160)}` };
     return { state: "ok", detail: st.lastRun ? `Last sync ${new Date(st.lastRun).toLocaleString("en-GB", { timeZone: "Africa/Lagos" })}.` : "No sync yet." };
+  });
+
+  // Live odds: the live-score loop must keep running while matches are live, and every live match needs its score.
+  await step("Live odds", async () => {
+    const live = await sql<{ id: string; home: string; away: string; open: number | string; updated: string; starts_at: string }>(
+      `SELECT f.id, f.home, f.away, f.starts_at, f._updated_at AS updated,
+              (SELECT COUNT(*) FROM ${tableName("selections")} s WHERE s.fixture_id = f.id AND s.status = 'open') AS open
+         FROM ${tableName("fixtures")} f
+        WHERE f.in_play = true AND f.status = 'open' AND f.starts_at < $1 AND f.starts_at > $2`,
+      [iso, new Date(now - 150 * 60_000).toISOString()],
+    );
+    if (!live.rows.length) return { state: "ok", detail: "No live matches right now." };
+    const st = await get<{ value: string }>("settings", "liveSyncAt").catch(() => null);
+    const age = st ? now - Date.parse(st.value) : Infinity;
+    let restarted = false;
+    if (age > 5 * LIVE_SYNC_MS) {
+      await syncLive({ autoLive: false, now });
+      restarted = true;
+    }
+    // A match kicked off 10+ minutes ago with every price paused and no update for 15 minutes: its live score isn't arriving.
+    // Its odds stay paused (nobody can bet on a stale score), so this is a warning, not a danger.
+    const stuck = live.rows.filter((r) => Number(r.open) === 0 && now - Date.parse(r.starts_at) > 10 * 60_000 && now - Date.parse(r.updated) > 15 * 60_000);
+    if (stuck.length)
+      return { state: "warn", detail: `No live score for ${stuck.length} live match${stuck.length === 1 ? "" : "es"} (${stuck.slice(0, 3).map((r) => `${r.home} v ${r.away}`).join(", ")}) for 15+ minutes. Their odds are paused, so no bet can be placed on an old score; they reopen by themselves when the score is back.` };
+    return restarted
+      ? { state: "fixed", detail: `The live-score loop had stopped for ${Math.round(age / 60_000)} minutes during ${live.rows.length} live match${live.rows.length === 1 ? "" : "es"}; restarted it.` }
+      : { state: "ok", detail: `${live.rows.length} live match${live.rows.length === 1 ? "" : "es"}, scores and odds updating.` };
+  });
+
+  // Backups: the server's nightly backup scripts record when they last finished (settings lastBackupAt / lastOffsiteAt).
+  await step("Database backup", async () => {
+    const [b, o] = await Promise.all([get<{ value: string }>("settings", "lastBackupAt").catch(() => null), get<{ value: string }>("settings", "lastOffsiteAt").catch(() => null)]);
+    const hours = (x: { value: string } | null) => (x ? (now - Date.parse(x.value)) / 3_600_000 : Infinity);
+    const hb = hours(b), ho = hours(o);
+    const problems = [
+      hb > 30 ? (b ? `The nightly database backup last finished ${Math.round(hb)} hours ago.` : "No nightly database backup has been recorded yet.") : null,
+      ho > 30 ? (o ? `The off-site copy to Telegram last went ${Math.round(ho)} hours ago.` : "No off-site copy to Telegram has been recorded yet.") : null,
+    ].filter(Boolean);
+    if (problems.length) return { state: "warn", detail: `${problems.join(" ")} Check /var/log/wealthora-db-backup.log on the server.` };
+    return { state: "ok", detail: `Backed up ${Math.round(hb)}h ago, copy sent to Telegram ${Math.round(ho)}h ago.` };
   });
 
   // The runner's background jobs (tips posts, re-check, engine, prizes, reminders…): one line, failures named.

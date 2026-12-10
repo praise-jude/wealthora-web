@@ -13,6 +13,8 @@ import "server-only";
  * Best-effort: a failed message never affects the action that caused it.
  */
 export const smsConfigured = () => Boolean(process.env.TERMII_API_KEY);
+/** Members' SMS alerts are offered only once the sender name is approved and set (owner's rule: only fully working services on). */
+export const smsAlertsReady = () => smsConfigured() && Boolean(process.env.TERMII_SENDER_ID?.trim());
 export const whatsappConfigured = () => Boolean(process.env.TERMII_API_KEY && process.env.TERMII_WHATSAPP_ID);
 
 /** A WhatsApp alert through Termii's WhatsApp channel (needs TERMII_WHATSAPP_ID). */

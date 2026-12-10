@@ -17,6 +17,7 @@ import { sweepBills } from "./bills";
 import { settleFantasy } from "./fantasy";
 import { sendWeeklyReports } from "./betreport";
 import { ensureTips, gradeTips } from "./aitips";
+import { ensureDailyArticles } from "./autoarticles";
 import { postTipsToTelegram, sendTipsDigest, weeklyAiReport } from "./tipsposter";
 import { sweepAirtime } from "./airtime";
 import { gradeBattle, payBattlePrize } from "./battle";
@@ -108,6 +109,8 @@ export async function runHousekeeping(): Promise<Record<string, number>> {
     });
   }
   // Free AI tips run even while real-money betting is off.
+  // Read & Earn: the AI posts the day's articles (fixed ids per day, so never twice).
+  await step("readArticles", () => ensureDailyArticles());
   await step("aiTips", () => ensureTips());
   await step("aiTipsGraded", () => gradeTips());
   // Corner tips (information): made once a day, graded when the stats file has the match.

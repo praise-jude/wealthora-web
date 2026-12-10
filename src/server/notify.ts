@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { getMany } from "./appwrite";
 import { alertEmail, mailConfigured, sendMail } from "./mail";
 import { pushToUser } from "./push";
-import { sendSms, sendWhatsApp, smsConfigured, whatsappConfigured } from "./sms";
+import { sendSms, sendWhatsApp, smsAlertsReady, whatsappConfigured } from "./sms";
 
 type Note = { user_id?: unknown; title?: unknown; body?: unknown };
 type Prefs = { email: string; name: string; phone: string | null; disabled: boolean | null; notify_email: boolean | null; notify_sms: boolean | null; notify_whatsapp?: boolean | null };
@@ -26,7 +26,7 @@ export async function deliver(rows: Note[]): Promise<void> {
       if (!u || u.disabled) return;
       const jobs: Promise<unknown>[] = [pushToUser(n.user_id, { title: n.title, body: n.body })];
       if (u.notify_email && mailConfigured()) jobs.push(sendMail({ to: u.email, ...alertEmail(u.name, n.title, n.body, site) }));
-      if (u.notify_sms && u.phone && smsConfigured()) jobs.push(sendSms(u.phone, `Wealthora Bet: ${n.title}. ${n.body}`));
+      if (u.notify_sms && u.phone && smsAlertsReady()) jobs.push(sendSms(u.phone, `Wealthora Bet: ${n.title}. ${n.body}`));
       if (u.notify_whatsapp && u.phone && whatsappConfigured()) jobs.push(sendWhatsApp(u.phone, `*Wealthora Bet*
 ${n.title}
 ${n.body}`));

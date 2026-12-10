@@ -13,7 +13,7 @@ import { requireUser } from "@/server/auth";
 import { mailConfigured } from "@/server/mail";
 import { vapidKeys } from "@/server/push";
 import { isAdminRole } from "@/server/rbac";
-import { smsConfigured, whatsappConfigured } from "@/server/sms";
+import { smsAlertsReady, whatsappConfigured } from "@/server/sms";
 import { twoStepStatus } from "@/server/twostep";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -92,7 +92,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/dashboa
           tips={Boolean(prefs?.notify_tips)}
           whatsappReady={whatsappConfigured()}
           emailReady={mailConfigured()}
-          smsReady={smsConfigured()}
+          smsReady={smsAlertsReady()}
           hasPhone={Boolean(user.phone)}
           pushKey={keys?.publicKey ?? null}
         />

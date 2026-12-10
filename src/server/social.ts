@@ -2,7 +2,8 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { acquireLock, create, get, listAll, newId, nowIso, Q, update } from "./appwrite";
 import { lagosToday, matchDetail, scoresOn, type ScoreMatch } from "./scores";
-import { sendTelegramPhoto } from "./telegram";
+import { sendTelegramPhoto, sendTelegramPhotoFile } from "./telegram";
+import { socialCardImage } from "./socialcard";
 import { site } from "@/lib/site";
 import type { SocialCard } from "@/lib/socialcard";
 
@@ -105,7 +106,15 @@ async function sendTo(p: Platform, post: SocialPost, cfg: SocialCfg): Promise<Pl
   const caption = cfg.bet && (p === "telegram" || cfg.betMeta) ? `${post.caption}\n\n${cfg.bet}` : post.caption;
   try {
     if (p === "telegram") {
-      const ok = await sendTelegramPhoto(env("TELEGRAM_TIPS_CHAT"), cardUrl(post.$id), esc(caption));
+      // Upload the picture itself: Telegram gives up fetching a link when drawing the card takes too long (busy match nights).
+      let ok = false;
+      try {
+        const png = new Uint8Array(await (await socialCardImage(JSON.parse(post.card) as SocialCard)).arrayBuffer());
+        ok = await sendTelegramPhotoFile(env("TELEGRAM_TIPS_CHAT"), png, esc(caption));
+      } catch (e) {
+        console.error("[social] card upload failed", e instanceof Error ? e.message : e);
+      }
+      if (!ok) ok = await sendTelegramPhoto(env("TELEGRAM_TIPS_CHAT"), cardUrl(post.$id), esc(caption));
       return ok ? { ok, at } : { ok, at, error: "Telegram refused the picture (is the bot still an admin of the channel?)" };
     }
     if (p === "facebook") {
