@@ -179,10 +179,10 @@ async function saveState(s: State) {
 
 // ---------- team names ----------
 const NOISE = new Set(["fc", "afc", "cf", "sc", "ac", "as", "ss", "us", "club", "de", "the", "sv", "vfb", "vfl", "tsg", "rc", "rcd", "ud", "cd", "sd", "ca", "and", "calcio", "football", "hotspur", "albion", "1899", "1846", "1909", "1904", "1913", "04", "05", "07", "1", "fk", "sk", "bk"]);
-const WORD: Record<string, string> = { munchen: "munich", internazionale: "inter", milano: "milan", lisboa: "lisbon", cp: "lisbon", hove: "", saint: "st" };
+const WORD: Record<string, string> = { munchen: "munich", internazionale: "inter", milano: "milan", lisboa: "lisbon", cp: "lisbon", hove: "", saint: "st", kobenhavn: "copenhagen", omonia: "omonoia", olympiacos: "olympiakos" };
 const ALIAS: Record<string, string> = { spurs: "tottenham", wolves: "wolverhampton", "man utd": "manchester united", "man united": "manchester united", "man city": "manchester city", inter: "internazionale", psg: "paris saint germain" };
 export function teamKey(name: string): string[] {
-  let n = name.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+  let n = name.toLowerCase().replace(/ø/g, "o").replace(/æ/g, "ae").replace(/ß/g, "ss").replace(/đ/g, "d").replace(/ł/g, "l").normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
   n = ALIAS[n] ?? n;
   return n
     .split(" ")
