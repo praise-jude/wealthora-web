@@ -17,7 +17,7 @@ const poppins = Poppins({
 export const metadata: Metadata = {
   ...(isStaging ? { robots: { index: false, follow: false } } : {}),
   metadataBase: new URL(site.url),
-  title: { default: `${site.name}: Sports Betting in Nigeria, Live Odds & Free Tips`, template: `%s · ${site.name}` },
+  title: { default: `${site.name}: Sports Betting in Nigeria & Live Odds`, template: `%s · ${site.name}` },
   description: site.description,
   applicationName: site.name,
   keywords: ["sports betting Nigeria", "football betting", "live betting", "live odds", "football predictions", "free betting tips", "accumulator", "Nigeria", "naira"],
