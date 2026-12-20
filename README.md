@@ -1,3 +1,5 @@
+<p align="center"><img src="design/brand/wealthora-bet-logo.png" alt="Wealthora Bet — Bet smart, win royally" width="260"></p>
+
 # Wealthora Bet
 
 A sports betting site: members register, fund a wallet, and bet on fixtures at fixed odds (singles and accumulators).

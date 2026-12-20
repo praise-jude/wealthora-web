@@ -72,10 +72,10 @@ export function AmbassadorKit({ joined, link, code, site }: { joined: boolean; l
           <a href={`/tips/image?ref=${encodeURIComponent(code)}`} download="wealthora-tips.png" className="inline-flex h-10 items-center gap-2 rounded-lg border border-line px-4 text-sm font-bold text-ink no-underline hover:border-orange">
             <FaDownload aria-hidden /> Today&apos;s tips with your code (Status size)
           </a>
-          <a href="/images/logo-full.png" download="wealthora-logo.png" className="inline-flex h-10 items-center gap-2 rounded-lg border border-line px-4 text-sm font-bold text-ink no-underline hover:border-orange">
+          <a href="/images/logo-full.png?v=3" download="wealthora-logo.png" className="inline-flex h-10 items-center gap-2 rounded-lg border border-line px-4 text-sm font-bold text-ink no-underline hover:border-orange">
             <FaDownload aria-hidden /> Wealthora logo
           </a>
-          <a href="/images/icon-512.png" download="wealthora-icon.png" className="inline-flex h-10 items-center gap-2 rounded-lg border border-line px-4 text-sm font-bold text-ink no-underline hover:border-orange">
+          <a href="/images/icon-512.png?v=3" download="wealthora-icon.png" className="inline-flex h-10 items-center gap-2 rounded-lg border border-line px-4 text-sm font-bold text-ink no-underline hover:border-orange">
             <FaDownload aria-hidden /> App icon
           </a>
         </div>

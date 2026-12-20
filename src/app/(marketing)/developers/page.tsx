@@ -20,13 +20,13 @@ export const metadata: Metadata = {
     title: "Wealthora APIs for Nigerian apps and businesses",
     description: "NUBAN checks, receipts and invoices, betting pictures, Nigeria data, SMS, OTP and AI tips. Pay in naira, with a free sandbox key to test first.",
     url: "/developers",
-    images: [{ url: "/images/og-developers.png", width: 1200, height: 630, alt: "Wealthora APIs for Nigerian apps and businesses" }],
+    images: [{ url: "/images/og-developers.png?v=3", width: 1200, height: 630, alt: "Wealthora APIs for Nigerian apps and businesses" }],
   },
   twitter: {
     card: "summary_large_image",
     title: "Wealthora APIs for Nigerian apps and businesses",
     description: "NUBAN checks, receipts and invoices, betting pictures, Nigeria data, SMS, OTP and AI tips. Pay in naira.",
-    images: ["/images/og-developers.png"],
+    images: ["/images/og-developers.png?v=3"],
   },
 };
 
