@@ -82,6 +82,7 @@ export async function SiteFooter() {
             ))}
           </nav>
         </div>
+        <address className="not-italic text-[12px]">Office: Angwan Lamu Junction, Ado, Karu, Nasarawa State, Nigeria.</address>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/8 pt-4 text-[12px]">
           <span>
             Partnership and sponsorship enquiries:{" "}

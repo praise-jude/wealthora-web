@@ -30,8 +30,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body: typeof data.body === "string" ? data.body : "",
-      icon: "/images/icon-192.png",
-      badge: "/images/icon-192.png",
+      icon: "/images/icon-192.png?v=3",
+      badge: "/images/icon-192.png?v=3",
       data: { url },
     }),
   );
