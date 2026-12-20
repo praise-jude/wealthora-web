@@ -74,7 +74,7 @@ export function InstallApp({ variant = "card", className }: { variant?: "card" |
     <div className={cn("flex flex-col gap-3 rounded-xl border p-4", dark ? "border-white/15 bg-white/5 text-white" : "border-line bg-card", className)}>
       <div className="flex items-start gap-3">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/images/icon-192.png?v=2" alt="" className="size-11 flex-none rounded-xl" />
+        <img src="/images/icon-192.png?v=3" alt="" className="size-11 flex-none rounded-xl" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="font-bold">Get the Wealthora Bet app</span>
           <span className={cn("text-sm", dark ? "text-gray-300" : "text-body")}>Opens from your home screen like any app, with alerts for your bets. No app store needed.</span>

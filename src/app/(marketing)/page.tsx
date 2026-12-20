@@ -113,7 +113,7 @@ export default async function LandingPage() {
   // Who we are, for Google's knowledge panel and AI assistants: the organisation, its contacts and profiles, and the site's search.
   const jsonLd = [
     {
-      "@context": "https://schema.org", "@type": "Organization", name: site.name, url: site.url, logo: `${site.url}/images/icon-512.png`,
+      "@context": "https://schema.org", "@type": "Organization", name: site.name, url: site.url, logo: `${site.url}/images/icon-512.png?v=3`,
       email: site.supportEmail, telephone: `+${site.supportWhatsapp}`, sameAs: [site.telegramChannel, site.xUrl],
       contactPoint: { "@type": "ContactPoint", contactType: "customer support", email: site.supportEmail, telephone: `+${site.supportWhatsapp}`, areaServed: "NG", availableLanguage: ["English"] },
     },

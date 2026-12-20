@@ -72,7 +72,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 
 export function resetEmail(name: string, link: string, minutes: number, support: string, siteUrl = ""): Omit<Mail, "to"> {
   const first = name.split(" ")[0] || "there";
-  const logo = `${siteUrl}/images/logo-mark.png`;
+  const logo = `${siteUrl}/images/logo-mark.png?v=3`;
   return {
     subject: "Reset your Wealthora Bet password",
     text: `Hi ${first},\n\nSomeone asked to reset the password for your Wealthora Bet account. To choose a new password, open this link (valid for ${minutes} minutes, one use only):\n\n${link}\n\nIf you didn't ask for this, ignore this email: your password stays the same. Never share this link with anyone, including Wealthora Bet staff.\n\nNeed help? ${support}\n`,
@@ -92,7 +92,7 @@ export function resetEmail(name: string, link: string, minutes: number, support:
 /** A plain account alert (bet settled, deposit credited, …). Sent only to members who switched email alerts on. */
 export function alertEmail(name: string, title: string, body: string, siteUrl = "", opts: { path?: string; button?: string; why?: string } = {}): Omit<Mail, "to"> {
   const first = name.split(" ")[0] || "there";
-  const logo = `${siteUrl}/images/logo-mark.png`;
+  const logo = `${siteUrl}/images/logo-mark.png?v=3`;
   const link = `${siteUrl}${opts.path ?? "/dashboard/notifications"}`;
   const why = opts.why ?? "You get these because email alerts are switched on in your Settings.";
   const button = opts.button ?? "Open my account";
