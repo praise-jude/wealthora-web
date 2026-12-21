@@ -204,7 +204,8 @@ export default async function LandingPage() {
       {/* Banner */}
       <section className="px-[clamp(20px,4vw,80px)] pt-[clamp(28px,4vw,48px)]">
         <div className="mx-auto max-w-[1200px]">
-          <PromoBanner slides={slides} art={<PitchArt className="size-full" ball={false} />} />
+          {/* The drawn pitch is only the fallback for a slide with no photo; sending it when every slide has a photo added ~75 KB to the page. */}
+          <PromoBanner slides={slides} art={slides.some((s) => !s.image) ? <PitchArt className="size-full" ball={false} /> : null} />
         </div>
       </section>
 
