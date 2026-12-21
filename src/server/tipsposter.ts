@@ -157,7 +157,7 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
     if (!tips.length && proToday && lagosHour(now) >= 9 && (await claim(`tgTips${day.replace(/-/g, "")}`))) {
       const text = [
         `⚽ <b>Quiet football day</b>`, "",
-        `Few matches today, and none where our AI is 65%+ sure for a free tip, so we'd rather not post a weak one.`,
+        `Few matches today, and none where our AI is 70%+ sure for a free tip, so we'd rather not post a weak one.`,
         `💎 Today's ${proToday === 1 ? "pick" : `${proToday} picks`} ${proToday === 1 ? "is" : "are"} in AI Tips Pro: ${site.url}/dashboard/tips-pro`,
         "", `Our record, every tip won or lost: ${site.url}/pro-record`, "18+ · predictions, not guarantees",
       ].join("\n");
@@ -209,7 +209,7 @@ export async function postTipsToTelegram(now = Date.now(), force = false): Promi
     const text = [
       `💎 <b>Yesterday's AI Tips Pro: ${won.length} of ${pgraded.length} won</b>`, "",
       ...pgraded.map((t) => `${t.result === "won" ? "✅" : "❌"} ${esc(t.match)} ${t.score ?? ""}: ${esc(t.label)}`), "",
-      ...(rule && rule.n >= 5 && rule.rate !== null ? [`📈 Since our 85%+ Pro rule began: <b>${rule.won} of ${rule.n} won (${Math.round(rule.rate * 100)}%)</b>. Every tip: ${site.url}/pro-record`, ""] : []),
+      ...(rule && rule.n >= 5 && rule.rate !== null ? [`📈 Since our 90%+ Pro rule began: <b>${rule.won} of ${rule.n} won (${Math.round(rule.rate * 100)}%)</b>. Every tip: ${site.url}/pro-record`, ""] : []),
       `Pro members get these every morning, plus the Pro accumulator, the private channel and full Live Scores.`,
       `Get Pro: ${site.url}/dashboard/tips-pro`, "18+ · predictions, not guarantees",
     ].join("\n");

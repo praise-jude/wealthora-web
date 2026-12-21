@@ -5,7 +5,7 @@
  * who are chasing losses towards a break and their limits. Members get a daily number of questions (Admin → Settings).
  *
  * Works with whichever AI key is set in the environment, in this order:
- *   ANTHROPIC_API_KEY (Claude, paid)  ·  GEMINI_API_KEY (Google Gemini Flash, free tier)  ·  GROQ_API_KEY (Llama on Groq, free tier)
+ *   ANTHROPIC_API_KEY (Claude, paid; Fable 5.2 by default, set ASSISTANT_MODEL to change)  ·  GEMINI_API_KEY (Google Gemini Flash, free tier)  ·  GROQ_API_KEY (Llama on Groq, free tier)
  * On the free tiers the provider may use what is sent to improve its products, so nothing personal is sent then: no name and no
  * betting history, only the question, the language and the list of matches.
  *
@@ -39,7 +39,7 @@ function keys(): Partial<Record<Provider, string>> {
 const providers = (): Provider[] => (["claude", "gemini", "groq"] as Provider[]).filter((p) => keys()[p]);
 const provider = (): Provider | null => providers()[0] ?? null;
 const MODELS: Record<Provider, string> = {
-  claude: process.env.ASSISTANT_MODEL || "claude-haiku-4-5-20251001",
+  claude: process.env.ASSISTANT_MODEL || "claude-fable-5-2",
   gemini: process.env.GEMINI_MODEL || "gemini-2.5-flash",
   groq: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
 };
@@ -53,15 +53,24 @@ async function complete(p: Provider, system: string, messages: Turn[]): Promise<
   const timeout = AbortSignal.timeout(45_000);
   try {
     if (p === "claude") {
-      const res = await fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-api-key": keys().claude!, "anthropic-version": "2023-06-01" },
-        body: JSON.stringify({ model: MODELS.claude, max_tokens: 700, system, messages }),
-        signal: timeout,
-      });
-      const data = (await res.json()) as { content?: { type: string; text?: string }[]; error?: { message?: string } };
-      if (!res.ok) return (console.error("[assistant] Claude error", res.status, data.error?.message), { error: `Claude said: ${data.error?.message ?? res.status}` });
-      return { text: data.content?.find((c) => c.type === "text")?.text ?? "" };
+      // Most capable model first, then the next best if it is missing or not enabled for this key.
+      const models = [...new Set([MODELS.claude, "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5"])];
+      let last = "";
+      for (const model of models) {
+        const res = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-api-key": keys().claude!, "anthropic-version": "2023-06-01" },
+          body: JSON.stringify({ model, max_tokens: 1500, system, messages }),
+          signal: timeout,
+        });
+        const data = (await res.json()) as { content?: { type: string; text?: string }[]; error?: { message?: string } };
+        if (res.ok) return { text: data.content?.find((c) => c.type === "text")?.text ?? "" };
+        console.error("[assistant] Claude error", model, res.status, data.error?.message);
+        last = `Claude (${model}) said: ${data.error?.message ?? res.status}`;
+        // Only a missing or unavailable model is worth trying the next name; a bad key or used-up quota is not.
+        if (res.status !== 404 && res.status !== 403) break;
+      }
+      return { error: last };
     }
     if (p === "gemini") {
       // Google renames its models from time to time: try the configured one, then the current "latest" aliases.
