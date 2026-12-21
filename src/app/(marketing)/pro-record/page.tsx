@@ -27,14 +27,14 @@ export default async function ProRecordPage() {
           </span>
           <h1 className="m-0 text-[clamp(26px,4vw,40px)] font-extrabold">Our Pro record, every tip</h1>
           <p className="m-0 max-w-2xl text-body">
-            Every finished Pro tip of the last 60 days, won or lost: nothing hidden, nothing still to play. Pro tips are picks our AI rates at 85% or higher, and a tip whose
+            Every finished Pro tip of the last 60 days, won or lost: nothing hidden, nothing still to play. Pro tips are picks our AI rates at 90% or higher, and a tip whose
             odds move against it before kick-off is withdrawn openly.
           </p>
         </div>
 
         {r && (
           <div className="flex flex-col gap-2 rounded-xl border-2 border-orange bg-orange-tint p-5">
-            <span className="text-xs font-extrabold tracking-wide text-orange">SINCE THE 85%+ PRO RULE · FROM {dayName(r.rule.since).toUpperCase()}</span>
+            <span className="text-xs font-extrabold tracking-wide text-orange">SINCE THE 90%+ PRO RULE · FROM {dayName(r.rule.since).toUpperCase()}</span>
             {r.rule.n === 0 ? (
               <strong className="text-lg">The new rule&apos;s first results appear here after its first matches.</strong>
             ) : (
@@ -46,7 +46,7 @@ export default async function ProRecordPage() {
               </div>
             )}
             <span className="text-xs text-body">
-              From {dayName(r.rule.since)} Pro tips are picks our AI rates 85% or higher (before, 80%+ and earlier 70%+); on a day with very few such picks, its best pick from 80% up. Every result before and after the change is listed below.
+              From {dayName(r.rule.since)} Pro tips are picks our AI rates 90% or higher (before, 85%+, then 80%+ and earlier 70%+); on a day with very few such picks, its best pick from 85% up. Every result before and after the change is listed below.
             </span>
           </div>
         )}

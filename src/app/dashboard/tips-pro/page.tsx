@@ -29,7 +29,7 @@ export default async function TipsProPage() {
   const locked = until ? await proChannelLocked().catch(() => false) : false;
   const renewPrice = plan === "week" ? cfg.proWeekPrice : plan === "quarter" ? cfg.proQuarterPrice : cfg.proMonthPrice;
   const perks = [
-    `Up to ${PRO_TIPS_PER_DAY} extra AI tips a day, picks our AI rates 85% or higher (on very quiet days, its best pick from 80% up). They pay low odds, so most members combine 2–3 in a slip`,
+    `Up to ${PRO_TIPS_PER_DAY} extra AI tips a day, picks our AI rates 90% or higher (on very quiet days, its best pick from 85% up). They pay low odds, so most members combine 2–3 in a slip`,
     "The Pro accumulator: the day's 4 likeliest picks in one slip, with its chance",
     "Our private Pro Telegram channel: every tip posted there each morning",
     "Full Live Scores: yesterday and tomorrow, every league table, top scorers and the daily football news",
