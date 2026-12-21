@@ -18,7 +18,7 @@ import { proChatTargets } from "./prochannel.ts";
 import { sendTelegram } from "./telegram.ts";
 
 type TipRow = { fixture_id: string; match: string; league: string; starts_at: string; market: string; outcome: string; label: string; chance: number; result: string; pro: boolean | null; rechecked_at: string | null };
-const FREE_LINE = 0.70, TOLERANCE = 0.02, PER_DAY_RESERVE = 10;
+const FREE_LINE = 0.65, TOLERANCE = 0.02, PER_DAY_RESERVE = 10;
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 /** Each league's latest odds, kept 3 hours, so one call serves all of that league's tips that afternoon. */
 const oddsCache = new Map<string, { at: number; res: Awaited<ReturnType<typeof oddsFor>> }>();

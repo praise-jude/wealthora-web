@@ -34,18 +34,18 @@ export const TIPS_PER_DAY = 10;
 export const PRO_TIPS_PER_DAY = 10;
 const MIN_CHANCE = 0.55, MAX_CHANCE = 0.85;
 /**
- * Pro tips are 90%+ since 21 Dec 2026 (was 85%+; owner's rule: win rate and trust first, however few tips). Backtest of 31 Oct 2026, 5,832 matches over two
+ * Pro tips are 85%+ (owner's rule: win rate and trust first, however few tips). Backtest of 31 Oct 2026, 5,832 matches over two
  * seasons in 8 leagues: the chances are honest (rated 80–85% won 83.5%), so an 80% Pro still loses about 1 tip in 6, while 85–90% won
  * 90.4% and 90%+ won 95.7%. Those picks pay little (odds about 1.05–1.15), so they suit a 2–3 pick slip. Free tips need 65%+.
  * On a day with fewer than PRO_MIN_PER_DAY such picks, the best picks from PRO_FALLBACK_CHANCE up are used, so members still get a tip.
  */
-export const PRO_MIN_CHANCE = 0.90;
-const PRO_FALLBACK_CHANCE = 0.85, PRO_MAX_CHANCE = 0.96, PRO_MIN_PER_DAY = 2;
-/** The first tips day under the 90%+ Pro rule (raised from 85% on 21 Dec 2026, owner's request: highest-confidence tips); the Pro record shows this rule's results on their own as well as the full history. */
-export const PRO_RULE_SINCE = "2026-12-22";
+export const PRO_MIN_CHANCE = 0.85;
+const PRO_FALLBACK_CHANCE = 0.8, PRO_MAX_CHANCE = 0.92, PRO_MIN_PER_DAY = 2;
+/** The first tips day under the 85%+ Pro rule; the Pro record shows this rule's results on their own as well as the full history. */
+export const PRO_RULE_SINCE = "2026-11-01";
 /** The highest the AI's self-check may raise the Pro line. */
-const PRO_MAX_LINE = 0.925;
-const PRO_MIN_ODDS = 105, PRO_MAX_SAFE = 6, PRO_MAX_KIND = 2, FREE_MIN_CHANCE = 0.70;
+const PRO_MAX_LINE = 0.875;
+const PRO_MIN_ODDS = 105, PRO_MAX_SAFE = 6, PRO_MAX_KIND = 2, FREE_MIN_CHANCE = 0.65;
 /**
  * No tip at odds under 1.35: there the bookmaker's margin takes most of the win, so even a well-judged 75% tip loses money over
  * time (the record showed 73% hits but -14.5% at average odds 1.33 on 2026-10-15). Outcomes without a price are unaffected.
@@ -314,14 +314,14 @@ export async function tipsRecord(days = 30, now = Date.now()) {
  *    less than it claimed, and too far below to be chance (one-sided z ≤ −1.65), is paused for free and Pro tips; so is one with only
  *    8+ tips that is 20+ points below with z ≤ −1.65 (a clear failure doesn't wait for 30). It comes back when
  *    its record is no longer clearly below.
- *  - The Pro line: 90% to start. With 20+ graded Pro tips under the current rule, a win rate under 90% raises it 2.5 points (at most 92.5%); 96%+ eases it back;
+ *  - The Pro line: 85% to start. With 20+ graded Pro tips under the current rule, a win rate under 85% raises it 2.5 points (at most 87.5%); 93%+ eases it back;
  *    82% or better lowers it 5 points (never under 70%). In between it stays.
  * Kept in the settings row "tipGuard"; Admin → AI Tips Live shows it.
  */
 export type TipGuard = { v?: number; proLine: number; blocked: string[]; note: string; at: string | null; pro30: { n: number; won: number } | null; calAuto?: boolean; calTest?: { n: number; cal: number; book: number } | null };
 const GUARD = "tipGuard";
-/** Bumped when the rules change, so the day's check runs again at once under the new rules (3: the 85% Pro rule; 4: faster pause of a failing pick type; 5: the 90% Pro rule). */
-const GUARD_V = 5;
+/** Bumped when the rules change, so the day's check runs again at once under the new rules (3: the 85% Pro rule; 4: faster pause of a failing pick type). */
+const GUARD_V = 4;
 const NO_GUARD: TipGuard = { proLine: PRO_MIN_CHANCE, blocked: [], note: "No checks yet.", at: null, pro30: null };
 
 export async function tipGuard(): Promise<TipGuard> {
@@ -368,8 +368,8 @@ export async function updateTipGuard(now = Date.now()): Promise<TipGuard> {
   let proLine = prev.v === GUARD_V ? prev.proLine : PRO_MIN_CHANCE;
   if (pro.length >= 20) {
     const rate = won / pro.length;
-    if (rate < 0.90 && proLine < PRO_MAX_LINE) { proLine = Math.min(PRO_MAX_LINE, Math.round((proLine + 0.025) * 1000) / 1000); notes.push(`Pro won ${Math.round(rate * 100)}% of ${pro.length}: line raised to ${Math.round(proLine * 100)}%`); }
-    else if (rate >= 0.96 && proLine > PRO_MIN_CHANCE) { proLine = Math.max(PRO_MIN_CHANCE, Math.round((proLine - 0.025) * 1000) / 1000); notes.push(`Pro won ${Math.round(rate * 100)}% of ${pro.length}: line eased to ${Math.round(proLine * 100)}%`); }
+    if (rate < 0.85 && proLine < PRO_MAX_LINE) { proLine = Math.min(PRO_MAX_LINE, Math.round((proLine + 0.025) * 1000) / 1000); notes.push(`Pro won ${Math.round(rate * 100)}% of ${pro.length}: line raised to ${Math.round(proLine * 100)}%`); }
+    else if (rate >= 0.93 && proLine > PRO_MIN_CHANCE) { proLine = Math.max(PRO_MIN_CHANCE, Math.round((proLine - 0.025) * 1000) / 1000); notes.push(`Pro won ${Math.round(rate * 100)}% of ${pro.length}: line eased to ${Math.round(proLine * 100)}%`); }
   }
   // Calibration for the tips switches itself: on once the live test (engine_preds since calSince) beats the bookmakers by 0.002+
   // log loss over 100+ graded matches, off again when it doesn't.
