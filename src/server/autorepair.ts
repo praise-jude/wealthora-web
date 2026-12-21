@@ -379,8 +379,9 @@ export async function runAutoRepair(rules: RepairRules, now = Date.now()): Promi
     const lagosHour = new Date(now + 3_600_000).getUTCHours();
     if (lagosHour < 10) return { state: "ok", detail: "Posts go out from 08:00; checked after 10:00." };
     const day = tipsDay(now);
-    const pending = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("ai_tips")} WHERE day = $1 AND result = 'pending'`, [day]);
-    if (n(pending) < 1) return { state: "ok", detail: "No tips still to play today: nothing to post." };
+    const pending = await sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("ai_tips")} WHERE day = $1 AND result = 'pending' AND pro IS NOT TRUE`, [day]);
+    // Only free tips are sent in the alerts and the digest (Pro tips are for Pro members), so a day with Pro tips only has nothing to post.
+    if (n(pending) < 1) return { state: "ok", detail: "No free tips still to play today: nothing to post." };
     const mark = day.replace(/-/g, "");
     const [tg, digest, optedIn] = await Promise.all([
       sql<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${tableName("settings")} WHERE id = $1`, [`tgTips${mark}`]),
