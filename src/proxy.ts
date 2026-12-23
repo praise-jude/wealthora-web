@@ -50,9 +50,10 @@ function canonicalRedirect(request: NextRequest): NextResponse | null {
   } catch {
     // keep x-forwarded-proto
   }
-  const apex = host === "wealthorabet.com";
-  if (!apex && !(scheme === "http" && host.endsWith("wealthorabet.com"))) return null;
   const { pathname, search } = request.nextUrl;
+  // The API only gets the http->https redirect (GET/HEAD): no apex->www hop for API clients.
+  const apex = host === "wealthorabet.com" && !pathname.startsWith("/api/");
+  if (!apex && !(scheme === "http" && host.endsWith("wealthorabet.com"))) return null;
   return NextResponse.redirect(`https://${apex ? "www.wealthorabet.com" : host}${pathname}${search}`, 308);
 }
 
@@ -60,6 +61,7 @@ export async function proxy(request: NextRequest) {
   const moved = canonicalRedirect(request);
   if (moved) return moved;
   const { pathname, search } = request.nextUrl;
+  if (pathname.startsWith("/api/")) return NextResponse.next();
   // Old public /football links: a real redirect here (a redirect inside the page arrives after it has started streaming).
   // Visitors and search engines go to the public Matches page, members to the football hub in the dashboard.
   if (pathname === "/football" || pathname.startsWith("/football/")) {
@@ -86,6 +88,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Every page (for the https://www. redirect); not the API, Next.js files or files with an extension (robots.txt, images…).
-  matcher: ["/((?!api/|_next/|.*\\.[a-zA-Z0-9]+$).*)"],
+  // Every page (for the https://www. redirect); and the API (http->https only); not Next.js files or files with an extension (robots.txt, images…).
+  matcher: ["/((?!_next/|.*\\.[a-zA-Z0-9]+$).*)"],
 };
