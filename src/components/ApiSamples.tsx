@@ -26,11 +26,11 @@ export function ApiSamples() {
     <div className="grid gap-3 sm:grid-cols-2">
       <Card k="pictures">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/images/api-samples/picture.png" alt="Sample betting picture with three picks, one won and one lost" width={1200} height={630} loading="lazy" className="h-auto w-full rounded-lg" />
+        <img src="/images/api-samples/picture.png?v=2" alt="Sample betting picture with three picks, one won and one lost" width={1200} height={630} loading="lazy" className="h-auto w-full rounded-lg" />
       </Card>
       <Card k="receipts">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/images/api-samples/receipt.png" alt="Sample invoice with items, discount, tax and total" width={1000} height={1046} loading="lazy" className="h-60 w-full rounded-lg border border-line object-cover object-top" />
+        <img src="/images/api-samples/receipt.png?v=2" alt="Sample invoice with items, discount, tax and total" width={1000} height={1046} loading="lazy" className="h-60 w-full rounded-lg border border-line object-cover object-top" />
       </Card>
       <Card k="nuban">
         <pre className={out}>{`GET /api/v1/nuban/check
