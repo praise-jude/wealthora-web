@@ -118,6 +118,11 @@ export default async function LandingPage() {
       contactPoint: { "@type": "ContactPoint", contactType: "customer support", email: site.supportEmail, telephone: `+${site.supportWhatsapp}`, areaServed: "NG", availableLanguage: ["English"] },
     },
     { "@context": "https://schema.org", "@type": "WebSite", name: site.name, url: site.url, description: site.description, inLanguage: "en-NG" },
+    // The FAQ below, as questions and answers AI assistants and Google can read.
+    {
+      "@context": "https://schema.org", "@type": "FAQPage",
+      mainEntity: t.faq.items.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
+    },
   ];
 
   return (

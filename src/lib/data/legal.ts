@@ -115,9 +115,17 @@ export const legalDocs: Record<string, LegalDoc> = {
         body: ["We keep account, transaction and betting records for as long as your account is open and afterwards for the period the law requires."],
       },
       {
-        heading: "5. Your choices",
+        heading: "5. Your rights under the Nigeria Data Protection Act",
         body: [
-          "You can ask for a copy of your information, ask us to correct it, or ask us to close your account. Some records must be kept by law even after an account is closed.",
+          "We handle your personal data in line with the Nigeria Data Protection Act 2023 (NDPA) and the General Application and Implementation Directive (GAID 2025) of the Nigeria Data Protection Commission (NDPC).",
+          "You have the right to: access your data and get a copy of it; correct data that is wrong or incomplete; have your data deleted where we no longer need to keep it; object to, or ask us to restrict, how we use it (including marketing); withdraw your consent at any time, without affecting what was done before; and receive your data in a common format to move it to another service.",
+          "To use any of these rights, contact our support team by email or WhatsApp (details below) from the email or phone number on your account. We reply within 30 days. Some records, such as transactions and identity checks, must be kept by law even after an account is closed, and we will tell you if that applies.",
+        ],
+      },
+      {
+        heading: "6. Complaints",
+        body: [
+          "If you are unhappy with how we handle your data, please tell us first so we can put it right. You also have the right to complain to the Nigeria Data Protection Commission (NDPC) at ndpc.gov.ng.",
         ],
       },
     ],
