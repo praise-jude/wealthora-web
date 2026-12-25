@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { SiteBanner } from "@/components/SiteBanner";
-import { SeasonGreeting } from "@/components/SeasonGreeting";
 import { VisitBeacon } from "@/components/VisitBeacon";
 import { AppSetup } from "@/components/InstallApp";
 import { Poppins } from "next/font/google";
@@ -58,7 +57,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             TEST SITE (STAGING) · not the real Wealthora Bet · test money only · for security testing
           </div>
         )}
-        <SeasonGreeting />
         <SiteBanner />
         {children}
         <VisitBeacon />
