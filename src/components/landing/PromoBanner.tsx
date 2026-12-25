@@ -49,7 +49,7 @@ export function PromoBanner({ slides, art }: { slides: PromoSlide[]; art: ReactN
               <img
                 src={s.image}
                 alt=""
-                loading={i === 0 ? "eager" : "lazy"}
+                loading="lazy"
                 className={cn(
                   "absolute -z-10 object-cover",
                   // The site's own photos are smaller, so on wide screens they fill the right side instead of being stretched.

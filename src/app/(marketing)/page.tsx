@@ -139,13 +139,13 @@ export default async function LandingPage() {
           <img src={cfg.heroImage} alt="" fetchPriority="high" className="absolute inset-0 -z-20 size-full object-cover" />
         ) : (
           // The site's own photos: football, basketball and tennis side by side on wide screens, football alone on phones.
+          // The basketball and tennis photos sit in <picture> with a wide-screen source, so a phone never downloads them
+          // (a hidden <img> is still fetched, and on a slow phone it competes with the football photo Google times).
           <div className="absolute inset-0 -z-20 grid sm:grid-cols-3" aria-hidden>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={photos.football.duel} alt="" fetchPriority="high" className="size-full object-cover" />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={photos.basketball.shot} alt="" className="hidden size-full object-cover sm:block" />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={photos.tennis.backhand} alt="" className="hidden size-full object-cover object-[50%_25%] sm:block" />
+            <picture className="hidden sm:contents"><source media="(min-width: 640px)" srcSet={photos.basketball.shot} /><img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="" className="size-full object-cover" /></picture>
+            <picture className="hidden sm:contents"><source media="(min-width: 640px)" srcSet={photos.tennis.backhand} /><img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="" className="size-full object-cover object-[50%_25%]" /></picture>
           </div>
         )}
         {/* Keeps the headline readable over any picture. */}
