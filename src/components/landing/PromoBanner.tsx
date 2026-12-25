@@ -63,7 +63,7 @@ export function PromoBanner({ slides, art }: { slides: PromoSlide[]; art: ReactN
             <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/85 via-black/55 to-black/10 sm:bg-gradient-to-r sm:from-black/85 sm:via-black/55 sm:to-transparent" />
             <div className="flex max-w-[620px] flex-col gap-3 p-[clamp(20px,4vw,48px)] pb-14 sm:pb-[clamp(20px,4vw,48px)]">
               <span className="w-fit rounded-full bg-orange px-3 py-1 text-[11px] font-extrabold tracking-[.14em]">{s.tag}</span>
-              <h3 className="m-0 text-[clamp(24px,3.4vw,40px)] font-extrabold leading-[1.1] text-balance">{s.title}</h3>
+              <h2 className="m-0 text-[clamp(24px,3.4vw,40px)] font-extrabold leading-[1.1] text-balance">{s.title}</h2>
               <p className="m-0 max-w-[520px] text-[15px] leading-relaxed text-gray-200 text-pretty">{s.body}</p>
               <Link href={s.href} tabIndex={i === at ? 0 : -1} className="mt-1 inline-flex h-11 w-fit items-center rounded-full bg-orange px-6 text-[15px] font-bold text-white hover:bg-white hover:text-black">
                 {s.cta}
