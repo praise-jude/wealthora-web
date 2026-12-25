@@ -40,6 +40,8 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["pg"],
   reactStrictMode: true,
   compress: true,
+  // The site's CSS goes inside each page instead of separate files, so a phone can draw the page without waiting for them.
+  experimental: { inlineCss: true },
 
   images: {
     formats: ["image/avif", "image/webp"],

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { site } from "@/lib/site";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { preload } from "react-dom";
 import {
   FaBolt,
   FaClipboardList,
@@ -94,6 +95,9 @@ export default async function LandingPage() {
     bigWins(20).catch(() => []), approvedReviews(6).catch(() => []), liveStreams().catch(() => []),
     getSettings().catch(() => defaultSettings()), getDict(), listSponsors().catch(() => []),
   ]);
+  // The hero photo is the largest thing on a phone screen: name it at the top of the page (before the CSS),
+  // so the phone starts downloading it straight away.
+  preload(cfg.heroImage || photos.football.duel, { as: "image", fetchPriority: "high" });
   const fixtures = open.slice(0, 6);
   const openBySport = (sport: string) => open.filter((f) => f.sport === sport).length;
   const lead = fixtures[0];
