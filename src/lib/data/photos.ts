@@ -2,7 +2,7 @@
  * The site's own sports photos (public/images/sports, WebP). Used wherever an admin hasn't picked a picture in Admin → Content.
  * They are illustrations: no real players, clubs or league badges, so they can be used in adverts.
  */
-const p = (name: string) => `/images/sports/${name}.webp?v=2`;
+const p = (name: string) => `/images/sports/${name}.webp?v=3`;
 
 export const photos = {
   football: { duel: p("football-duel"), tackle: p("football-tackle"), keeper: p("football-keeper"), header: p("football-header") },
