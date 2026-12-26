@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { site } from "@/lib/site";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { preload } from "react-dom";
 import {
   FaBolt,
@@ -89,30 +89,13 @@ const section = "px-[clamp(20px,4vw,80px)] py-[clamp(56px,8vw,96px)]";
 const h2 = "m-0 text-[clamp(28px,3.5vw,40px)] font-extrabold leading-tight";
 
 export default async function LandingPage() {
-  // Everything the page needs, in one round (each part on its own, so one slow source can't hold up the others).
-  const [open, tips, viewer, round, campaigns, wins, reviews, streams, cfg, { t }, sponsors] = await Promise.all([
-    listOpenFixtures().catch(() => []), listTips(3).catch(() => []), getCurrentUser().catch(() => null), currentRound().catch(() => null), liveCampaigns().catch(() => []),
-    bigWins(20).catch(() => []), approvedReviews(6).catch(() => []), liveStreams().catch(() => []),
-    getSettings().catch(() => defaultSettings()), getDict(), listSponsors().catch(() => []),
-  ]);
+  // The first screen (photo, headline, buttons) needs only the settings and the language, both already loaded for the
+  // site banner, so it is sent straight away; the rest of the page follows as soon as its data is ready. A phone then
+  // paints the headline and the photo together instead of waiting for every list on the page.
+  const [cfg, { t }] = await Promise.all([getSettings().catch(() => defaultSettings()), getDict()]);
   // The hero photo is the largest thing on a phone screen: name it at the top of the page (before the CSS),
   // so the phone starts downloading it straight away.
   preload(cfg.heroImage || photos.football.duel, { as: "image", fetchPriority: "high" });
-  const fixtures = open.slice(0, 6);
-  const openBySport = (sport: string) => open.filter((f) => f.sport === sport).length;
-  const lead = fixtures[0];
-  // Only promote what is actually switched on.
-  const slides: PromoSlide[] = [
-    { ...t.slides.newHere, href: "/sign-up" },
-    ...(cfg.accaBoost ? [{ ...t.slides.boost, href: "/sign-up" }] : []),
-    ...(cfg.cashOut ? [{ ...t.slides.cashOut, href: "/help" }] : []),
-    { ...t.slides.codes, href: "/sign-up" },
-  ]
-    .slice(0, 4)
-    // Pictures chosen in Admin → Content come first; otherwise each slide gets one of the site's own sports photos.
-    .map((s, i) => ({ ...s, image: cfg.bannerImages.length ? cfg.bannerImages[i % cfg.bannerImages.length] : bannerPhotos[i % bannerPhotos.length] }));
-  const leadMarket = mainMarket(lead?.sport);
-  const leadOutcomes = outcomesOf(leadMarket, lead?.sport);
 
   // Who we are, for Google's knowledge panel and AI assistants: the organisation, its contacts and profiles, and the site's search.
   const jsonLd = [
@@ -182,34 +165,82 @@ export default async function LandingPage() {
             <InstallApp variant="dark" className="max-w-[460px]" />
           </div>
 
-          {/* A sample bet slip, built from the next real fixture when there is one. */}
-          <div className="w-full max-w-[420px] justify-self-end rounded-2xl bg-white p-6 text-gray-800 shadow-float" aria-hidden>
-            <div className="flex items-center justify-between border-b border-gray-200 pb-3">
-              <span className="text-sm font-extrabold">Bet slip</span>
-              <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-[11px] font-bold text-gray-600">Single</span>
-            </div>
-            <div className="flex items-start justify-between gap-3 py-4">
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <span className="text-sm font-bold">{lead ? `${lead.home} to win` : "Home team to win"}</span>
-                <span className="truncate text-xs text-gray-500">{lead ? `${lead.home} v ${lead.away}` : "Your match"}</span>
-              </div>
-              <span className="text-lg font-extrabold tabular-nums">{lead?.prices[`${leadMarket}:home`] ? formatOdds(lead.prices[`${leadMarket}:home`]!.odds) : "1.85"}</span>
-            </div>
-            <div className={`grid gap-2 ${leadOutcomes.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
-              {leadOutcomes.map((o, i) => (
-                <div key={o.key} className={`flex flex-col items-center rounded-md border py-2 text-xs ${i === 0 ? "border-orange bg-orange text-white" : "border-gray-200 bg-gray-50 text-gray-600"}`}>
-                  <span>{o.label}</span>
-                  <span className="text-sm font-bold tabular-nums">{lead?.prices[`${leadMarket}:${o.key}`] ? formatOdds(lead.prices[`${leadMarket}:${o.key}`]!.odds) : ["1.85", "3.40", "4.20"][i]}</span>
-                </div>
-              ))}
-            </div>
-            <div className="mt-4 flex items-center justify-between rounded-lg bg-gray-100 px-4 py-3 text-xs text-gray-500">
-              <span>Example only. Your slip shows your stake and return.</span>
-            </div>
-          </div>
+          {/* A sample bet slip, built from the next real fixture when there is one (the example shows until it arrives). */}
+          <Suspense fallback={<BetSlip />}>
+            <LiveBetSlip />
+          </Suspense>
         </div>
       </section>
 
+      <Suspense fallback={<div className="min-h-dvh" aria-hidden />}>
+        <LandingRest />
+      </Suspense>
+    </>
+  );
+}
+
+type Fixture = Awaited<ReturnType<typeof listOpenFixtures>>[number];
+
+async function LiveBetSlip() {
+  const open = await listOpenFixtures().catch(() => []);
+  return <BetSlip lead={open[0]} />;
+}
+
+function BetSlip({ lead }: { lead?: Fixture }) {
+  const leadMarket = mainMarket(lead?.sport);
+  const leadOutcomes = outcomesOf(leadMarket, lead?.sport);
+  return (
+    <div className="w-full max-w-[420px] justify-self-end rounded-2xl bg-white p-6 text-gray-800 shadow-float" aria-hidden>
+      <div className="flex items-center justify-between border-b border-gray-200 pb-3">
+        <span className="text-sm font-extrabold">Bet slip</span>
+        <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-[11px] font-bold text-gray-600">Single</span>
+      </div>
+      <div className="flex items-start justify-between gap-3 py-4">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="truncate text-sm font-bold">{lead ? `${lead.home} to win` : "Home team to win"}</span>
+          <span className="truncate text-xs text-gray-500">{lead ? `${lead.home} v ${lead.away}` : "Your match"}</span>
+        </div>
+        <span className="text-lg font-extrabold tabular-nums">{lead?.prices[`${leadMarket}:home`] ? formatOdds(lead.prices[`${leadMarket}:home`]!.odds) : "1.85"}</span>
+      </div>
+      <div className={`grid gap-2 ${leadOutcomes.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+        {leadOutcomes.map((o, i) => (
+          <div key={o.key} className={`flex flex-col items-center rounded-md border py-2 text-xs ${i === 0 ? "border-orange bg-orange text-white" : "border-gray-200 bg-gray-50 text-gray-600"}`}>
+            <span>{o.label}</span>
+            <span className="text-sm font-bold tabular-nums">{lead?.prices[`${leadMarket}:${o.key}`] ? formatOdds(lead.prices[`${leadMarket}:${o.key}`]!.odds) : ["1.85", "3.40", "4.20"][i]}</span>
+          </div>
+        ))}
+      </div>
+      <div className="mt-4 flex items-center justify-between rounded-lg bg-gray-100 px-4 py-3 text-xs text-gray-500">
+        <span>Example only. Your slip shows your stake and return.</span>
+      </div>
+    </div>
+  );
+}
+
+/** Everything below the first screen. */
+async function LandingRest() {
+  // Everything the page needs, in one round (each part on its own, so one slow source can't hold up the others).
+  const [open, tips, viewer, round, campaigns, wins, reviews, streams, cfg, { t }, sponsors] = await Promise.all([
+    listOpenFixtures().catch(() => []), listTips(3).catch(() => []), getCurrentUser().catch(() => null), currentRound().catch(() => null), liveCampaigns().catch(() => []),
+    bigWins(20).catch(() => []), approvedReviews(6).catch(() => []), liveStreams().catch(() => []),
+    getSettings().catch(() => defaultSettings()), getDict(), listSponsors().catch(() => []),
+  ]);
+  const fixtures = open.slice(0, 6);
+  const openBySport = (sport: string) => open.filter((f) => f.sport === sport).length;
+  // Only promote what is actually switched on.
+  const slides: PromoSlide[] = [
+    { ...t.slides.newHere, href: "/sign-up" },
+    ...(cfg.accaBoost ? [{ ...t.slides.boost, href: "/sign-up" }] : []),
+    ...(cfg.cashOut ? [{ ...t.slides.cashOut, href: "/help" }] : []),
+    { ...t.slides.codes, href: "/sign-up" },
+  ]
+    .slice(0, 4)
+    // Pictures chosen in Admin → Content come first; otherwise each slide gets one of the site's own sports photos.
+    .map((s, i) => ({ ...s, image: cfg.bannerImages.length ? cfg.bannerImages[i % cfg.bannerImages.length] : bannerPhotos[i % bannerPhotos.length] }));
+
+
+  return (
+    <>
       {/* Banner */}
       <section className="px-[clamp(20px,4vw,80px)] pt-[clamp(28px,4vw,48px)]">
         <div className="mx-auto max-w-[1200px]">
