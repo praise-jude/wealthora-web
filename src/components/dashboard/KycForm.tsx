@@ -6,8 +6,8 @@ import { submitKyc, type KycState } from "@/app/actions/kyc";
 import { Button } from "@/components/ui/Button";
 import { fieldClass } from "@/components/landing/AuthForm";
 
-/** `ids` = the ID documents accepted in the member's country (Nigeria: NIN first; Ghana: Ghana Card; Kenya: National ID). */
-export function KycForm({ ids = ["NIN", "BVN", "International passport", "Driver's licence"] }: { ids?: string[] }) {
+/** `ids` = the ID documents accepted in the member's country (Nigeria: NIN only; Ghana: Ghana Card; Kenya: National ID). */
+export function KycForm({ ids = ["NIN"] }: { ids?: string[] }) {
   const [state, action, pending] = useActionState<KycState, FormData>(submitKyc, undefined);
   const router = useRouter();
   useEffect(() => {

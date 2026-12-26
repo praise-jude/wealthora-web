@@ -20,7 +20,7 @@ export type Market = {
 };
 
 export const MARKETS: Record<MarketCode, Market> = {
-  NG: { code: "NG", name: "Nigeria", currency: "NGN", symbol: "₦", dial: "+234", momo: [], ids: ["NIN", "BVN", "International passport", "Driver's licence"], regulator: "National Lottery Regulatory Commission" },
+  NG: { code: "NG", name: "Nigeria", currency: "NGN", symbol: "₦", dial: "+234", momo: [], ids: ["NIN"], regulator: "National Lottery Regulatory Commission" },
   GH: { code: "GH", name: "Ghana", currency: "GHS", symbol: "GH₵", dial: "+233", momo: ["MTN Mobile Money", "Telecel Cash", "AT Money"], ids: ["Ghana Card", "Passport", "Driver's licence", "Voter ID"], regulator: "Gaming Commission of Ghana" },
   KE: { code: "KE", name: "Kenya", currency: "KES", symbol: "KSh", dial: "+254", momo: ["M-Pesa", "Airtel Money"], ids: ["National ID", "Passport", "Alien ID"], regulator: "Betting Control and Licensing Board" },
 };
@@ -49,8 +49,9 @@ export function momoNumber(market: MarketCode, raw: string): string | null {
   return null;
 }
 
-/** ID number formats for the foreign markets. Null = fine. */
+/** ID number formats (Nigeria: NIN only, 11 digits; Ghana and Kenya have their own). Null = fine. */
 export function idNumberProblem(idType: string, n: string): string | null {
+  if (idType === "NIN") return /^\d{11}$/.test(n) ? null : "Your NIN has 11 digits. Enter it without spaces.";
   if (idType === "Ghana Card") return /^GHA-?\d{9}-?\d$/i.test(n) ? null : "Enter your Ghana Card number as it's printed, e.g. GHA-123456789-0.";
   if (idType === "National ID") return /^\d{7,9}$/.test(n) ? null : "Kenyan National ID numbers have 7 to 9 digits.";
   return null;
